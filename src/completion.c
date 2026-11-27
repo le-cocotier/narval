@@ -1706,6 +1706,7 @@ void lspHandleMessage(LspClient *lsp, const char *json)
 int lspStart(LspClient *lsp, const char *project_root, char *const server_argv[])
 {
     OsSpawn spawn;
+    OsFileInfo root_info;
     const char *debug_log;
     char root_uri[PATH_MAX + 8];
     int init_id;
@@ -1745,6 +1746,13 @@ int lspStart(LspClient *lsp, const char *project_root, char *const server_argv[]
     // that touched /dev/tty from its background process group was stopped
     // by SIGTTIN/SIGTTOU, and a stopped server never reads its stdin again.
     spawn.no_prompt = 1;
+    // In the project, not wherever narval was started: a server that
+    // takes relative paths (ngserver's --ngProbeLocations node_modules)
+    // or looks for its config from its own directory finds the project's.
+    // A root that isn't a directory (a file's path typed at the prompt)
+    // keeps the editor's: chdir() failing there would end the server.
+    if (os_file_info(project_root, &root_info) == 0 && root_info.is_dir)
+        spawn.cwd = project_root;
     debug_log = appDebugLogPath();
     spawn.stderr_mode = debug_log ? OS_STDERR_FILE : OS_STDERR_DISCARD;
     spawn.stderr_file = debug_log;

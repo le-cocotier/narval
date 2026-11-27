@@ -1,47 +1,97 @@
 ;; ─── Angular / TypeScript ────────────────────────────────────────────────────
-;; (add-package "angular") — registers the Angular Language Service
-;; (ngserver) for both a component's TypeScript and its HTML template,
-;; plus a CTRL-d comment toggle and syntax highlighting for each.
+;; (add-package "angular") — completion, diagnostics and go-to-definition
+;; for a component's TypeScript and its HTML template, plus a CTRL-d
+;; comment toggle and syntax highlighting for each.
 ;;
-;; Needs @angular/language-server on PATH:
-;;   `npm install -g @angular/language-server`
+;; Needs two servers on PATH:
+;;   `npm install -g @angular/language-server typescript-language-server`
 ;;
-;; ngserver is a superset of a plain TypeScript server for an Angular
-;; workspace — it wraps tsserver itself, so .ts files still get ordinary
-;; TypeScript completion/diagnostics/go-to-definition/rename, PLUS
-;; template type-checking and completion inside .html files (and inline
-;; `template: \`...\`` strings) that a plain typescript-language-server
-;; knows nothing about: *ngIf/*ngFor, property/event bindings, pipes,
-;; two-way [(ngModel)], the component's own inputs/outputs, all resolved
-;; against the TypeScript types they're actually bound to.
+;; Two servers because the Angular Language Service (ngserver) only
+;; answers inside templates: in a .ts file it completes an inline
+;; `template: \`...\`` and nothing else, returning null everywhere else
+;; (VSCode gets plain TypeScript from its own built-in extension, not from
+;; Angular's). So:
 ;;
-;; "ts" and "html" are registered against the exact same command
-;; ("ngserver"), so opening both a component's .ts and its .html share
-;; one running server instance instead of each starting their own — a
-;; client is per command (lspClientForConfig() in buffer.c compares
-;; argv[0]). Load THIS package instead of "nodejs" for Angular work, not
-;; alongside it — both claim "ts", and whichever add-package ran first
-;; wins that extension.
-;; Non-Angular TypeScript/JS projects should keep using "nodejs".
+;; - .ts goes to typescript-language-server, the same server and argv
+;;   the "nodejs" package registers. That makes this package safe to load
+;;   alongside "nodejs": both name the same command for "ts", so whichever
+;;   loads first, .ts gets the same server.
+;; - .html goes to ngserver: *ngIf/*ngFor, @if/@for, property/event
+;;   bindings, pipes, [(ngModel)], the component's own fields, all typed
+;;   from the component's TypeScript. ngserver reads the component from
+;;   disk, so a field added to the .ts completes in the template once
+;;   it's saved.
 ;;
 ;; --ngProbeLocations/--tsProbeLocations tell ngserver where to find
-;; @angular/language-service and typescript in your project's own
-;; node_modules — VSCode's Angular extension resolves these from the
-;; workspace root, but narval's (lsp-server ...) argv is fixed at
-;; package-load time with no per-project templating, so this hardcodes
-;; the relative path "node_modules" instead. That resolves correctly as
-;; long as narval is started from the project root (the ordinary way to
-;; use it — the "Project root:" prompt only sets the LSP rootUri, it
-;; doesn't chdir the server process; see lspStart() in completion.c). A
-;; monorepo where the Angular app doesn't sit at the repo's own root
-;; would need this changed to that app's own node_modules path.
+;; @angular/language-service and typescript; with neither found it exits
+;; at once, before answering initialize. Two places are probed, in order:
+;;
+;; - "node_modules": the project's own, relative to the server's working
+;;   directory, which is the project root (lspStart() starts servers
+;;   there). The project's TypeScript is the one its build uses.
+;; - ngserver's own install: @angular/language-server depends on both
+;;   packages, so they're always there. A project almost never lists
+;;   @angular/language-service itself (VSCode's extension probes its own
+;;   folder for the same reason), so without this ngserver only ever ran
+;;   in the rare project that did.
+;;
+;; The argv is fixed when the package loads, so the install folder is
+;; worked out now: next to where npm puts the ngserver command
+;; (<prefix>/bin/ngserver -> <prefix>/lib/node_modules on macOS/Linux,
+;; %APPDATA%\npm\ngserver.cmd -> %APPDATA%\npm\node_modules on Windows),
+;; and, for a server not installed yet, next to node, whose prefix is
+;; npm's default one. A folder that doesn't exist is skipped by ngserver.
 
-(lsp-server "ts" "typescript"
-            "ngserver" "--ngProbeLocations" "node_modules"
-            "--tsProbeLocations" "node_modules" "--stdio")
+(define (angular--last-index-of s ch i best)
+  (if (< i (string-length s))
+      (angular--last-index-of s ch (+ i 1)
+                              (if (char=? (string-ref s i) ch) i best))
+      best))
+
+;; The folder a program's path is in, for either separator. 47 and 92 are
+;; / and \ (char codes, so this doesn't depend on how the reader takes a
+;; backslash character literal).
+(define (angular--separator? ch)
+  (let ((code (char->integer ch))) (or (= code 47) (= code 92))))
+
+(define (angular--last-separator s i best)
+  (if (< i (string-length s))
+      (angular--last-separator s (+ i 1)
+                               (if (angular--separator? (string-ref s i)) i best))
+      best))
+
+(define (angular--dirname path)
+  (let ((cut (angular--last-separator path 0 -1)))
+    (if (> cut 0) (substring path 0 cut) path)))
+
+(define (angular--server-dirs-near program)
+  (let ((found (find-program program)))
+    (if found
+        (let ((bin (angular--dirname found)))
+          (list (expand-path "../lib/node_modules/@angular/language-server" bin)
+                (expand-path "node_modules/@angular/language-server" bin)))
+        (list))))
+
+(define (angular--join items)
+  (if (null? (cdr items))
+      (car items)
+      (string-append (car items) "," (angular--join (cdr items)))))
+
+(define angular--probe-locations
+  (angular--join
+   (append (list "node_modules")
+           (angular--server-dirs-near "ngserver")
+           (angular--server-dirs-near "node")
+           (if (string=? (system-type) "windows")
+               (list (expand-path "~/AppData/Roaming/npm/node_modules/@angular/language-server"))
+               (list)))))
+
+(lsp-server "ts" "typescript" "typescript-language-server" "--stdio")
+(lsp-server-install "typescript-language-server"
+                    "any" "npm install -g typescript-language-server typescript")
 (lsp-server "html" "html"
-            "ngserver" "--ngProbeLocations" "node_modules"
-            "--tsProbeLocations" "node_modules" "--stdio")
+            "ngserver" "--ngProbeLocations" angular--probe-locations
+            "--tsProbeLocations" angular--probe-locations "--stdio")
 (lsp-server-install "ngserver" "any" "npm install -g @angular/language-server")
 
 ;; ─── Shared string helpers ──────────────────────────────────────────────────
@@ -58,12 +108,6 @@
   (let ((s-len (string-length s)) (suf-len (string-length suffix)))
     (and (>= s-len suf-len)
          (string=? (substring s (- s-len suf-len) s-len) suffix))))
-
-(define (angular--last-index-of s ch i best)
-  (if (< i (string-length s))
-      (angular--last-index-of s ch (+ i 1)
-                              (if (char=? (string-ref s i) ch) i best))
-      best))
 
 ;; The current buffer's extension, lowercased, or "" for a path with no
 ;; extension. The dot has to come after the last slash, or a file called

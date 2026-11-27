@@ -189,10 +189,10 @@
 ;; (add-package "latex")    ; digestif ships with TeX Live; texlab is a one-line swap
 ;; (add-package "yaml")     ; needs yaml-language-server on PATH
 ;; (add-package "nodejs")   ; needs typescript-language-server + typescript@5
-;; (add-package "angular")  ; needs @angular/language-server — Angular's .ts
-;;                          ; AND .html template, one shared server. Loads
-;;                          ; instead of "nodejs", not alongside it — both
-;;                          ; register "ts" and only the first one wins it.
+;; (add-package "angular")  ; needs @angular/language-server for .html
+;;                          ; templates and typescript-language-server for
+;;                          ; .ts (ngserver completes nothing outside a
+;;                          ; template). Loads alongside "nodejs" fine.
 ;; (add-package "lisp")     ; no server needed — highlighting + comment toggle only
 ;; (add-package "stm32")    ; CTRL-x E: STM32 build, flash, openocd/gdb debug,
 ;;                          ; serial monitor, clangd for arm-none-eabi (loads "c")

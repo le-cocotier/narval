@@ -146,19 +146,35 @@
 (define (dashboard--section-project root)
   (if (string=? root "")
       (list "Not in a project: open a file inside one, or add one (CTRL-x p n)."
-            (cons "Pick a project (CTRL-x p p)" (lambda () (project-switch))))
+            (cons "Pick a project (CTRL-x p p)" (lambda () (project-switch)))
+      )
       (let* ((config (dashboard--join root ".narval/init.lisp"))
              (has-config (dashboard--exists? config))
-             (trusted (project-trusted?)))
-        (list (string-append "Root      " (dashboard--tilde root))
-              (cond ((and has-config trusted)
-                     (cons "Config    .narval/init.lisp (trusted)" config))
-                    (has-config
-                     (cons "Config    .narval/init.lisp, not loaded: ENTER trusts the project"
-                           (lambda () (project-trust) (dashboard-refresh))))
-                    (else
-                     (cons "Config    none yet: ENTER creates .narval/init.lisp"
-                           (lambda () (project-open-config)))))))))
+             (trusted (project-trusted?))
+            )
+            (list 
+               (cons 
+                   (string-append "Root      " (dashboard--tilde root))
+                   (lambda () (dired-open (dashboard--tilde root)))
+               )
+               (cond ((and has-config trusted)
+                       (cons "Config    .narval/init.lisp (trusted)" config)
+                     )
+                     (has-config
+                           (cons "Config    .narval/init.lisp, not loaded: ENTER trusts the project"
+                               (lambda () (project-trust) (dashboard-refresh))
+                           )
+                     )
+                     (else
+                       (cons "Config    none yet: ENTER creates .narval/init.lisp"
+                         (lambda () (project-open-config))
+                       )
+                     )
+               )
+           )
+      )
+   )
+)
 
 ;; git ----------------------------------------------------------------------
 

@@ -1328,7 +1328,8 @@ struct lspServerConfig_t *lspServerConfigFor(Utf8Char *filename) {
  * hasn't been asked about yet this session.
  * @details One client per server command, not per lsp-server entry: a
  * server registered for several extensions (typescript-language-server for
- * ts and js, Angular's for ts and html) is one process for all of them.
+ * ts and js, or nodejs's and angular's both naming it for ts) is one
+ * process for all of them.
  */
 LspClient *lspClientForConfig(const struct lspServerConfig_t *cfg) {
   int i;

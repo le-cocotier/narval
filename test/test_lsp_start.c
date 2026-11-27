@@ -62,10 +62,43 @@ static void testInitializeError(void) {
   gfree(lsp);
 }
 
+// The server starts in the project root, not the editor's directory:
+// ngserver's probe location "node_modules" is relative to it.
+static void testStartsInProjectRoot(void) {
+  LspClient *lsp;
+  char script[512];
+  char *argv[4];
+  char *root = os_realpath(".."); // somewhere other than the editor's cwd
+
+  // Answers initialize with an error whose message is its own directory.
+  snprintf(script, sizeof(script),
+           "m=\"{\\\"jsonrpc\\\":\\\"2.0\\\",\\\"id\\\":1,"
+           "\\\"error\\\":{\\\"code\\\":1,\\\"message\\\":\\\"$(pwd -P)\\\"}}\"; "
+           "printf 'Content-Length: %%d\\r\\n\\r\\n%%s' ${#m} \"$m\"; "
+           "exec cat >/dev/null");
+  argv[0] = "sh";
+  argv[1] = "-c";
+  argv[2] = script;
+  argv[3] = NULL;
+
+  lsp = (LspClient *)gcalloc(1, sizeof(LspClient));
+  strcpy(lsp->command, "fake-server");
+  CHECK_INT(lspStart(lsp, root, argv), 0);
+  pollUntilExited(lsp);
+  CHECK_STR(lsp->start_error, root);
+
+  jsonRpcStreamFree(&lsp->recv);
+  gfree(lsp);
+  gfree(root);
+}
+
 int main(void) {
   testInit();
   // The fake server is a POSIX shell script.
   if (strcmp(os_name(), "windows") != 0)
+  {
     testInitializeError();
+    testStartsInProjectRoot();
+  }
   return testDone();
 }

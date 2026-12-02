@@ -113,6 +113,16 @@ typedef Lisp (*LispCFunc)(Lisp, LispError *, LispContext);
 LispContext lisp_init(void);
 void lisp_shutdown(LispContext ctx);
 
+// narval: what the editor needs of the interpreter's internals, so that it
+// never reaches into struct LispImpl (whose layout is the implementation's).
+// The global environment, where builtins are defined...
+Lisp lisp_global_env(LispContext ctx);
+// ...and the stream the interpreter writes its error messages to. NULL by
+// default; the editor opens a file for it (init.c) and reads it back to put
+// the reason for a failing form in its error message (config_load.c).
+FILE *lisp_error_port(LispContext ctx);
+void lisp_set_error_port(LispContext ctx, FILE *port);
+
 // garbage collection.
 // this will free all objects which are not reachable from root_to_save or the
 // global env
@@ -3065,6 +3075,14 @@ void lisp_shutdown(LispContext ctx) {
   heap_shutdown(&ctx.p->heap);
   gfree(ctx.p->stack);
   gfree(ctx.p);
+}
+
+Lisp lisp_global_env(LispContext ctx) { return ctx.p->env; }
+
+FILE *lisp_error_port(LispContext ctx) { return ctx.p->err_port; }
+
+void lisp_set_error_port(LispContext ctx, FILE *port) {
+  ctx.p->err_port = port;
 }
 
 #endif

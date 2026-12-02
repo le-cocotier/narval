@@ -65,7 +65,7 @@ static Lisp l_configReload(Lisp args, LispError *e, LispContext ctx);
  **********************************************************************************************************************/
 
 void registerBuiltin(const char *key_sequence, const LispCFunc f) {
-  lisp_env_define(E.ctx.p->env, lisp_make_symbol(key_sequence, E.ctx),
+  lisp_env_define(lisp_global_env(E.ctx), lisp_make_symbol(key_sequence, E.ctx),
                   lisp_make_func(f), E.ctx);
 }
 
@@ -425,12 +425,12 @@ static void initConfig(void) {
   home = os_home_dir();
   lisp_log_path = home ? utilFormat("%s/.narval/lisp_log.err", home) : NULL;
   gfree(home);
-  E.ctx.p->err_port = lisp_log_path ? fopen(lisp_log_path, "w+") : NULL;
-  if (E.ctx.p->err_port)
+  lisp_set_error_port(E.ctx, lisp_log_path ? fopen(lisp_log_path, "w+") : NULL);
+  if (lisp_error_port(E.ctx))
     os_hand_back(lisp_log_path); // under sudo: still the user's file
   gfree(lisp_log_path);
-  if (!E.ctx.p->err_port)
-    E.ctx.p->err_port = tmpfile();
+  if (!lisp_error_port(E.ctx))
+    lisp_set_error_port(E.ctx, tmpfile());
   lisp_lib_load(E.ctx);
   lispGcInit();
   // Init builtins lisp functions
@@ -921,7 +921,7 @@ void deInitEditor() {
   configErrorsFree();
 
   // free config
-  fclose(E.ctx.p->err_port);
+  fclose(lisp_error_port(E.ctx));
 
   lisp_shutdown(E.ctx);
 

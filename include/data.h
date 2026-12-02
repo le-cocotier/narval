@@ -9,6 +9,7 @@
 #include "lisp.h"
 #include "os.h"
 #include "jsonrpc_stream.h"
+#include "append_buffer.h"
 #include "text_types.h"
 #include "term_types.h"
 #include "layout_types.h"
@@ -129,17 +130,5 @@ typedef struct editor_config_t
 
     volatile sig_atomic_t winch_pending; // set by SIGWINCH handler, processed in main loop
 } EditorConfig;
-
-/**
- * \struct abuf
- * \brief Contains text to add before writing to screen.
- * */
-struct abuf
-{
-    char* b; /**< Text that will be printed */
-    int len; /**< Length of the text */
-    int bf_size; /**< Total length of buffer */
-};
-
 
 #endif

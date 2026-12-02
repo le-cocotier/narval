@@ -137,11 +137,6 @@ typedef struct
     char typed[64]; // the word typed so far, highlighted in the labels
 } CompletionPopup;
 
-// Numbered to match LSP's own DiagnosticSeverity (1=Error..4=Hint) exactly,
-// so a server's raw severity int can be stored directly with no translation
-// step — a mismatch here previously made severity-4 (Hint) diagnostics
-// render as invisible blanks in the gutter (fell through to the "no
-// diagnostic" case since nothing in the enum matched the value 4).
 // One symbol of a document (textDocument/documentSymbol) or of the whole
 // project (workspace/symbol).
 typedef struct {
@@ -166,6 +161,11 @@ typedef struct {
   char *label; // galloc'd, padding spaces included
 } LspInlayHint;
 
+// Numbered to match LSP's own DiagnosticSeverity (1=Error..4=Hint) exactly,
+// so a server's raw severity int can be stored directly with no translation
+// step — a mismatch here previously made severity-4 (Hint) diagnostics
+// render as invisible blanks in the gutter (fell through to the "no
+// diagnostic" case since nothing in the enum matched the value 4).
 typedef enum { DIAG_ERROR = 1, DIAG_WARNING, DIAG_INFO, DIAG_HINT } DiagSeverity;
 
 typedef struct

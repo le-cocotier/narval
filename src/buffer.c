@@ -4,6 +4,7 @@
  */
 
 #include "../include/buffer.h"
+#include "../include/buffer_internal.h"
 #include "../include/lsp_install.h"
 #include "../include/breakpoints.h"
 #include "../include/ansi_parser.h"
@@ -51,20 +52,10 @@ extern int buffer_id;
   4000 // per buffer, per stack — oldest entries evicted past this
 
 /**
- * @brief Appends one entry to an UndoList, growing it geometrically and
- * evicting the oldest entry once UNDO_MAX_ENTRIES is reached so a very long
- * editing session can't grow this without bound.
- */
-static void textInsertRaw(struct buffer_t *buf, int row, int col,
-                          const char *text, int *end_row, int *end_col);
-static char *textDeleteRaw(struct buffer_t *buf, int start_row, int start_col,
-                           int end_row, int end_col);
-
-/**
  * @brief Frees what an UndoList's entries own (the TEXT kinds' strings)
  * and empties it.
  */
-static void undoListClear(UndoList *list) {
+void undoListClear(UndoList *list) {
   int i;
   for (i = 0; i < list->count; i++)
     gfree(list->entries[i].text);
@@ -76,6 +67,11 @@ void bufferClearUndo(struct buffer_t *buf) {
   undoListClear(&buf->redo_stack);
 }
 
+/**
+ * @brief Appends one entry to an UndoList, growing it geometrically and
+ * evicting the oldest entry once UNDO_MAX_ENTRIES is reached so a very long
+ * editing session can't grow this without bound.
+ */
 static void undoListPush(UndoList *list, const UndoEntry entry) {
   int new_cap;
   UndoEntry *grown;
@@ -114,7 +110,7 @@ static void undoListPush(UndoList *list, const UndoEntry entry) {
  * a cursor jump, or a fresh call right after an undo/redo — starts a new
  * group.
  */
-static void undoRecord(struct buffer_t *buf, const UndoKind kind, const int row,
+void undoRecord(struct buffer_t *buf, const UndoKind kind, const int row,
                        const int col, const Utf8Char ch) {
   int contiguous;
   UndoEntry entry;
@@ -162,7 +158,7 @@ void bufferUndoGroupEnd(struct buffer_t *buf) {
  * @param join_previous Add it to the group of the entry recorded just
  * before (a replace is a delete plus an insert, undone together).
  */
-static void undoRecordText(struct buffer_t *buf, const UndoKind kind,
+void undoRecordText(struct buffer_t *buf, const UndoKind kind,
                            const int row, const int col, char *text,
                            const int join_previous) {
   UndoEntry entry;
@@ -218,7 +214,7 @@ static int rowHeadIsBlank(const Row *r, int col) {
  * ([col, size)) becomes a new row right after it. Pure row mutation: no
  * cursor movement, no undo recording (callers do both themselves).
  */
-static void rowSplitAt(struct buffer_t *buf, int row, int col) {
+void rowSplitAt(struct buffer_t *buf, int row, int col) {
   Row *r = &buf->row[row];
   const int head_blank = rowHeadIsBlank(r, col);
   bufferInsertRow(buf, row + 1, &r->characters[col], r->size - col);
@@ -236,7 +232,7 @@ static void rowSplitAt(struct buffer_t *buf, int row, int col) {
  * is `row`'s size just before the join. Pure row mutation, same caveats
  * as rowSplitAt().
  */
-static void rowJoinNext(struct buffer_t *buf, int row) {
+void rowJoinNext(struct buffer_t *buf, int row) {
   Row *next = &buf->row[row + 1];
   Row *dest = &buf->row[row];
   int i;
@@ -255,7 +251,7 @@ static void rowJoinNext(struct buffer_t *buf, int row) {
 /**
  * @brief Inserts one blank row at `at`. Pure row mutation.
  */
-static void rowInsertBlank(struct buffer_t *buf, int at) {
+void rowInsertBlank(struct buffer_t *buf, int at) {
   Utf8Char end_string;
   END_OF_STRING(end_string);
   bufferInsertRow(buf, at, &end_string, 0);
@@ -265,7 +261,7 @@ static void rowInsertBlank(struct buffer_t *buf, int at) {
  * @brief Removes the row at `at` entirely. Inverse of rowInsertBlank().
  * Pure row mutation.
  */
-static void rowRemoveAt(struct buffer_t *buf, int at) {
+void rowRemoveAt(struct buffer_t *buf, int at) {
   bufferFreeRow(&buf->row[at]);
   memmove(&buf->row[at], &buf->row[at + 1],
           sizeof(Row) * (buf->numrows - at - 1));
@@ -1931,7 +1927,7 @@ static void rowInsertChars(Row *r, int at, const Utf8Char *chars, int n) {
  * directly, so a large paste costs about as much as loading the same text
  * from a file.
  */
-static void textInsertRaw(struct buffer_t *buf, int row, int col,
+void textInsertRaw(struct buffer_t *buf, int row, int col,
                           const char *text, int *end_row, int *end_col) {
   const unsigned char *p;
   Utf8Char *chars;
@@ -2024,7 +2020,7 @@ static void textInsertRaw(struct buffer_t *buf, int row, int col,
  * undo and returns the deleted text (caller frees). The range is clamped
  * to the buffer.
  */
-static char *textDeleteRaw(struct buffer_t *buf, int start_row, int start_col,
+char *textDeleteRaw(struct buffer_t *buf, int start_row, int start_col,
                            int end_row, int end_col) {
   char *deleted;
   Row *first;

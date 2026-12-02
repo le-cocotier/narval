@@ -1,13 +1,16 @@
 /**
  * @file builtins_edit.c
- * @brief Lisp builtins that read and change buffer text directly
- * @details Until these, a package could only edit through the keystroke-
- * level builtins (editor-insert-char, editor-insert-new-line, kill and
- * paste), one character at a time. Positions are 0-based (row col), like
- * cursor-row / cursor-col / line-text; rows and columns past the end are
- * clamped. Every edit goes through bufferApplyTextEdit(): it is recorded
- * for undo (one step per call), marks the buffer modified and reaches the
- * language server like typing does. Read-only buffers are left alone.
+ * @brief Lisp builtins that change buffer text
+ * @details Two kinds. The keystroke-level commands a key binding runs: insert a
+ * character, a newline or a tab, delete, undo and redo, paste, the kill and
+ * copy family and the mark and region (editor-insert-char, editor-paste,
+ * editor-kill-region, ...). And the ones that read and change text directly:
+ * until these, a package could only edit through the keystroke-level ones, one
+ * character at a time. Positions are 0-based (row col), like cursor-row /
+ * cursor-col / line-text; rows and columns past the end are clamped. Every
+ * edit goes through bufferApplyTextEdit(): it is recorded for undo (one step
+ * per call), marks the buffer modified and reaches the language server like
+ * typing does. Read-only buffers are left alone.
  */
 
 #include "../include/builtins.h"
@@ -16,8 +19,12 @@
 #include "../include/galloc.h"
 #include "../include/split_screen.h"
 #include "../include/syntax_highlighter.h"
+#include "../include/editor_op.h"
+#include "../include/project_files.h"
+#include "../include/utf8.h"
 
 #include <string.h>
+#include <stdlib.h>
 
 extern EditorConfig E;
 
@@ -288,4 +295,414 @@ Lisp l_bufferLocal(Lisp args, LispError *e, LispContext ctx) {
     if (lisp_equal(lisp_car(lisp_car(p)), name))
       return lisp_cdr(lisp_car(p));
   return fallback;
+}
+
+/**
+ * @brief Lisp function to insert a new line at cursor
+ * @details Wrapper around editorInsertNewLine() for use in Lisp keybindings.
+ * @param args Lisp arguments (unused)
+ * @param e Error pointer for Lisp error handling
+ * @param ctx Lisp context
+ * @return lisp_null()
+ * @see editorInsertNewLine()
+ */
+Lisp l_editorInsertNewLine(Lisp args, LispError *e, LispContext ctx) {
+  bufferInsertNewLine();
+
+  return lisp_null();
+}
+
+/**
+ * @brief Lisp function to insert a tab (spaces) at cursor
+ * @details Inserts TAB_LENGTH spaces at the current cursor position.
+ * @param args Lisp arguments (unused)
+ * @param e Error pointer for Lisp error handling
+ * @param ctx Lisp context
+ * @return lisp_null()
+ * @note Uses E.constantes.TAB_LENGTH for indentation width
+ */
+Lisp l_editorInserTab(Lisp args, LispError *e, LispContext ctx) {
+  Utf8Char space;
+  int i;
+  *space.character = ' ';
+  space.length = 1;
+  for (i = 0; i < E.constantes.TAB_LENGTH; ++i) {
+    bufferInsertChar(&space);
+  }
+
+  return lisp_null();
+}
+
+/**
+ * @brief Lisp function to delete character before cursor
+ * @details Wrapper around editorDelChar() for use in Lisp keybindings.
+ * @param args Lisp arguments (unused)
+ * @param e Error pointer for Lisp error handling
+ * @param ctx Lisp context
+ * @return lisp_null()
+ * @see editorDelChar()
+ */
+Lisp deletePreviousChar(Lisp args, LispError *e, LispContext ctx) {
+  bufferDelChar();
+  return lisp_null();
+}
+
+/**
+ * @brief Lisp function to undo the most recent edit (or coalesced run of
+ * edits — see undoRecord() in buffer.c) on the current buffer.
+ * @return lisp_null()
+ * @see bufferUndo()
+ */
+Lisp editorUndo(Lisp args, LispError *e, LispContext ctx) {
+  EditorPane *active;
+  struct buffer_t *buf;
+  (void)args;
+  (void)e;
+  (void)ctx;
+  active = splitScreenGetActivePane();
+  buf = bufferFindById(active->buffer_id);
+  if (buf)
+    bufferUndo(buf);
+  return lisp_null();
+}
+
+/**
+ * @brief Lisp function to redo the most recently undone edit on the
+ * current buffer.
+ * @return lisp_null()
+ * @see bufferRedo()
+ */
+Lisp editorRedo(Lisp args, LispError *e, LispContext ctx) {
+  EditorPane *active;
+  struct buffer_t *buf;
+  (void)args;
+  (void)e;
+  (void)ctx;
+  active = splitScreenGetActivePane();
+  buf = bufferFindById(active->buffer_id);
+  if (buf)
+    bufferRedo(buf);
+  return lisp_null();
+}
+
+/**
+ * @brief Lisp function to insert a character
+ * @details Extracts a character from Lisp string argument and inserts it at
+ * cursor.
+ * @param args Lisp list with one string argument
+ * @param e Error pointer for Lisp error handling
+ * @param ctx Lisp context
+ * @return lisp_null()
+ * @note Uses first character of the string argument
+ */
+Lisp editorPrintC(const Lisp args, LispError *e, LispContext ctx) {
+  const char *src = lisp_string(lisp_car(args));
+  Utf8Char ch;
+  if (src && src[0]) {
+    utf8CreateChar((const unsigned char *)src, &ch);
+    bufferInsertChar(&ch);
+  }
+  return lisp_null();
+}
+
+/**
+ * @brief Lisp function to paste the system clipboard at the cursor
+ * @details Reads the clipboard via editorGetClipboard() (pbpaste/xclip)
+ * and inserts it character-by-character, decoding each UTF-8 character
+ * with utf8CreateChar(). A literal '\n' starts a new line via
+ * bufferInsertNewLine() rather than being inserted as a raw character,
+ * so multi-line clipboard content actually produces multiple lines.
+ * @param args Lisp arguments (unused)
+ * @param e Error pointer for Lisp error handling
+ * @param ctx Lisp context
+ * @return lisp_null()
+ * @see editorGetClipboard()
+ */
+Lisp editorPaste(Lisp args, LispError *e, LispContext ctx) {
+  char *text = editorGetClipboard();
+  const unsigned char *p;
+  Utf8Char ch;
+  char *src;
+  char *dst;
+  const EditorPane *active;
+  struct buffer_t *buf;
+  if (!text)
+    return lisp_null();
+
+  // CRLF (Windows clipboards, copies from a browser) is one line break,
+  // and so is a lone CR (classic Mac text).
+  for (src = dst = text; *src; src++) {
+    if (*src == '\r') {
+      *dst++ = '\n';
+      if (src[1] == '\n')
+        src++;
+    } else {
+      *dst++ = *src;
+    }
+  }
+  *dst = '\0';
+
+  // One bulk insert, undone in one step. Terminal buffers keep the
+  // per-key path (bufferInsertChar() decides what they accept).
+  active = splitScreenGetActivePane();
+  buf = active ? bufferFindById(active->buffer_id) : NULL;
+  if (buf && buf->type != TERMINAL_BUFF) {
+    bufferInsertText(buf, text);
+    gfree(text);
+    return lisp_null();
+  }
+
+  p = (const unsigned char *)text;
+  while (*p) {
+    if (*p == '\r') {
+      // CRLF (Windows clipboards, copies from a browser) is one line break,
+      // and so is a lone CR (classic Mac text).
+      bufferInsertNewLine();
+      p++;
+      if (*p == '\n')
+        p++;
+    } else if (*p == '\n') {
+      bufferInsertNewLine();
+      p++;
+    } else {
+      p += utf8CreateChar(p, &ch);
+      bufferInsertChar(&ch);
+    }
+  }
+
+  gfree(text);
+  return lisp_null();
+}
+
+/**
+ * @brief Lisp function to cut from the cursor to end of line
+ * @details Copies the cut text to the system clipboard first (via
+ * editorSetClipboard()), then truncates the row at the cursor. A no-op
+ * if the cursor is already at the end of the line.
+ * @param args Lisp arguments (unused)
+ * @param e Error pointer for Lisp error handling
+ * @param ctx Lisp context
+ * @return lisp_null()
+ * @see editorCopyEndLine()
+ */
+Lisp editorCutEndLine(Lisp args, LispError *e, LispContext ctx) {
+  const EditorPane *active = splitScreenGetActivePane();
+  struct buffer_t *buffer = bufferFindById(active->buffer_id);
+  Row *row;
+  int count;
+  char *text;
+  if (!buffer || buffer->y >= buffer->numrows)
+    return lisp_null();
+
+  row = &buffer->row[buffer->y];
+  count = row->size - buffer->x;
+  if (count <= 0)
+    return lisp_null();
+
+  text = (char *)utf8ToNString(&row->characters[buffer->x], count);
+  editorSetClipboard(text, (int)strlen(text));
+  gfree(text);
+
+  // Goes through bufferDeleteRegion() (the same path region-kill and LSP
+  // edits use) rather than truncating row->size directly, so this is
+  // undoable — it used to bypass undo recording entirely.
+  bufferDeleteRegion(buffer, buffer->y, buffer->x, buffer->y, row->size);
+  buffer->b_has_changed = 1;
+
+  return lisp_null();
+}
+
+/**
+ * @brief Lisp function to copy from the cursor to end of line
+ * @details Like editorCutEndLine() but non-destructive — copies to the
+ * system clipboard without deleting anything.
+ * @param args Lisp arguments (unused)
+ * @param e Error pointer for Lisp error handling
+ * @param ctx Lisp context
+ * @return lisp_null()
+ * @see editorCutEndLine()
+ */
+Lisp editorCopyEndLine(Lisp args, LispError *e, LispContext ctx) {
+  const EditorPane *active = splitScreenGetActivePane();
+  struct buffer_t *buffer = bufferFindById(active->buffer_id);
+  Row *row;
+  int count;
+  char *text;
+  if (!buffer || buffer->y >= buffer->numrows)
+    return lisp_null();
+
+  row = &buffer->row[buffer->y];
+  count = row->size - buffer->x;
+  if (count <= 0)
+    return lisp_null();
+
+  text = (char *)utf8ToNString(&row->characters[buffer->x], count);
+  editorSetClipboard(text, (int)strlen(text));
+  gfree(text);
+
+  return lisp_null();
+}
+
+/**
+ * @brief Lisp function to set (or clear) the mark at the cursor.
+ * @details Emacs-style: the region is whatever's between the mark and the
+ * cursor ("point"), recomputed live as the cursor moves — see
+ * rowSelectionRange() in output.c for the rendering side and
+ * bufferRegionBounds() for how the two get normalized into document order.
+ * Calling this again while already active clears the mark instead of
+ * moving it, so it also serves as "cancel selection".
+ * @return lisp_null()
+ */
+Lisp editorSetMark(Lisp args, LispError *e, LispContext ctx) {
+  EditorPane *active;
+  struct buffer_t *buf;
+  (void)args;
+  (void)e;
+  (void)ctx;
+  active = splitScreenGetActivePane();
+  buf = bufferFindById(active->buffer_id);
+  if (!buf)
+    return lisp_null();
+
+  if (buf->mark_active) {
+    buf->mark_active = 0;
+    editorSetStatusMessage("Mark cleared");
+  } else {
+    buf->mark_active = 1;
+    buf->mark_x = buf->x;
+    buf->mark_y = buf->y;
+    editorSetStatusMessage("Mark set");
+  }
+  return lisp_null();
+}
+
+/**
+ * @brief Lisp function to cut the active region to the clipboard.
+ * @details No-op with a status message if no mark is active. Clears the
+ * mark afterward, same as real Emacs' C-w.
+ * @return lisp_null()
+ * @see editorSetMark(), editorCopyRegion()
+ */
+Lisp editorKillRegion(Lisp args, LispError *e, LispContext ctx) {
+  EditorPane *active;
+  struct buffer_t *buf;
+  int sr;
+  int sc;
+  int er;
+  int ec;
+  (void)args;
+  (void)e;
+  (void)ctx;
+  active = splitScreenGetActivePane();
+  buf = bufferFindById(active->buffer_id);
+  if (!buf || !buf->mark_active) {
+    editorSetStatusMessage("No region (CTRL-x m to set the mark first)");
+    return lisp_null();
+  }
+
+  bufferRegionBounds(buf, &sr, &sc, &er, &ec);
+  bufferDeleteRegion(buf, sr, sc, er, ec);
+  buf->mark_active = 0;
+  buf->b_has_changed = 1;
+  return lisp_null();
+}
+
+/**
+ * @brief Lisp function to cut the active region to the clipboard.
+ * @details No-op with a status message if no mark is active. Clears the
+ * mark afterward, same as real Emacs' C-w.
+ * @return lisp_null()
+ * @see editorSetMark(), editorCopyRegion()
+ */
+Lisp editorCutRegion(Lisp args, LispError *e, LispContext ctx) {
+  EditorPane *active;
+  struct buffer_t *buf;
+  int sr;
+  int sc;
+  int er;
+  int ec;
+  char *text;
+  (void)args;
+  (void)e;
+  (void)ctx;
+  active = splitScreenGetActivePane();
+  buf = bufferFindById(active->buffer_id);
+  if (!buf || !buf->mark_active) {
+    editorSetStatusMessage("No region (CTRL-x m to set the mark first)");
+    return lisp_null();
+  }
+
+  bufferRegionBounds(buf, &sr, &sc, &er, &ec);
+  text = bufferGetRegionText(buf, sr, sc, er, ec);
+  if (text) {
+    editorSetClipboard(text, (int)strlen(text));
+    gfree(text);
+  }
+  bufferDeleteRegion(buf, sr, sc, er, ec);
+  buf->mark_active = 0;
+  buf->b_has_changed = 1;
+  return lisp_null();
+}
+
+/**
+ * @brief Lisp function to copy the active region to the clipboard without
+ * deleting it. No-op with a status message if no mark is active. Clears
+ * the mark afterward, same as real Emacs' M-w.
+ * @return lisp_null()
+ * @see editorSetMark(), editorKillRegion()
+ */
+Lisp editorCopyRegion(Lisp args, LispError *e, LispContext ctx) {
+  EditorPane *active;
+  struct buffer_t *buf;
+  int sr;
+  int sc;
+  int er;
+  int ec;
+  char *text;
+  (void)args;
+  (void)e;
+  (void)ctx;
+  active = splitScreenGetActivePane();
+  buf = bufferFindById(active->buffer_id);
+  if (!buf || !buf->mark_active) {
+    editorSetStatusMessage("No region (CTRL-x m to set the mark first)");
+    return lisp_null();
+  }
+
+  bufferRegionBounds(buf, &sr, &sc, &er, &ec);
+  text = bufferGetRegionText(buf, sr, sc, er, ec);
+  if (text) {
+    editorSetClipboard(text, (int)strlen(text));
+    gfree(text);
+  }
+  buf->mark_active = 0;
+  return lisp_null();
+}
+
+/**
+ * @brief Defines this file's builtins in the Lisp environment.
+ * @details Called by initBuiltins() (init.c); the name each builtin has in Lisp is the first argument.
+ */
+void builtinsEditRegisterBuiltins(void) {
+  registerBuiltin("editor-insert-new-line", l_editorInsertNewLine);
+  registerBuiltin("editor-delete-previous-char", deletePreviousChar);
+  registerBuiltin("editor-insert-char", editorPrintC);
+  registerBuiltin("editor-insert-tab", l_editorInserTab);
+  registerBuiltin("editor-paste", editorPaste);
+  registerBuiltin("editor-cut-end-line", editorCutEndLine);
+  registerBuiltin("editor-undo", editorUndo);
+  registerBuiltin("editor-redo", editorRedo);
+  registerBuiltin("editor-set-mark", editorSetMark);
+  registerBuiltin("editor-kill-region", editorKillRegion);
+  registerBuiltin("editor-cut-region", editorCutRegion);
+  registerBuiltin("editor-copy-region", editorCopyRegion);
+  registerBuiltin("buffer-insert-string", l_bufferInsertString);
+  registerBuiltin("buffer-delete-range", l_bufferDeleteRange);
+  registerBuiltin("buffer-replace-range", l_bufferReplaceRange);
+  registerBuiltin("buffer-text", l_bufferText);
+  registerBuiltin("set-cursor", l_setCursor);
+  registerBuiltin("region-bounds", l_regionBounds);
+  registerBuiltin("buffer-local-set", l_bufferLocalSet);
+  registerBuiltin("buffer-local", l_bufferLocal);
+  registerBuiltin("editor-copy-end-line", editorCopyEndLine);
 }

@@ -876,3 +876,36 @@ void debugBuiltinsFree(void) {
   s_last_program = NULL;
   s_last_args = NULL;
 }
+
+/**
+ * @brief Defines this file's builtins in the Lisp environment.
+ * @details Called by initBuiltins() (init.c); the name each builtin has in Lisp is the first argument.
+ */
+void builtinsDebugRegisterBuiltins(void) {
+  registerBuiltin("debug-toggle-breakpoint", l_debugToggleBreakpoint);
+  registerBuiltin("debug-breakpoint-condition", l_debugBreakpointCondition);
+  registerBuiltin("debug-breakpoint-hit-count", l_debugBreakpointHitCount);
+  registerBuiltin("debug-logpoint", l_debugLogpoint);
+  registerBuiltin("debug-exception-breakpoints", l_debugExceptionBreakpoints);
+  registerBuiltin("debug-clear-breakpoints", l_debugClearBreakpoints);
+  registerBuiltin("debug-breakpoints", l_debugBreakpoints);
+  registerBuiltin("dap-adapter", l_dapAdapter);
+  registerBuiltin("debug-start", l_debugStart);
+  registerBuiltin("debug-attach", l_debugAttach);
+  registerBuiltin("debug-continue", l_debugContinue);
+  registerBuiltin("debug-stop", l_debugStop);
+  registerBuiltin("debug-next", l_debugNext);
+  registerBuiltin("debug-step-in", l_debugStepIn);
+  registerBuiltin("debug-step-out", l_debugStepOut);
+  registerBuiltin("debug-pause", l_debugPause);
+  registerBuiltin("debug-panel", l_debugPanel);
+  registerBuiltin("debug-panel-select", l_debugPanelSelect);
+  registerBuiltin("debug-output", l_debugOutput);
+  registerBuiltin("debug-evaluate", l_debugEvaluate);
+  registerBuiltin("debug-command", l_debugCommand);
+  registerBuiltin("debug-watch", l_debugWatch);
+  registerBuiltin("debug-unwatch", l_debugUnwatch);
+  registerBuiltin("debug-watches", l_debugWatches);
+  registerBuiltin("debug-state", l_debugState);
+  registerBuiltin("debug-frames", l_debugFrames);
+}

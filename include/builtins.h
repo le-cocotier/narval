@@ -91,10 +91,20 @@ Lisp editorSetPrefix(Lisp args, LispError *e, LispContext ctx);
 Lisp editorPrefix(Lisp args, LispError *e, LispContext ctx);
 Lisp mapKey(Lisp args, LispError *e, LispContext ctx);
 void registerBuiltin(const char *key_sequence, LispCFunc f);
+
+// Each builtins*.c defines its builtins in the Lisp environment; initBuiltins() (init.c) calls them.
+void builtinsCoreRegisterBuiltins(void);
+void builtinsMoveRegisterBuiltins(void);
+void builtinsEditRegisterBuiltins(void);
+void builtinsBuffersRegisterBuiltins(void);
+void builtinsLspRegisterBuiltins(void);
+void builtinsSystemRegisterBuiltins(void);
+void builtinsSyntaxRegisterBuiltins(void);
+void builtinsDebugRegisterBuiltins(void);
 Lisp editorOpenFile(Lisp args, LispError *e, LispContext ctx);
 Lisp editorOpenConfig(Lisp args, LispError *e, LispContext ctx);
 
-// Theme — (editor-set-theme-color role r g b), see src/builtins.c
+// Theme — (editor-set-theme-color role r g b), see src/builtins_syntax.c
 Lisp editorSetThemeColor(Lisp args, LispError *e, LispContext ctx);
 Lisp editorThemeColors(Lisp args, LispError *e, LispContext ctx);
 Lisp editorLoadFile(Lisp args, LispError *e, LispContext ctx);
@@ -260,7 +270,7 @@ Lisp l_mouseFocusPane(Lisp args, LispError *e, LispContext ctx);
 Lisp l_mouseSetCursor(Lisp args, LispError *e, LispContext ctx);
 Lisp l_mousePosition(Lisp args, LispError *e, LispContext ctx);
 
-// ─── Filesystem & process primitives (see builtins.c) ─────
+// ─── Filesystem & process primitives (see builtins_system.c) ─────
 // ─────────────────── (expand-path path [base-dir]) — absolute path: "~" e
 // panded, relative paths resolved against base-dir (default: working dir),
 // "."/".." collapsed.

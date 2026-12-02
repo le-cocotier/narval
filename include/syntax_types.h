@@ -22,7 +22,7 @@ typedef struct
 // A language's highlighting rules for one file extension, registered via
 // (syntax-define-language "ext" line-comment block-open block-close
 // quote-chars) and built up with repeated syntax-add-keyword/
-// syntax-add-type calls — see builtins.c. highlight_line() in
+// syntax-add-type calls — see builtins_syntax.c. highlight_line() in
 // syntax_highlighter.c is entirely generic over this: there is nothing
 // C-specific left in the highlighter itself, only in whatever the "c"
 // package happens to register.

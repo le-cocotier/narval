@@ -122,7 +122,7 @@ void lspRequestFormatting(LspClient* lsp, struct buffer_t* buf);
 // timeout_ms elapses. Used by format-on-save and rename to get a
 // synchronous result out of what's otherwise an async client — safe only
 // because nothing else can be in flight for the *same* buffer while this
-// blocks (see the callers in builtins.c).
+// blocks (see the callers in builtins_lsp.c).
 // @return 1 if the response arrived, 0 on timeout.
 int lspAwaitResponse(LspClient* lsp, int request_id, int timeout_ms);
 

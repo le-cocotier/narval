@@ -1,0 +1,366 @@
+# Narval subsystems, one by one
+
+Deep dives that [ARCHITECTURE.md](ARCHITECTURE.md) only summarises. Each section says what the
+subsystem owns, how data moves through it, the invariants that bite, and the tests that cover it.
+
+1. [Buffers and editing](#1-buffers-and-editing)
+2. [Panes and the screen layout](#2-panes-and-the-screen-layout)
+3. [Terminal panes](#3-terminal-panes)
+4. [Language servers (LSP)](#4-language-servers-lsp)
+5. [The debugger (DAP)](#5-the-debugger-dap)
+6. [Projects](#6-projects)
+7. [Packages](#7-packages)
+8. [Daemon mode](#8-daemon-mode)
+9. [narval-gui](#9-narval-gui)
+10. [Popups, prompts, status bar, which-key](#10-popups-prompts-status-bar-which-key)
+11. [Memory, logging and diagnostics of narval itself](#11-memory-logging-and-diagnostics-of-narval-itself)
+
+---
+
+## 1. Buffers and editing
+
+**Files:** `src/buffer.c`, `include/buffer.h`, `src/file_io.c`, `src/editor_op.c`, `src/utf8.c`,
+`src/builtins_edit.c`, `src/autosave.c`, `src/replace.c`, `src/macro.c`.
+
+* `bufferCreate(path, state, type)` allocates a `Buffer`, links it into the ring after `E.buffers`, and
+  for a file: `bufferMaybeStartLsp` (before reading), `editorOpen` (read it), `bufferMaybeSyncLsp`
+  (after reading), `bufferRefreshGitInfo`, then fires the `buffer-opened` hook. For a terminal buffer it
+  spawns the shell (`ptySessionSpawn`).
+* `bufferClose` asks first for a modified file or a live terminal, refuses to kill the last buffer, fires
+  `buffer-killed`. A buffer's `prompt_holds` (daemon mode) can block killing it.
+* **Every text mutation funnels through a few primitives** (`bufferRowInsertChar`, `bufferRowDelChar`,
+  `bufferInsertRow`, `bufferInsertText`, `bufferDeleteRegion`, `bufferApplyTextEdit`). They are what
+  record undo entries, bump `dirty` and `edit_seq`, move breakpoints (`breakpointsLinesInserted/Removed`),
+  shift the other panes' cursors (`splitScreenLinesShifted`) and invalidate the highlighter cache. If you
+  edit `Row`s directly you will skip all of that.
+* **Undo** (`UndoEntry` kinds: insert/delete char, split/join line, insert row, insert/delete text).
+  Entries are self-inverting; `group_id` ties entries into one user-visible step;
+  `bufferUndoGroupBegin/End` make a multi-edit command one step (query-replace, LSP rename).
+* **Two change counters:** `dirty` (reset on save) and `edit_seq` (never reset). The LSP document version
+  is derived from `edit_seq`, because a server that sees the version go backwards after a save drops edits.
+* **Saving** writes `<file>.narval-save` and renames it over the file (`os_replace_file`), so a failed write
+  leaves the old file intact. CRLF files keep CRLF (`buf->crlf`).
+* **Disk changes:** `fileCheckDiskChanges()` runs from `editorTick`; an unmodified buffer reloads,
+  a modified one asks (`disk_conflict`).
+* **Autosave:** copies of modified buffers go to `~/.narval/autosave/` every `AUTOSAVE-INTERVAL` seconds;
+  opening the file afterwards offers recovery.
+* **Characters, not bytes:** see [ARCHITECTURE §4](ARCHITECTURE.md#4-the-global-state-editorconfig-e).
+  Use the helpers in `utf8.h` (`utf8CharWidth`, `utf8ColumnOf`, `utf8IndexAtColumn`, `utf8IsPrintable`).
+* **Git gutter:** `bufferRefreshGitInfo` shells out to `git` on open and after save, never per frame
+  (it would be far too slow at a 50 ms tick).
+* **Keyboard macros** hook `editorReadKey`, the one place every key passes, so keys typed into prompts
+  while recording replay as well.
+
+**Tests:** `test_buffer.c` (edits, undo/redo, regions, text edits), `test_utf8.c`, `test_macro.c`,
+`test_keys.c`; `smoke` (types, saves, quits in a pty).
+
+---
+
+## 2. Panes and the screen layout
+
+**Files:** `src/split_screen.c` (the module with the most references to `E`), `src/output.c`.
+
+* `E.layout.panes[]` is a flat array of `EditorPane {buffer_id, width, height, origin_x/y, cursor_x/y,
+  x_offset/y_offset, saved_*, id}` plus `active_pane`. A divider column or row sits between neighbours.
+* `splitScreenSplitActive(SPLIT_VERTICAL | SPLIT_HORIZONTAL)` subdivides the active pane; there is no depth
+  limit. `splitScreenClosePane` hands the freed space to the neighbours on one side.
+* **Cursor ownership:** `buf->x/y` is the cursor of the pane that has focus; other panes keep theirs in
+  `saved_x/y` for `saved_buffer_id`. `splitScreenSyncCursor()` runs before every key and every redraw to
+  notice that focus (or the shown buffer) changed. `paneFitShownBuffer()` in `output.c` refits the scroll
+  when a pane shows a different buffer than last frame.
+* Anything that changes pane geometry must call `splitScreenSyncTerminalSizes()` so terminal panes' ptys
+  learn their new size.
+* The explorer sidebar is `splitScreenWithSidebar` (fixed-width left pane).
+* Mouse: `splitScreenPaneAt(row, col)` maps a screen cell to a pane; `editorMouseFocusPane`,
+  `editorMouseSetCursor` in `input.c`.
+
+**Tests:** pty tests `pane-cursors`, `close-panes`, `mouse-split-panes`.
+
+---
+
+## 3. Terminal panes
+
+**Files:** `src/pty_session.c`, `src/ansi_parser.c`, `src/term_render.c`, `include/os.h` (`OsPty`).
+
+```mermaid
+flowchart LR
+  shell["shell or program<br/>on a pty"] -->|bytes| os["os_stream_read"]
+  os --> feed["ansiParserFeed(buffer, bytes)"]
+  feed --> rows["TERMINAL_BUFF rows<br/>Utf8Char + TermCellAttr"]
+  rows --> render["termRenderRow<br/>rows back to SGR text"]
+  render --> frame["editorDrawPane frame"]
+  key["key in a terminal pane"] --> fwd["ptyForwardKey<br/>keyEscapeSequence"] --> shell
+```
+
+* `ptySessionSpawn` opens a pty (`os_pty_open`: forkpty on Unix, ConPTY on Windows) in the project's root
+  (`projectRootOrCwd`). `ptySessionSetNextProgram` runs a specific program instead of the shell
+  (used by `terminal-run`, the LSP installer, the debugger's `runInTerminal`).
+* The parser (`TermParserState`) handles CSI/OSC/ESC, SGR (16, 256 and truecolour), cursor moves, scroll
+  regions (DECSTBM), the alternate screen (vim, less, htop), insert/delete line, wide and combining
+  characters, and a pending-wrap flag like xterm. Rows below `screen_top_row` are the screen; those above
+  are scrollback, trimmed to `TERMINAL-SCROLLBACK` rows (`rows_dropped` lets panes keep their place).
+* **The GUI reuses this parser** to turn the editor's own frames into its cell grid.
+* The parser reads bytes nobody controls, so it is **fuzzed** (`fuzz_ansi_parser`); a crash found by the
+  fuzzer goes into `test/fuzz/corpus/ansi_parser/` as a regression.
+
+**Tests:** `test_ansi_parser.c`, `fuzz-corpus-ansi_parser`, pty tests `less-*`, `vim-*`, colours, wide
+characters, burst typing.
+
+---
+
+## 4. Language servers (LSP)
+
+**Files:** `src/completion.c` (the client, historically named for its first feature), `include/completion.h`,
+`src/lsp_ui.c` (popups, diagnostics, symbol helpers), `src/lsp_install.c`, `src/jsonrpc_stream.c`,
+`src/cJSON.c`, parts of `src/buffer.c` (server start, per-buffer sync), `src/output.c` (gutter/inline marks).
+
+**Objects**
+
+* `struct lspServerConfig_t` (`E.lsp_servers[]`): one `(lsp-server "ext" "language-id" "cmd" args...)` entry.
+* `LspClient` (`E.lsp_clients[]`, at most `LSP_MAX_CLIENTS` = 8): one per **server command**, created the
+  first time a matching file opens. Holds the process (`OsProc`), the framing state, a state machine
+  (`LSP_NOT_STARTED` → `INITIALIZING` → `READY` → `SHUTTING_DOWN` → `SHUTDOWN`), up to 64 pending requests
+  (`LspPending {id, callback}`), debounce timers, and what the server said in `initialize` (trigger
+  characters, incremental sync, UTF-8 vs UTF-16 positions, inlay hint support).
+* A buffer finds its client with `lspClientForBuffer()`; it is the one whose command its file extension's
+  `lsp-server` entry names.
+
+**Lifecycle of a server**
+
+```mermaid
+sequenceDiagram
+  autonumber
+  participant B as bufferCreate
+  participant S as bufferMaybeStartLsp
+  participant I as lsp_install.c
+  participant C as completion.c
+  participant X as language server
+
+  B->>S: a file opened
+  S->>S: lspServerConfigFor(extension)? one client per command
+  S->>S: projectLspRoot: known root, declined, or ask
+  S->>I: lspInstallOffer: is the program on PATH?
+  I-->>S: no, offered an install in *lsp-install* (a later tick asks again)
+  S->>C: lspStart(root, argv)
+  C->>X: os_proc_spawn, then initialize
+  X-->>C: capabilities (lspPoll reads, lspFeed frames)
+  C->>X: initialized, didOpen for each open buffer of its language
+  Note over C,X: from now on, edits flow through the debounces below
+  C->>X: didChange (debounced), completion, hover, definition, ...
+  X-->>C: responses (pending callback by id) and notifications (publishDiagnostics)
+  C->>C: runHooks("lsp-ready")
+```
+
+**Data flow in the run loop**
+
+1. `editorWatchStreams` adds each server's stdout to the wait; `editorHandleStreams` calls `lspPoll`.
+2. `lspPoll` → `lspFeed` → `jsonRpcStreamFeed` (Content-Length framing, shared with the DAP client) →
+   `lspHandleMessage`: a response runs its `LspPending` callback; a notification (diagnostics) updates
+   `E.lsp_diagnostics`; a server request is answered.
+3. Writes to the server are **queued** (`os_proc_write` may not take everything) and flushed by
+   `lspFlushWrites()` every tick; a server that takes nothing for `LSP_WRITE_STALL_MS` (10 s) is stopped.
+4. **Debounces** (`define.h`): completion 120 ms after the last word/trigger keystroke
+   (`lspScheduleCompletion`, `lspCompletionDebounceTick`); document sync 250 ms after *any* edit
+   (`lspSyncDebounceTick` compares `edit_seq` with `lsp_synced_seq`); symbols and inlay hints once the
+   server has caught up (`lspDecorationsTick`).
+5. Completion responses go through `lspParseCompletion`, which filters and ranks against the typed prefix
+   into `E.lsp_completion`; `lsp_ui.c` draws the popup.
+
+**Invariants and traps**
+
+* Positions: LSP columns are UTF-16 code units unless the server agreed to UTF-8 (`utf8_positions`).
+  Converting to and from `Utf8Char` indices is where off-by-one bugs live.
+* Versions must only go up (`lspDocumentVersion` from `edit_seq`).
+* Incremental sync sends only the changed range, computed against `lsp_sent_text`.
+* Blocking waits exist for a few things (`lspAwaitResponse`, up to 2 s, used by document symbols from Lisp);
+  do not add more.
+* A server that refuses `initialize` leaves `start_error`, and is retried at the next file of its language.
+* The first time a server would start in a project, narval asks: "Start the clangd language server for
+  this project? (y/n)" and then for its root. The answer is remembered per project in
+  `~/.narval/lsp-roots` (a "no" too), so it isn't asked again; the project's `LSP-ROOT` setting
+  (`#f` for never) decides without asking.
+
+**Tests:** `test_lsp_symbols.c`, `test_lsp_completion.c`, `test_lsp_start.c`, `test_lsp_install.c`,
+`test_completion.c` (prompt TAB completion, a different thing), `fuzz_lsp` (frames, JSON, edits to an
+open buffer), pty test `lsp-install`. There is no real server in the tests; they feed raw JSON through
+`lspFeed`.
+
+---
+
+## 5. The debugger (DAP)
+
+**Files:** `src/dap.c` (client and sessions), `src/breakpoints.c` (the store), `src/debug_ui.c`
+(panel, gutter, inline values), `src/builtins_debug.c` (Lisp API), `packages/c`, `packages/python`,
+`packages/stm32` (adapter registration), `tools/pty_tests.py` (end-to-end).
+
+* **Adapters** are registered from Lisp, like language servers: `(dap-adapter "c" "gdb" "-i" "dap")`.
+  Launch arguments are handed to the adapter as JSON, so narval knows nothing adapter-specific except a
+  few gdb quirks (`gdbArgv`) and the order of `launch` / `configurationDone` (see the long comment at the
+  top of `dap.c`).
+* **One session per project** (up to `DAP_MAX_SESSIONS` = 8). The panel and the commands act on the
+  current project's session. In a daemon, a session reports to the window that started it
+  (`dapSetWindowHooks`).
+* **State:** `DAP_OFF`, `STARTING`, `RUNNING`, `STOPPED`. On a `stopped` event the client asks for the
+  stack, the selected frame's scopes and variables; each answer refreshes the panel. Every such request
+  carries a **generation** (`s->gen`) so a late answer for state that is gone is dropped instead of
+  landing in freed memory.
+* **Breakpoints** are one editor-wide list keyed by file path, not by buffer or session
+  (`breakpoints.c`), so they can be set before any session, survive closing the buffer, and are
+  re-sent to every new session. They **follow edits** to open buffers. `breakpointsSetListener` is how
+  `dap.c` is told something changed, which avoids `breakpoints.c` depending on the client. The list
+  is saved to a file and restored (`breakpointsSave/Load`).
+* **UI:** the `*debug*` panel and `*debug-output*` are read-only scratch buffers re-rendered from `dap.c`'s
+  state on change (`debugUiRefresh`); gutter marks and the stopped line's background are drawn by
+  `editorDrawPane` through `debugUiDrawGutter` / `debugUiIsCurrentLine`; inline variable values by
+  `debugUiDrawInlineValues`.
+* **Transport:** stdio, or TCP (`os_tcp_connect`) for adapters that listen on a port; framing shared with LSP
+  (`jsonrpc_stream.c`).
+* Keys live under the `debug` prefix (`CTRL-x B`), and `debug-view` inside the panel
+  (see wiki `Debugger.md`).
+
+**Tests:** `test_dap.c`, `test_breakpoints.c` (unit, feed messages with `dapFeed`); pty tests against
+real gdb, lldb-dap and debugpy (`debugger-gdb`, `-attach`, `-lldb`, `-python-in-terminal`, `-over-tcp`,
+`-logpoints`, `-exceptions`, `-watches`). These skip when the debugger isn't installed.
+
+---
+
+## 6. Projects
+
+**Files:** `src/project.c`, `include/project.h`, `src/project_search.c`, `src/project_files.c`,
+`src/file_finder.c`, `packages/dashboard`.
+
+* A project is the **nearest directory above a file** that holds a marker: `.narval`, `.beluga` (legacy),
+  `.git`, `compile_commands.json`, plus `(project-add-marker ...)`.
+* `E.projects[]` is remembered in `~/.narval/projects` (most recent first, max 100). `E.current_project`
+  follows the active pane: `projectSyncActive()` runs every tick; `projectActivateForBuffer()` also runs
+  **before a file is read**, so it loads with its project's settings (TAB-LENGTH matters while loading).
+* A project may have `<root>/.narval/init.lisp`. It runs only when the project is **trusted**
+  (`project-trust`), in an environment that extends the global one (`Project.config_env`), and its
+  settings are copied into `Project.constantes`. While the project is current, `E.constantes` is that copy.
+* Services keyed by project: LSP root (`projectLspRoot`, `LSP-ROOT` setting), the debugger session,
+  terminal start directory, find-file / grep root, the dashboard.
+* Project search shells out to `git grep` (or `grep -r`), file finding to `git ls-files` (or `find`),
+  into a read-only `*search*` buffer whose `focus_prefix` is `search`.
+
+**Tests:** `test_project_grep.c`, `test_settings.c`; pty tests `project-root-start`, `project-config`,
+`dashboard*`, `project-switch`.
+
+---
+
+## 7. Packages
+
+**Files:** `src/packages.c`, `packages/<name>/{package.lisp,init.lisp}`, `packages/package/init.lisp`
+(the manager), `test/test_packages.c`, `test/test_packages.sh`.
+
+* `(add-package "name" ["dir"])` → `loadPackage`: finds the directory (a package in `~/.narval/packages`
+  wins over the bundled copy in the installed data dir), reads `package.lisp`
+  (`(define-package "name" (description "...") (version ..) (requires ..))`), loads its requirements,
+  then `configLoadFile`s `init.lisp` form by form. It runs **once per session**; a state table
+  (`LOADING`/`LOADED`/`FAILED`) stops cycles.
+* C only does load order, versions (`packageVersionCompare`) and per-package state. **Installing,
+  updating, locking and removing is Lisp** in `packages/package/init.lisp`: `use-package`, a lockfile
+  of exact commits (`personal-config/packages.lock`), `CTRL-x c l`. `narval --sync-packages` is the
+  headless entry for a new machine.
+* Bundled packages: `package`, `smart_delimiters`, `outline`, `explorer`, `dired`, `git`, `dashboard`,
+  `themes` + six themes (`theme-dark|light|nord|gruvbox|dracula|solarized-light`), and the language
+  packages `c`, `python`, `rust`, `php`, `latex`, `yaml`, `nodejs`, `angular`, `lisp`, `markdown`, `stm32`.
+* A language package registers: `lsp-server`, `lsp-server-install`, `dap-adapter`,
+  `syntax-define-language` / `syntax-add-keyword` / `syntax-add-type` / `syntax-add-span`, and a
+  `map-key "CTRL-d" ... "no-prefix" "ext"` comment toggle scoped to its extensions.
+* `install.sh --dev` symlinks `~/.narval/packages/*` to the checkout so edits apply after a restart.
+
+---
+
+## 8. Daemon mode
+
+**Files:** `src/daemon.c` (902 lines), `src/daemon_client.c`, `src/daemon_frame.c`,
+`include/daemon_frame.h`, `include/os.h` (`OsServer`, `OsConn`).
+
+```mermaid
+flowchart LR
+  subgraph proc["narval --daemon (one process)"]
+    shared["shared: buffers, Lisp, LSP clients,<br/>terminal panes, background processes"]
+    v1["ClientView 1<br/>layout, prefix, popups,<br/>status message, last frame"]
+    v2["ClientView 2"]
+    E["global E"]
+    shared --- E
+    v1 -. "viewLoad / viewSave" .-> E
+    v2 -. "viewLoad / viewSave" .-> E
+  end
+  c1["narval -c (terminal 1)"] <-->|"frames H I R / O X"| v1
+  c2["narval -c (terminal 2)"] <-->|"frames"| v2
+```
+
+* The wire protocol is a type byte + 4-byte length + payload: `H` hello (size, cwd, files), `I` input,
+  `R` resize (client → daemon), `O` output, `X` exit (daemon → client), `K` kill.
+* **The trick:** the editor reads window-specific state from the global `E`, so rather than thread a client
+  through every function, the daemon **swaps a window's `ClientView` into `E`** before acting for it
+  (`clientSwitchTo`), and saves it back after. One window is current at a time, and the daemon's
+  `ScreenDriver` sends drawing and key reads to that one.
+* Each 50 ms tick: accept clients, read what they sent, handle each window's keys with that window current,
+  draw every window. An edit in one window shows in the others on the next tick.
+* Prompts (`editorPrompt`) are nested loops; while one waits, `serveOtherWindows` runs the other windows
+  from inside it. They nest on one stack, which is a known limitation (see `TODO.md`).
+* Anything holding a Lisp value per window (the list popup) must be reported to the GC
+  (`daemonVisitLispRoots`).
+* **If you add per-window state to `E`, you must add it to `ClientView` and `viewSave/viewLoad/viewFree`**,
+  or windows will leak state into each other.
+
+**Tests:** `test_daemon_frame.c`; pty tests `daemon-*` (start, client auto-start, per-window cwd,
+concurrent prompts, force-kill).
+
+---
+
+## 9. narval-gui
+
+**Files:** `src/gui/gui_sdl.c` (window, events, grid drawing), `src/gui/gui_draw.c` (box and block
+characters), `src/gui/gui_font.c` (font faces: a family's own bold and italic), `src/os/os_window.c`
+(title bar colour), `include/gui.h`, `test/test_gui.c`.
+
+* `guiOpen()` creates the window and installs a `ScreenDriver`; `guiConfigure()` applies `GUI-FONT` /
+  `GUI-FONT-SIZE` (called once after `initEditor`, and again after every `config-reload` through
+  `editorSetConfigReloadListener`).
+* **Output:** frames from `editorRefreshScreen` are fed to `ansiParserFeed` into a cell grid; the grid is
+  drawn when the run loop next waits, one cached glyph texture per codepoint and style, tinted per
+  cell; HiDPI is handled with density scaling; fallback fonts for emoji and CJK.
+* **Input:** SDL key events become xterm byte sequences (`guiKeyBytes`, `specialKey`), pushed on a queue
+  that `read_keys` drains; SDL text input is used for layouts, dead keys and AltGr; clicks and wheel become
+  SGR mouse reports. Result: the editor's key reader is unchanged.
+* **Memory:** SDL's allocator is replaced with galloc's (`sdlMalloc`...), which is why galloc has a lock.
+* Tests run with `SDL_VIDEO_DRIVER=dummy` (not `offscreen`: macOS has no EGL for it).
+
+---
+
+## 10. Popups, prompts, status bar, which-key
+
+| thing | file | shape |
+|---|---|---|
+| Shared popup look | `popup_ui.c` | `popupStyleInit()` derives colours from the theme at every draw, so theme changes show on the next frame |
+| Generic Lisp picker | `list_popup.c` | `(editor-list-popup title items on-select on-cancel filterable?)`; single global instance; callbacks are GC roots |
+| Buffer switcher | `buffer_switcher.c` | walks the buffer ring live, no snapshot |
+| Find file | `file_finder.c` | snapshots the project's files into a flat `char*` array so each keystroke is a plain C scan |
+| LSP completion / hover | `lsp_ui.c` | `E.lsp_completion`, `E.lsp_info` |
+| Prompts | `input.c` (`editorPrompt`, `editorPromptEx`) | a nested read loop, with TAB path completion (`fileCompletionMatches`); M-x is a prompt with `prompt_is_command` |
+| Status bar | `status_bar.c` | segments you can reorder or add from Lisp (`status-bar-segments`, `status-bar-add-segment`) |
+| Which-key | `which_key.c` | after a short pause on a pending prefix, lists what you can press; at M-x lists matches |
+
+All of these draw **into the frame's `abuf`** and are modal in the order listed in
+[ARCHITECTURE §5.3](ARCHITECTURE.md#53-a-key-press). A new modal popup needs both a draw call in
+`editorRefreshScreen` and a key hook in `editorProcessKeypress`, and its state (and any Lisp values)
+needs to be daemon-aware and GC-aware.
+
+---
+
+## 11. Memory, logging and diagnostics of narval itself
+
+* **galloc** (`gutils.c`, `galloc.h`): macros record `__FILE__`, `__LINE__`, `__func__` for every block in a
+  hash-indexed list. `gReportMemory` prints blocks by site. `gadopt/gforget` list memory obtained another
+  way (mmap, the Lisp heap pages). Debug builds (`-DAPP_DEBUG`) write `~/.narval/memory-at-exit.log`
+  and enable the **memory inspector** (`CTRL-x m`, `memory_inspector.c`): per-site view, baseline diff,
+  ENTER opens the allocating line, and the process's own memory from the OS (`os_heap_in_use`).
+* **Debug log** (`debug_log.c`): `logError/logWarn/logInfo` and `appDebug` write to two in-memory rings
+  (2000 entries each) so a chatty server can't push the startup out; shown by `CTRL-x h l`
+  (`*debug-log*`). `-DAPP_DEBUG` also writes `~/.narval/debug.log`.
+* **Config errors** (`config_load.c`): recorded with file and line, shown in `*config-errors*`.
+* **Lisp log** `~/.narval/lisp_log.err` is where the interpreter writes its error text, read back by
+  `config_load.c` to put the reason in the message.

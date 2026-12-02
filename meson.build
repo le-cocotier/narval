@@ -85,15 +85,12 @@ if is_windows
 endif
 
 src_files = files(
-  'src/append_buffer.c',
   'src/editor_op.c',
   'src/syntax_highlighter.c',
   'src/file_io.c',
   'src/autosave.c',
   'src/init.c',
   'src/config_load.c',
-  'src/debug_log.c',
-  'src/text_rows.c',
   'src/debug_view.c',
   'src/input.c',
   'src/output.c',
@@ -114,46 +111,73 @@ src_files = files(
   'src/buffer_git.c',
   'src/buffer_lsp.c',
   'src/split_screen.c',
-  'src/utf8.c',
   'src/key_reader.c',
   'src/lsp_client.c',
   'src/lsp_sync.c',
   'src/lsp_requests.c',
   'src/lsp_symbols.c',
-  'src/jsonrpc_stream.c',
   'src/breakpoints.c',
   'src/dap.c',
   'src/debug_ui.c',
   'src/lsp_ui.c',
   'src/buffer_switcher.c',
   'src/list_popup.c',
-  'src/cJSON.c',
-  'src/utils.c',
-  'src/gutils.c',
   'src/memory_inspector.c',
   'src/pty_session.c',
-  'src/term_render.c',
-  'src/ansi_parser.c',
   'src/which_key.c',
   'src/popup_ui.c',
-  'src/subprocess.c',
   'src/async_process.c',
   'src/lsp_install.c',
   'src/project.c',
-  'src/project_files.c',
   'src/project_search.c',
   'src/file_finder.c',
   'src/packages.c',
   'src/replace.c',
   'src/macro.c',
-  'src/screen_diff.c',
-  'src/screen_driver.c',
   'src/describe.c',
   'src/settings.c',
   'src/lisp_gc.c',
   'src/daemon.c',
   'src/daemon_client.c',
   'src/daemon_frame.c'
+)
+
+# The libraries below the editor (docs/SPLIT-PLAN.md; tools/check_layers.sh
+# checks that none of them includes anything above it or uses the editor's
+# state E). Each knows only itself and the layers under it:
+#   narval-os    the operating system (above)
+#   narval-base  allocation, strings, UTF-8, JSON, the JSON-RPC stream,
+#                subprocesses, the debug log: nothing of the editor
+#   narval-lisp  the Lisp interpreter
+#   narval-term  the terminal: the screen driver, the ANSI parser and the
+#                screen diff, on rows of text, with no Buffer
+base_lib = static_library('narval-base',
+  files(
+    'src/gutils.c',
+    'src/utils.c',
+    'src/append_buffer.c',
+    'src/cJSON.c',
+    'src/jsonrpc_stream.c',
+    'src/subprocess.c',
+    'src/project_files.c',
+    'src/utf8.c',
+    'src/debug_log.c',
+    'src/text_rows.c'
+  ),
+  c_args : core_args,
+  link_with : os_lib,
+  dependencies : [m]
+)
+
+term_lib = static_library('narval-term',
+  files(
+    'src/ansi_parser.c',
+    'src/term_render.c',
+    'src/screen_diff.c',
+    'src/screen_driver.c'
+  ),
+  c_args : core_args,
+  link_with : [base_lib, os_lib]
 )
 
 # The Lisp interpreter. lisp.h and lisp_lib.h are single-header libraries;
@@ -163,14 +187,24 @@ src_files = files(
 lisp_lib = static_library('narval-lisp',
   'src/lisp_impl.c',
   c_args : core_args + ['-Wno-declaration-after-statement'],
-  link_with : os_lib
+  link_with : [base_lib, os_lib]
 )
+
+# Each library linked by itself with the ones below it (test/layer_link.c):
+# a function or global it takes from a layer above is an undefined reference.
+layer_main = files('test/layer_link.c')
+test('link-base', executable('layer_base', layer_main,
+  link_whole : base_lib, dependencies : [m]))
+test('link-lisp', executable('layer_lisp', layer_main,
+  link_whole : [lisp_lib, base_lib], dependencies : [m]))
+test('link-term', executable('layer_term', layer_main,
+  link_whole : [term_lib, base_lib], dependencies : [m]))
 
 # Everything but main(), so the unit tests link the same code.
 core_lib = static_library('narval-core',
   src_files,
   c_args : core_args,
-  link_with : [os_lib, lisp_lib],
+  link_with : [term_lib, base_lib, lisp_lib, os_lib],
   dependencies : [m]
 )
 
@@ -206,10 +240,9 @@ test('galloc', find_program('tools/check_galloc.sh'),
   args : [meson.current_source_dir()])
 
 # The layering of the libraries: base, lisp and term include nothing above
-# them and use no `E`. Report mode for now (prints the violations, passes);
-# the split plan switches it to --strict when the libraries exist.
+# them and use no `E`. (That each links by itself is checked above.)
 test('layers', find_program('tools/check_layers.sh'),
-  args : [meson.current_source_dir()])
+  args : [meson.current_source_dir(), '--strict'])
 
 # ─── narval-gui ───────────────────────────────────────────────────────────────
 # The same editor in a window of its own (src/gui/gui_sdl.c): main.c built

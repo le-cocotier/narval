@@ -15,9 +15,11 @@
 # lists can name the target layout before every file has moved there.
 #
 # Usage: tools/check_layers.sh [source-root] [--strict]
-#   default   report mode: prints the violations and exits 0, so progress is
-#             visible while the split is under way
-#   --strict  exits 1 if there is any violation
+#   default   report mode: prints the violations and exits 0
+#   --strict  exits 1 if there is any violation (what the `layers` test runs)
+#
+# That the libraries also link by themselves is checked by the link-base,
+# link-lisp and link-term tests (meson.build, test/layer_link.c).
 
 strict=0
 root=
@@ -98,5 +100,5 @@ sort "$out" | sed 's/^/  /'
 if [ "$strict" -eq 1 ]; then
   exit 1
 fi
-echo "(report mode: not a failure yet. tools/check_layers.sh --strict fails on these.)"
+echo "(report mode: tools/check_layers.sh --strict fails on these.)"
 exit 0

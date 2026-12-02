@@ -1,7 +1,6 @@
 #ifndef NARVAL_FILE_FINDER_H
 #define NARVAL_FILE_FINDER_H
-
-#include "data.h"
+#include "text_types.h"
 #include "append_buffer.h"
 
 // Opens the fuzzy file picker: snapshots every file in the project (git

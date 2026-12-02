@@ -1,7 +1,7 @@
 #ifndef BUILTINS_H_
 #define BUILTINS_H_
-
-#include "data.h"
+#include "config_types.h"
+#include "lsp_types.h"
 #include "lisp.h"
 
 struct prefix_t find_prefix(const char *prefix_name);

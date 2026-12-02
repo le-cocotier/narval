@@ -1,7 +1,9 @@
 #ifndef NARVAL_SETTINGS_H
 #define NARVAL_SETTINGS_H
-
-#include "data.h"
+#include "config_types.h"
+#include "lisp.h"
+#include <stdio.h>
+#include <stddef.h>
 
 #include <stddef.h>
 #include <stdio.h>

@@ -1,7 +1,7 @@
 #ifndef NARVAL_LIST_POPUP_H
 #define NARVAL_LIST_POPUP_H
-
-#include "data.h"
+#include "text_types.h"
+#include "lisp.h"
 #include "append_buffer.h"
 
 // Opens the popup with `title`, a proper Lisp list of (label . value)

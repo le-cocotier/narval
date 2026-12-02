@@ -5,8 +5,9 @@
 
 #ifndef BUFFER_H_
 #define BUFFER_H_
-
-#include "data.h"
+#include "text_types.h"
+#include "lsp_types.h"
+#include "buffer_types.h"
 
 /**
  * @brief Creates a new buffer for a file

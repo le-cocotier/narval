@@ -1,7 +1,6 @@
 #ifndef NARVAL_BUFFER_SWITCHER_H
 #define NARVAL_BUFFER_SWITCHER_H
-
-#include "data.h"
+#include "text_types.h"
 #include "append_buffer.h"
 
 // Opens the popup, starting on whichever buffer is currently active.

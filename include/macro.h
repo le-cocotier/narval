@@ -1,7 +1,6 @@
 #ifndef MACRO_H_
 #define MACRO_H_
-
-#include "data.h"
+#include "text_types.h"
 
 // Keyboard macros (macro.c). Recording captures every key editorReadKey()
 // returns — commands, typed text, and answers to prompts alike — and

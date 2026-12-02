@@ -1,7 +1,7 @@
 // include/term_render.h
 #ifndef TERM_RENDER_H_
 #define TERM_RENDER_H_
-#include "data.h"
+#include "text_types.h"
 // Renders one terminal row's cells (with their colours/attributes) as an
 // escape-sequence string, clipped to the window [x_offset, x_offset+width)
 // — the same clipping the file-buffer paths get from highlight_line(). A

@@ -1,7 +1,8 @@
 #ifndef SYNTAX_HIGHLIGHTER_H_
 #define SYNTAX_HIGHLIGHTER_H_
-
-#include "data.h"
+#include "text_types.h"
+#include "syntax_types.h"
+#include "buffer_types.h"
 
 // Color codes that only affect foreground, preserving your background color
 #define COLOR_RESET         "\x1b[39m"            // Reset all (4 bytes)

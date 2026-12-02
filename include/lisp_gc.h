@@ -1,7 +1,7 @@
 #ifndef NARVAL_LISP_GC_H
 #define NARVAL_LISP_GC_H
-
-#include "data.h"
+#include "popup_types.h"
+#include "lisp.h"
 
 // ─── Collecting the Lisp heap ────────────────────────────────────────────────
 // Every Lisp evaluation allocates (a call's environment, its argument list,

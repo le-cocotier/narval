@@ -1,7 +1,7 @@
 #ifndef FILE_IO_H_
 #define FILE_IO_H_
-
-#include "data.h"
+#include "text_types.h"
+#include "buffer_types.h"
 #include <stdio.h>
 #include <stdlib.h>
 

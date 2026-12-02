@@ -4,9 +4,9 @@
 
 #ifndef NARVAL_LSP_UI_H
 #define NARVAL_LSP_UI_H
-
-
-#include "data.h"
+#include "layout_types.h"
+#include "append_buffer.h"
+#include <stddef.h>
 #include "buffer.h"   // for abuf
 
 // ── Public API ────────────────────────────────────────────────────────────────

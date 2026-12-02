@@ -16,8 +16,7 @@
 
 #ifndef NARVAL_POPUP_UI_H
 #define NARVAL_POPUP_UI_H
-
-#include "data.h"
+#include "append_buffer.h"
 
 // Precomputed SGR parameter strings (no leading "\x1b[", no trailing "m" —
 // ab_sgr() / abAppendSgr() add those) for one popup's worth of drawing.

@@ -1,7 +1,7 @@
 #ifndef NARVAL_PROJECT_H_
 #define NARVAL_PROJECT_H_
-
-#include "data.h"
+#include "buffer_types.h"
+#include <stddef.h>
 
 // ─── Projects ───────────────────────────────────────────────────────────────
 // A project is the nearest directory above a file that holds one of the

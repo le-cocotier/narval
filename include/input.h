@@ -1,7 +1,8 @@
 #ifndef INPUT_H_
 #define INPUT_H_
-
-#include "data.h"
+#include "text_types.h"
+#include "buffer_types.h"
+#include <stddef.h>
 #include "define.h"
 #include "output.h"
 #include "terminal.h"

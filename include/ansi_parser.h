@@ -1,8 +1,8 @@
 // include/ansi_parser.h
 #ifndef ANSI_PARSER_H_
 #define ANSI_PARSER_H_
-
-#include "data.h"
+#include "buffer_types.h"
+#include <stddef.h>
 
 void ansiParserFeed(struct buffer_t* buf, const unsigned char* data, size_t len);
 // The character index of the parser's cursor on its row (the cursor itself

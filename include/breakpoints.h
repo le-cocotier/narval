@@ -1,7 +1,6 @@
 #ifndef NARVAL_BREAKPOINTS_H
 #define NARVAL_BREAKPOINTS_H
-
-#include "data.h"
+#include "buffer_types.h"
 
 // ─── Breakpoints ─────────────────────────────────────────────────────────────
 // One editor-wide list, keyed by file path rather than by buffer or debug

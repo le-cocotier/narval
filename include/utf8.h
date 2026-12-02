@@ -7,8 +7,8 @@
 #include <stdarg.h>   // va_list, used by utf8VaPrintf below
 #include <stdint.h>
 #include <stddef.h>
-
-#include "data.h"
+#include "text_types.h"
+#include <stddef.h>
 
 // Turn a Utf8Char slot into the string terminator / end-of-file marker.
 // These are functions (not multi-statement macros) so that they act as a

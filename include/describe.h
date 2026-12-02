@@ -1,7 +1,6 @@
 #ifndef NARVAL_DESCRIBE_H
 #define NARVAL_DESCRIBE_H
-
-#include "data.h"
+#include "lisp.h"
 
 // Self-documentation (describe.c): what a key runs, what is bound where.
 

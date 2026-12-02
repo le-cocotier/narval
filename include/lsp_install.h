@@ -1,7 +1,7 @@
 #ifndef NARVAL_LSP_INSTALL_H
 #define NARVAL_LSP_INSTALL_H
-
-#include "data.h"
+#include "lsp_types.h"
+#include "buffer_types.h"
 #include "lisp.h"
 
 // ─── Installing a missing language server ───────────────────────────────────

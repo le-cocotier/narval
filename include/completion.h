@@ -1,6 +1,8 @@
 #ifndef NARVAL_COMPLETION_H
 #define NARVAL_COMPLETION_H
-#include "data.h"
+#include "lsp_types.h"
+#include "buffer_types.h"
+#include <stddef.h>
 
 // ── Lifecycle ────────────────────────────────────────────────────────────────
 // server_argv is a NULL-terminated argv for the language server process,

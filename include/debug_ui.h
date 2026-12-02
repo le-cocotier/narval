@@ -1,7 +1,7 @@
 #ifndef NARVAL_DEBUG_UI_H
 #define NARVAL_DEBUG_UI_H
-
-#include "data.h"
+#include "buffer_types.h"
+#include "append_buffer.h"
 
 // ─── The debugger in the editor's panes ──────────────────────────────────────
 // Gutter marks (breakpoints, the line the program is stopped on), the

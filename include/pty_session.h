@@ -1,8 +1,9 @@
 // include/pty_session.h
 #ifndef PTY_SESSION_H_
 #define PTY_SESSION_H_
-
-#include "data.h"
+#include "buffer_types.h"
+#include "os.h"
+#include <stddef.h>
 
 int ptySessionSpawn(struct buffer_t* buf, const char* shell_path, int rows, int cols);
 // The next terminal buffer created (bufferCreate(name, ..., TERMINAL_BUFF))

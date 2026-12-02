@@ -4,8 +4,7 @@
 
 #ifndef NARVAL_WHICH_KEY_H
 #define NARVAL_WHICH_KEY_H
-
-#include "data.h"
+#include "append_buffer.h"
 
 // Draws the bottom help panel, if anything is worth showing right now:
 //   - while the M-x prompt is up, the commands matching what's been typed;

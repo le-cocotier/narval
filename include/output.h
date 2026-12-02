@@ -1,7 +1,8 @@
 #ifndef OUTPUT_H_
 #define OUTPUT_H_
-
-#include "data.h"
+#include "layout_types.h"
+#include "buffer_types.h"
+#include "append_buffer.h"
 
 /**
  * \fn void editorDrawRows(struct editorConfig *E, struct abuf *ab)

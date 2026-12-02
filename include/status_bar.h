@@ -1,7 +1,7 @@
 #ifndef NARVAL_STATUS_BAR_H
 #define NARVAL_STATUS_BAR_H
-
-#include "data.h"
+#include "append_buffer.h"
+#include "lisp.h"
 
 // The status bar (status_bar.c): the second-to-last screen row, built
 // from segments init.lisp can reorder, drop or add to with

@@ -1,7 +1,7 @@
 #ifndef EDITOR_OP_H_
 #define EDITOR_OP_H_
-
-#include "data.h"
+#include "text_types.h"
+#include "buffer_types.h"
 #include "define.h"
 #include "os.h"
 

@@ -5,8 +5,8 @@
 
 #ifndef SPLIT_SCREEN_H_
 #define SPLIT_SCREEN_H_
-
-#include "data.h"
+#include "layout_types.h"
+#include "buffer_types.h"
 
 /**
  * @brief Initializes split screen system

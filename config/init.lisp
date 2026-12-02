@@ -467,6 +467,8 @@
 (map-key "%" editor-split-screen-horizontal "user")
 (map-key "o" editor-switch-next-pane "user")
 (map-key "*" editor-unify-panes "user")
+(map-key "0" editor-close-pane "user")        ; close this pane
+(map-key "1" editor-close-other-panes "user") ; keep only this pane
 (map-key "a" editor-move-cursor-beg-buffer "user")
 (map-key "z" editor-move-cursor-end-buffer "user")
 (map-key "t" editor-open-terminal "user")

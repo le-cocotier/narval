@@ -557,6 +557,238 @@ int splitScreenSwitchPane(void) {
   return 0;
 }
 
+/***********************************************************************************************************************
+ *
+ *                                                 Closing panes
+ *
+ **********************************************************************************************************************/
+
+/**
+ * @brief Can the panes on one side of pane `idx` take its place?
+ * @details `side` is 0 left, 1 right, 2 above, 3 below. A neighbour on
+ * that side is a pane whose facing edge is against `idx`'s, either
+ * touching it (the sidebar) or one divider cell away (a split), and
+ * overlapping it along that edge. They can absorb `idx` only if every one
+ * of them lies within `idx`'s span along the edge and together they cover
+ * it, the cells between them being dividers: then stretching each of them
+ * across `idx` leaves the screen tiled, with no hole and no overlap.
+ *
+ * The layout is only rectangles (see splitScreenSplitActive()), but since
+ * every pane came from halving another, the pane it was split from (or
+ * whatever that half has been split into since) always passes this on at
+ * least one side.
+ * @param out Filled with the neighbours' indices, up to `max`.
+ * @return How many neighbours, or 0 if this side can't absorb `idx`.
+ */
+static int closeNeighbours(const int idx, const int side, int *out,
+                           const int max) {
+  const EditorPane *p = &E.layout.panes[idx];
+  const int vertical_edge = side < 2; // left/right: the edge runs top-down
+  const int lo = vertical_edge ? p->origin_y : p->origin_x;
+  const int hi = lo + (vertical_edge ? p->height : p->width);
+  const EditorPane *q;
+  int count = 0;
+  int i;
+  int qlo;
+  int qhi;
+  int face;
+  int at;
+  int cell;
+  int covered;
+  int prev_covered;
+
+  for (i = 0; i < E.layout.num_panes; i++) {
+    if (i == idx)
+      continue;
+    q = &E.layout.panes[i];
+    switch (side) {
+    case 0:
+      face = q->origin_x + q->width;
+      at = p->origin_x;
+      break;
+    case 1:
+      face = p->origin_x + p->width;
+      at = q->origin_x;
+      break;
+    case 2:
+      face = q->origin_y + q->height;
+      at = p->origin_y;
+      break;
+    default:
+      face = p->origin_y + p->height;
+      at = q->origin_y;
+      break;
+    }
+    if (at - face != 0 && at - face != 1)
+      continue;
+    qlo = vertical_edge ? q->origin_y : q->origin_x;
+    qhi = qlo + (vertical_edge ? q->height : q->width);
+    if (qhi <= lo || qlo >= hi)
+      continue; // beside the edge's line, but not along this pane
+    if (qlo < lo || qhi > hi)
+      return 0; // sticks out past it: stretching it would overlap
+    if (count == max)
+      return 0;
+    out[count++] = i;
+  }
+  if (count == 0)
+    return 0;
+
+  // Every cell along the edge is a neighbour's, or a divider between two
+  // of them: one uncovered cell, never at either end.
+  prev_covered = 1;
+  for (cell = lo; cell < hi; cell++) {
+    covered = 0;
+    for (i = 0; i < count && !covered; i++) {
+      q = &E.layout.panes[out[i]];
+      qlo = vertical_edge ? q->origin_y : q->origin_x;
+      qhi = qlo + (vertical_edge ? q->height : q->width);
+      covered = cell >= qlo && cell < qhi;
+    }
+    if (!covered && (!prev_covered || cell == lo || cell == hi - 1))
+      return 0;
+    prev_covered = covered;
+  }
+  return count;
+}
+
+/**
+ * @brief Closes pane `idx`: its neighbours on one side grow over it.
+ * @details The side taken is the one with the fewest panes against it —
+ * usually the single pane it was split from, so closing undoes the split.
+ * The buffer it showed stays open, as in every other editor; only the
+ * view goes. If it had focus, focus moves to the (largest) pane that grew
+ * over it, otherwise it stays where it was.
+ * @return 0, or -1 if it's the only pane, or no side can take its place
+ * (an arrangement no sequence of splits makes).
+ */
+int splitScreenClosePane(const int idx) {
+  int best[64];
+  int cand[64];
+  int best_count = 0;
+  int count;
+  int side;
+  int best_side = -1;
+  int i;
+  int grow_to;
+  int focus;
+  int focus_size;
+  int size;
+  int was_active;
+  EditorPane *p;
+  EditorPane *q;
+
+  if (idx < 0 || idx >= E.layout.num_panes)
+    return -1;
+  if (E.layout.num_panes < 2) {
+    editorSetStatusMessage("Only one pane: nothing to close");
+    return -1;
+  }
+
+  for (side = 0; side < 4; side++) {
+    count = closeNeighbours(idx, side, cand, 64);
+    if (count && (best_side < 0 || count < best_count)) {
+      best_side = side;
+      best_count = count;
+      memcpy(best, cand, sizeof(int) * (size_t)count);
+    }
+  }
+  if (best_side < 0) {
+    editorSetStatusMessage("Can't close this pane: no neighbour can fill it");
+    return -1;
+  }
+
+  p = &E.layout.panes[idx];
+  focus = best[0];
+  focus_size = -1;
+  for (i = 0; i < best_count; i++) {
+    q = &E.layout.panes[best[i]];
+    switch (best_side) {
+    case 0: // left neighbours stretch right, to p's far edge
+      grow_to = p->origin_x + p->width;
+      q->width = grow_to - q->origin_x;
+      break;
+    case 1: // right neighbours stretch left, to p's near edge
+      grow_to = q->origin_x + q->width;
+      q->origin_x = p->origin_x;
+      q->width = grow_to - q->origin_x;
+      break;
+    case 2:
+      grow_to = p->origin_y + p->height;
+      q->height = grow_to - q->origin_y;
+      break;
+    default:
+      grow_to = q->origin_y + q->height;
+      q->origin_y = p->origin_y;
+      q->height = grow_to - q->origin_y;
+      break;
+    }
+    size = q->width * q->height;
+    if (size > focus_size) {
+      focus_size = size;
+      focus = best[i];
+    }
+  }
+
+  was_active = idx == E.layout.active_pane;
+  if (!was_active)
+    focus = E.layout.active_pane;
+
+  memmove(&E.layout.panes[idx], &E.layout.panes[idx + 1],
+          sizeof(EditorPane) * (size_t)(E.layout.num_panes - idx - 1));
+  E.layout.num_panes--;
+  if (focus > idx)
+    focus--;
+
+  for (i = 0; i < E.layout.num_panes; i++)
+    E.layout.panes[i].is_active = 0;
+  E.layout.active_pane = focus;
+  E.layout.panes[focus].is_active = 1;
+  if (E.layout.num_panes == 1)
+    E.layout.mode = SPLIT_NONE;
+
+  splitScreenApplyFocusPrefix();
+  splitScreenSyncTerminalSizes();
+  editorSetStatusMessage(E.layout.num_panes == 1 ? "Pane closed"
+                                                 : "Pane closed — %d left",
+                         E.layout.num_panes);
+  return 0;
+}
+
+/**
+ * @brief Closes the pane that has focus (CTRL-x 0).
+ */
+int splitScreenCloseActive(void) {
+  return splitScreenClosePane(E.layout.active_pane);
+}
+
+/**
+ * @brief Keeps only the pane that has focus, fullscreen (CTRL-x 1).
+ * @details Unlike splitScreenUnify(), which keeps the first real pane,
+ * this keeps the one you're in, with its own cursor and scroll — even the
+ * explorer sidebar, if that's where focus is: you asked for this one.
+ */
+void splitScreenKeepOnlyActive(void) {
+  if (E.layout.num_panes < 2) {
+    editorSetStatusMessage("Already one pane");
+    return;
+  }
+  if (E.layout.active_pane != 0)
+    E.layout.panes[0] = E.layout.panes[E.layout.active_pane];
+  E.layout.mode = SPLIT_NONE;
+  E.layout.num_panes = 1;
+  E.layout.active_pane = 0;
+  E.layout.panes[0].origin_x = 0;
+  E.layout.panes[0].origin_y = 0;
+  E.layout.panes[0].height = E.screenrows;
+  E.layout.panes[0].width = E.screencols;
+  E.layout.panes[0].is_active = 1;
+
+  splitScreenApplyFocusPrefix();
+  splitScreenSyncTerminalSizes();
+  editorSetStatusMessage("Other panes closed");
+}
+
 /**
  * @brief Gets current screen layout
  * @return Pointer to current ScreenLayout

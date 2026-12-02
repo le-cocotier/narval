@@ -31,6 +31,19 @@ int splitScreenSplitActive(SplitMode direction);
  */
 void splitScreenUnify(void);
 
+// Closes pane `index` (of E.layout.panes): the panes on one side of it grow
+// over its space, and its buffer stays open. If it had focus, the largest
+// of those takes it. Returns 0, or -1 when it is the only pane or nothing
+// can fill its place.
+int splitScreenClosePane(int index);
+
+// splitScreenClosePane() on the pane that has focus (CTRL-x 0).
+int splitScreenCloseActive(void);
+
+// Keeps only the pane that has focus, fullscreen, with its cursor and
+// scroll (CTRL-x 1). splitScreenUnify() instead keeps the first real pane.
+void splitScreenKeepOnlyActive(void);
+
 /**
  * @brief Splits the screen vertically with a fixed-width left pane and
  * the rest of the screen on the right — used for the file-explorer

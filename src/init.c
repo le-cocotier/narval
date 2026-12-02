@@ -120,6 +120,8 @@ void initBuiltins(void) {
                   l_editorSplitScreenHorizontal);
   registerBuiltin("editor-switch-next-pane", editorSwitchNextPane);
   registerBuiltin("editor-unify-panes", editorUnifiedPanes);
+  registerBuiltin("editor-close-pane", editorClosePane);
+  registerBuiltin("editor-close-other-panes", editorCloseOtherPanes);
   registerBuiltin("editor-paste", editorPaste);
   registerBuiltin("editor-cut-end-line", editorCutEndLine);
   registerBuiltin("editor-move-cursor-beg-buffer", editorMoveBegBuffer);

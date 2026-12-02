@@ -375,6 +375,46 @@ def mouse_split_panes(binary, repo):
         ed.quit()
 
 
+def close_panes(binary, repo):
+    """CTRL-x 0 closes the pane you're in: the pane it was split from
+    grows back over it and takes focus, the buffer stays open. CTRL-x 1
+    keeps only the pane you're in, with its own scroll."""
+    with Narval(binary, repo, rows=30, cols=100) as ed:
+        with open(ed.path('p.txt'), 'w') as f:
+            f.write(''.join('line %d\n' % i for i in range(1, 101)))
+        ed.start('p.txt')
+        ed.wait_for('line 20')
+        ed.keys(CTRL_X, '"', delay=0.4)      # left | right, right focused
+        ed.keys(CTRL_X, '%', delay=0.4)      # right split top/bottom
+        assert '[3 panes]' in ed.text()[-2], ed.text()[-2]
+        assert any('├' in line for line in ed.text()), ed.text()
+        ed.keys(CTRL_X, '0', delay=0.4)      # the bottom-right one goes
+        lines = ed.text()
+        assert '[2 panes]' in lines[-2], lines[-2]
+        assert not any('├' in line for line in lines), lines
+        assert all('│' in line for line in lines[:-2]), lines  # full height
+        ed.keys('Q', delay=0.3)              # focus is in the top-right one
+        assert ed.screen.cursor.x > 50, ed.screen.cursor.x
+        ed.keys(CTRL_X, '0', delay=0.4)
+        lines = ed.text()
+        assert not any('│' in line for line in lines[:-2]), lines
+        assert lines[0].endswith('Qline 1'), lines[0]  # p.txt still open
+        ed.keys(CTRL_X, '0', delay=0.4)
+        ed.wait_for('Only one pane')
+        ed.keys(CTRL_X, '"', delay=0.4)      # right focused again
+        ed.keys(*([DOWN] * 60), delay=0.4)   # scrolled down to line 61
+        ed.keys(CTRL_X, 'o', delay=0.3)      # left: still at the top
+        ed.keys(CTRL_X, 'o', delay=0.3)      # back to the right one
+        ed.keys(CTRL_X, '1', delay=0.4)
+        lines = ed.text()
+        assert not any('│' in line for line in lines[:-2]), lines
+        assert 'panes]' not in lines[-2], lines[-2]
+        assert any(line.endswith(' line 61') for line in lines), lines
+        assert not any(line.endswith('Qline 1') for line in lines), lines
+        ed.keys(CTRL_X, 'u', delay=0.2)
+        ed.quit()
+
+
 def daemon_mouse(binary, repo):
     """A daemon window gets mouse reports too: the request goes out with
     what the daemon draws, and the client turns it off when it closes."""
@@ -1480,6 +1520,7 @@ TESTS = [
     ('pane-cursors', pane_cursors),
     ('mouse-wheel-and-click', mouse_wheel_and_click),
     ('mouse-split-panes', mouse_split_panes),
+    ('close-panes', close_panes),
     ('daemon-mouse', daemon_mouse),
     ('debugger-gdb', debugger_gdb),
     ('debugger-attach', debugger_attach),

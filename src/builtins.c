@@ -1282,6 +1282,35 @@ Lisp editorUnifiedPanes(Lisp args, LispError *e, LispContext ctx) {
 }
 
 /**
+ * @brief (editor-close-pane) — closes the pane that has focus (CTRL-x 0).
+ * @details Its neighbours grow over the space and focus moves to them; the
+ * buffer it showed stays open (CTRL-x k kills a buffer). With one pane
+ * there's nothing to close, and it says so.
+ * @return #t if a pane was closed, #f otherwise.
+ */
+Lisp editorClosePane(Lisp args, LispError *e, LispContext ctx) {
+  (void)args;
+  (void)e;
+  (void)ctx;
+  return lisp_make_bool(splitScreenCloseActive() == 0);
+}
+
+/**
+ * @brief (editor-close-other-panes) — keeps only the pane that has focus
+ * (CTRL-x 1).
+ * @details editor-unify-panes (CTRL-x *) keeps the first real pane, not
+ * necessarily the one you're in; this keeps yours, cursor and scroll
+ * included.
+ */
+Lisp editorCloseOtherPanes(Lisp args, LispError *e, LispContext ctx) {
+  (void)args;
+  (void)e;
+  (void)ctx;
+  splitScreenKeepOnlyActive();
+  return lisp_null();
+}
+
+/**
  * @brief Lisp function to search for text
  * @details Wrapper around editorFind() for use in Lisp keybindings.
  * @param args Lisp arguments (unused)

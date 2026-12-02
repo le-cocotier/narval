@@ -8,6 +8,7 @@
 #include "test.h"
 #include "../include/buffer.h"
 #include "../include/debug_log.h"
+#include "../include/debug_view.h"
 #include "../include/galloc.h"
 
 typedef struct {

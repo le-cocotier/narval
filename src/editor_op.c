@@ -17,6 +17,7 @@
 #include "../include/lsp_install.h"
 #include "../include/dap.h"
 #include "../include/data.h"
+#include "../include/debug_view.h"
 #include "../include/input.h"
 #include "../include/lisp_gc.h"
 #include "../include/output.h"

@@ -16,8 +16,6 @@
 #include <stdarg.h>
 #include <stddef.h>
 
-struct buffer_t;
-
 #define DEBUG_LOG_KEEP 2000
 // A longer line (a language server's whole JSON reply) is cut to this
 // many bytes in memory; debug.log still gets all of it.
@@ -83,26 +81,5 @@ void logFormatEntry(const LogEntry *entry, char *out, size_t size);
 void logClear(void);
 // Frees the kept lines; later lines are dropped.
 void debugLogFree(void);
-
-// ─── The *debug-log* buffer ─────────────────────────────────────────────────
-
-// Opens (or comes back to) *debug-log* in the active pane, following the
-// end, showing `max_level` and more important lines.
-void debugLogOpen(LogLevel max_level);
-// Called every tick: appends what was logged since to *debug-log* if it's
-// open, following the end while the cursor is on the last line.
-void debugLogTick(void);
-// Shows the next level of detail in *debug-log* (debug -> info -> warn ->
-// error -> debug).
-void debugLogCycleLevel(void);
-// Forgets every kept line and empties *debug-log*.
-void debugLogClearBuffer(void);
-// The level *debug-log* currently shows.
-LogLevel debugLogShownLevel(void);
-
-// Appends to `buf` every line after `after_seq` at `max_level` or more
-// important. Returns the seq of the last line looked at (after_seq when
-// nothing new), to pass back next time.
-unsigned long debugLogAppendTo(struct buffer_t *buf, unsigned long after_seq, LogLevel max_level);
 
 #endif // DEBUG_LOG_H_

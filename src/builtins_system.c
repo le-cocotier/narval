@@ -9,6 +9,7 @@
 #include "../include/builtins.h"
 #include "../include/async_process.h"
 #include "../include/debug_log.h"
+#include "../include/debug_view.h"
 #include "../include/define.h"
 #include "../include/editor_op.h"
 #include "../include/galloc.h"

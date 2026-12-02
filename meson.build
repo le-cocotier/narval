@@ -93,6 +93,7 @@ src_files = files(
   'src/init.c',
   'src/config_load.c',
   'src/debug_log.c',
+  'src/debug_view.c',
   'src/input.c',
   'src/output.c',
   'src/status_bar.c',

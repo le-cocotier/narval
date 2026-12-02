@@ -349,7 +349,7 @@ Lisp deletePreviousChar(Lisp args, LispError *e, LispContext ctx) {
 
 /**
  * @brief Lisp function to undo the most recent edit (or coalesced run of
- * edits — see undoRecord() in buffer.c) on the current buffer.
+ * edits — see undoRecord() in buffer_undo.c) on the current buffer.
  * @return lisp_null()
  * @see bufferUndo()
  */

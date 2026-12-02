@@ -1,6 +1,6 @@
 /**
  * @file test_buffer.c
- * @brief Unit tests for buffer editing and undo/redo (buffer.c)
+ * @brief Unit tests for buffer editing and undo/redo (buffer.c, buffer_undo.c, buffer_edit.c)
  */
 
 #include "test.h"

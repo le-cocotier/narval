@@ -35,7 +35,7 @@ typedef struct editor_config_t
 
     // One client per language server (keyed by its command), created the
     // first time a file for it is opened — see bufferMaybeStartLsp() and
-    // lspClientForBuffer() in buffer.c. Several run side by side.
+    // lspClientForBuffer() in buffer_lsp.c. Several run side by side.
     LspClient* lsp_clients[LSP_MAX_CLIENTS];
     int number_of_lsp_clients;
     CompletionPopup lsp_completion;

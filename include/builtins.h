@@ -72,12 +72,12 @@ Lisp deletePreviousChar(Lisp args, LispError *e, LispContext ctx);
 Lisp editorPrintC(Lisp args, LispError *e, LispContext ctx);
 Lisp editorReadChar_L(Lisp args, LispError *e, LispContext ctx);
 
-// Undo/redo — see bufferUndo()/bufferRedo() in buffer.c
+// Undo/redo — see bufferUndo()/bufferRedo() in buffer_undo.c
 Lisp editorUndo(Lisp args, LispError *e, LispContext ctx);
 Lisp editorRedo(Lisp args, LispError *e, LispContext ctx);
 
 // Selection (mark & region) — Emacs-style: set-mark, then move the cursor,
-// then kill/copy the region. See bufferRegionBounds() in buffer.c.
+// then kill/copy the region. See bufferRegionBounds() in buffer_edit.c.
 Lisp editorSetMark(Lisp args, LispError *e, LispContext ctx);
 Lisp editorKillRegion(Lisp args, LispError *e, LispContext ctx);
 Lisp editorCutRegion(Lisp args, LispError *e, LispContext ctx);

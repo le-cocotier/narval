@@ -34,7 +34,7 @@ enum buffer_type { FILE_BUFF, TERMINAL_BUFF, EXPLORER_BUFF };
 //
 // Each entry records one atomic, self-inverting row-level edit. Direction
 // (undo vs redo) is decided by which function is replaying the entry, not
-// by the entry itself — see bufferUndo()/bufferRedo() in buffer.c:
+// by the entry itself — see bufferUndo()/bufferRedo() in buffer_undo.c:
 //   INSERT_CHAR (row,col,ch): undo deletes ch at (row,col); redo re-inserts it.
 //   DELETE_CHAR (row,col,ch): undo re-inserts ch at (row,col); redo deletes it.
 //   SPLIT_LINE  (row,col):    undo joins row+1 back into row at col;
@@ -81,7 +81,7 @@ typedef struct
 } UndoList;
 
 // One line's git working-tree status, cached on the buffer — see
-// bufferRefreshGitInfo() in buffer.c.
+// bufferRefreshGitInfo() in buffer_git.c.
 // DELETED_BELOW: lines were deleted right after this one; DELETED_ABOVE:
 // before it (a deletion at the top of the file has no line before it).
 typedef enum {

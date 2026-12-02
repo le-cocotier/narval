@@ -52,7 +52,7 @@ struct lsp_client_t
     char language_id[32]; // set from the matching lspServerConfig_t at start
     // The server's argv[0] (e.g. "clangd", "digestif"): what identifies
     // this client — a file belongs to the client whose command its own
-    // lsp-server entry names (lspClientForBuffer() in buffer.c).
+    // lsp-server entry names (lspClientForBuffer() in buffer_lsp.c).
     char command[OS_PATH_MAX]; // path-sized: servers set by absolute path
 
     // ── State ─────────────────────────────────────────────────────────────────

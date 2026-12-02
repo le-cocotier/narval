@@ -14,6 +14,7 @@
 #include "../include/output.h"
 #include "../include/terminal.h"
 #include "../include/which_key.h"
+#include "../include/data.h"
 
 #include <stdio.h>
 #include <string.h>

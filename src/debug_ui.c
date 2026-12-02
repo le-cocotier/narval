@@ -21,6 +21,7 @@
 #include "../include/split_screen.h"
 #include "../include/utf8.h"
 #include "../include/utils.h"
+#include "../include/data.h"
 
 #include <stdio.h>
 #include <string.h>

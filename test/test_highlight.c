@@ -8,6 +8,7 @@
 #include "../include/buffer.h"
 #include "../include/galloc.h"
 #include "../include/syntax_highlighter.h"
+#include "../include/data.h"
 
 // Distinct, readable stand-ins for the theme's escape sequences.
 #define KW "<kw>"

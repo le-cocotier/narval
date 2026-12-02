@@ -27,6 +27,7 @@
 #include "../include/subprocess.h"
 #include "../include/utils.h"
 #include "../include/utf8.h"
+#include "../include/data.h"
 
 #include <ctype.h>
 #include <limits.h>

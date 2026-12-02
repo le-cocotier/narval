@@ -8,6 +8,7 @@
 #include "../include/galloc.h"
 #include "../include/terminal.h"
 #include "../include/utf8.h"
+#include "../include/data.h"
 
 #include <ctype.h>
 

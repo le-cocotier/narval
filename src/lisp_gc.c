@@ -3,6 +3,7 @@
 #include "../include/config_load.h"
 #include "../include/daemon.h"
 #include "../include/status_bar.h"
+#include "../include/data.h"
 
 extern EditorConfig E;
 

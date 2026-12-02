@@ -12,6 +12,7 @@
 #include "../include/settings.h"
 #include "../include/debug_log.h"
 #include "../include/editor_op.h"
+#include "../include/data.h"
 
 #include <stdio.h>
 #include <string.h>

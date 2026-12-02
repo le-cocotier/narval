@@ -17,6 +17,7 @@
 #include "../include/lisp_gc.h"
 #include "../include/os.h"
 #include "../include/utils.h"
+#include "../include/data.h"
 
 #include <stdio.h>
 #include <stdlib.h>

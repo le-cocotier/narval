@@ -26,6 +26,7 @@
 #include "../include/append_buffer.h"
 #include "../include/galloc.h"
 #include "../include/terminal.h"
+#include "../include/define.h"
 
 #include <stdio.h>
 #include <string.h>

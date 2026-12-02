@@ -14,6 +14,7 @@
 #include "../include/utf8.h"
 #include "../include/define.h"
 #include "../include/popup_ui.h"
+#include "../include/data.h"
 
 #include <stdio.h>
 #include <string.h>

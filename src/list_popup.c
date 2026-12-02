@@ -15,6 +15,7 @@
 #include "../include/list_popup.h"
 #include "../include/define.h"
 #include "../include/popup_ui.h"
+#include "../include/data.h"
 
 #include <ctype.h>
 #include <stdio.h>

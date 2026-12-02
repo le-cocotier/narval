@@ -7,7 +7,8 @@
 
 #include "../include/packages.h"
 #include "../include/config_load.h"
-#include "../include/data.h"
+#include <stdio.h>
+#include <stddef.h>
 #include "../include/define.h"
 #include "../include/editor_op.h"
 #include "../include/galloc.h"

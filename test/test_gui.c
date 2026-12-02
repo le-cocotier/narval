@@ -13,6 +13,7 @@
 #include "../include/gui.h"
 #include "../include/terminal.h"
 #include "../include/utf8.h"
+#include "../include/data.h"
 #include "../src/gui/gui_draw.h"
 #include "../src/gui/gui_font.h"
 

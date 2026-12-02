@@ -12,6 +12,7 @@
 #include "../include/editor_op.h"
 #include "../include/galloc.h"
 #include "../include/input.h"
+#include "../include/data.h"
 
 #include <string.h>
 

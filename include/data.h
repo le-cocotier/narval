@@ -14,6 +14,7 @@
 #include "layout_types.h"
 #include "syntax_types.h"
 #include "config_types.h"
+#include "project_types.h"
 
 typedef struct lsp_client_t LspClient;
 
@@ -24,23 +25,6 @@ enum bufferStatus_e
     READ_ONLY,
     READ_AND_WRITE,
 };
-
-
-/**
- * @brief One project narval knows about, found by its markers or read
- * back from ~/.narval/projects. See project.h.
- */
-typedef struct
-{
-    char* root;          // absolute, '/' separators, no trailing slash
-    int trusted;         // its .narval/init.lisp may run (project-trust)
-    int opened;          // made current at least once this session
-    int removed;         // forgotten (project-remove): not listed or saved
-    int has_config_env;  // config_env holds its evaluated .narval/init.lisp
-    Lisp config_env;     // the global env extended with the project's own table
-    long last_used;      // larger is more recent; orders ~/.narval/projects
-    struct const_t constantes; // the settings while it's the current project
-} Project;
 
 
 typedef enum

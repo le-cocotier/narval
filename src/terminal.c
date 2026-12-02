@@ -66,6 +66,21 @@ int screenDrawsShadows(void)
     return s_screen->draws_shadows;
 }
 
+int screenSize(int *rows, int *cols)
+{
+    return s_screen->size(rows, cols);
+}
+
+int screenRestore(void)
+{
+    if (s_screen->restore)
+    {
+        s_screen->restore();
+        return 1;
+    }
+    return 0;
+}
+
 void die(const char* s)
 {
     os_term_write(MOUSE_OFF_SEQ, MOUSE_SEQ_LEN);
@@ -93,11 +108,8 @@ void disableRawMode()
  */
 void terminalRestore(void)
 {
-    if (s_screen->restore)
-    {
-        s_screen->restore();
+    if (screenRestore())
         return;
-    }
     os_term_write(MOUSE_OFF_SEQ, MOUSE_SEQ_LEN);
     os_term_write(EXTENDED_KEYS_OFF_SEQ, EXTENDED_KEYS_SEQ_LEN);
     os_term_write("\x1b[0m", 4);   // reset colors/attributes
@@ -481,6 +493,6 @@ Utf8Char * editorReadKey()
 
 int getWindowSize(int* rows, int* cols)
 {
-    return s_screen->size(rows, cols);
+    return screenSize(rows, cols);
 }
 

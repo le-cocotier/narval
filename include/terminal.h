@@ -44,6 +44,11 @@ long screenReadKeys(void *buf, size_t n, int timeout_ms);
 int screenWait(OsStream *const *streams, int n, int timeout_ms, int *ready);
 // The screen's draws_shadows.
 int screenDrawsShadows(void);
+// The screen's size (the driver's size()).
+int screenSize(int *rows, int *cols);
+// Runs the driver's restore() and returns 1, or returns 0 when it has none
+// (the terminal: terminalRestore() then does it).
+int screenRestore(void);
 
 /**
  * \fn void die(const char *s)

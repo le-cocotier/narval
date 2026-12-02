@@ -25,7 +25,7 @@
 #include "../include/screen_diff.h"
 #include "../include/append_buffer.h"
 #include "../include/galloc.h"
-#include "../include/terminal.h"
+#include "../include/screen_driver.h"
 #include "../include/define.h"
 
 #include <stdio.h>

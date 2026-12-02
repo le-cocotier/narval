@@ -50,9 +50,10 @@ BASE_HDRS="$OS_HDRS galloc.h utils.h append_buffer.h cJSON.h jsonrpc_stream.h su
 LISP_FILES="src/lisp_impl.c include/lisp.h include/lisp_lib.h"
 LISP_HDRS="$BASE_HDRS lisp.h lisp_lib.h"
 
-TERM_FILES="src/ansi_parser.c src/term_render.c src/screen_diff.c
-  include/ansi_parser.h include/term_render.h include/screen_diff.h include/term_types.h"
-TERM_HDRS="$BASE_HDRS term_types.h ansi_parser.h term_render.h screen_diff.h"
+TERM_FILES="src/ansi_parser.c src/term_render.c src/screen_diff.c src/screen_driver.c
+  include/ansi_parser.h include/term_render.h include/screen_diff.h include/screen_driver.h
+  include/term_types.h"
+TERM_HDRS="$BASE_HDRS term_types.h ansi_parser.h term_render.h screen_diff.h screen_driver.h"
 
 # ─── The check ────────────────────────────────────────────────────────────────
 

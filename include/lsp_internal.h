@@ -1,0 +1,66 @@
+#ifndef NARVAL_LSP_INTERNAL_H_
+#define NARVAL_LSP_INTERNAL_H_
+
+/**
+ * @file lsp_internal.h
+ * @brief What the files of the LSP client share among themselves.
+ * @details The client is lsp_client.c (the server process, the framing of the
+ * protocol, the dispatch of what the server sends, the debounces), lsp_sync.c
+ * (didOpen, didChange, didClose, and the document, URI and position
+ * conversions they need), lsp_requests.c (completion, definition, references,
+ * hover, signature help, rename, code actions, formatting, and applying the
+ * edits they return) and lsp_symbols.c (document and workspace symbols, inlay
+ * hints, struct layout, macro expansion, the call hierarchy). The editor talks
+ * to the client through completion.h; this header is for those four files, so
+ * that a helper they share is declared once.
+ */
+
+#include "buffer_types.h"
+#include "cJSON.h"
+#include "lsp_types.h"
+
+#include <stddef.h>
+
+// ── lsp_client.c ─────────────────────────────────────────────────────────────
+// Writes one JSON-RPC message (without its header) to the server's stdin.
+void lsp_send(const LspClient *lsp, const char *json);
+// Registers `callback` to run when the response to request `id` arrives.
+void lsp_track_pending(LspClient *lsp, const int id, void (*callback)(LspClient*, const char*));
+// The "id" of a JSON-RPC message, or -1 when it has none.
+int lsp_message_id(const char *message_json);
+// The diagnostics (a JSON array) the server last published for `uri`, or NULL.
+const cJSON *lsp_cached_diagnostics(const char *uri);
+
+// ── lsp_sync.c ───────────────────────────────────────────────────────────────
+// Pushes `buf` to the server if it changed since the last sync.
+void lsp_sync_if_dirty(LspClient *lsp, struct buffer_t *buf);
+// The active pane's cursor, in 0-based screen coordinates: where a hover or
+// signature popup anchors.
+void lsp_cursor_screen_pos(int *x, int *y);
+// A file's URI as sent to the server (file://, a third slash before a drive
+// letter), and the local path a file:// URI from the server names (1 on
+// success, 0 if it is not a file:// URI).
+void lspPathToUri(const char *path, char *uri, const size_t uri_size);
+int lspUriToPath(const char *uri, char *out, const size_t out_size);
+// The URI of a buffer's file: 1 on success, 0 if it has no backing file.
+int lspBufferUri(const struct buffer_t *buf, char *uri, size_t uri_size);
+// The buffer_id of the open buffer a file:// URI names, or -1.
+int lsp_find_buffer_id_by_uri(const char *uri);
+// Reads an LSP Position ({"line": n, "character": n}): 0 if either field is
+// missing, not a number or negative.
+int lspReadPosition(const cJSON *pos, int *line, int *col);
+
+// ── lsp_requests.c ───────────────────────────────────────────────────────────
+// Applies a WorkspaceEdit ("changes" and "documentChanges") across every
+// affected buffer, opening the files that are not open yet. Nothing is saved.
+// Returns the number of documents touched.
+int applyWorkspaceEdit(const cJSON *edit);
+// The display text of a hover response's `result.contents` (a string, a
+// MarkupContent, a MarkedString or an array of those: the first is shown).
+const char *lsp_hover_contents_text(cJSON *contents);
+// The code actions the last textDocument/codeAction answered with, and the
+// server that sent them: applying one talks to that server.
+extern cJSON *g_code_actions;
+extern LspClient *g_code_actions_client;
+
+#endif // NARVAL_LSP_INTERNAL_H_

@@ -4,6 +4,7 @@
  */
 
 #include "../include/completion.h"
+#include "../include/lsp_internal.h"
 #include "../include/galloc.h"
 #include "../include/jsonrpc_stream.h"
 
@@ -41,7 +42,7 @@ static long monotonic_ms(void)
     return (long) os_monotonic_ms();
 }
 
-static void lsp_send(const LspClient *lsp, const char *json)
+void lsp_send(const LspClient *lsp, const char *json)
 {
     jsonRpcWrite(lsp->proc, json, "LSP");
 }
@@ -75,7 +76,7 @@ static void lsp_send_response(const LspClient *lsp, const cJSON *id, cJSON *resu
  * answered against the server's copy of the document, which otherwise only
  * catches up on the sync/completion debounce.
  */
-static void lsp_sync_if_dirty(LspClient *lsp, struct buffer_t *buf)
+void lsp_sync_if_dirty(LspClient *lsp, struct buffer_t *buf)
 {
     if (!buf->b_lsp_open || buf->edit_seq == buf->lsp_synced_seq)
         return;
@@ -89,7 +90,7 @@ static void lsp_sync_if_dirty(LspClient *lsp, struct buffer_t *buf)
  * when the request goes out: by then the pane has been redrawn, so its
  * cursor matches the buffer's.
  */
-static void lsp_cursor_screen_pos(int *x, int *y)
+void lsp_cursor_screen_pos(int *x, int *y)
 {
     EditorPane *active = splitScreenGetActivePane();
     struct buffer_t *buf = bufferFindById(active->buffer_id);
@@ -133,7 +134,7 @@ static void lsp_cache_diagnostics(const char *uri, const cJSON *diagnostics)
     g_diag_cache_count++;
 }
 
-static const cJSON *lsp_cached_diagnostics(const char *uri)
+const cJSON *lsp_cached_diagnostics(const char *uri)
 {
     int i;
     for (i = 0; i < g_diag_cache_count; i++)
@@ -346,7 +347,7 @@ static void lsp_on_initialize_response(LspClient *lsp, const char *result_json)
 /**
  * @brief Register a callback to be invoked when a response with this id arrives.
  */
-static void lsp_track_pending(LspClient *lsp, const int id, void (*callback)(LspClient*, const char*))
+void lsp_track_pending(LspClient *lsp, const int id, void (*callback)(LspClient*, const char*))
 {
     if (lsp->pending_count >= LSP_MAX_PENDING)
     {
@@ -461,7 +462,7 @@ static void lsp_on_completion_response(LspClient *lsp, const char *result_json)
  * @brief A file's URI, as sent to the server: file:// + the path — with a
  * third slash before a drive letter ("C:/dir/f.c" -> file:///C:/dir/f.c).
  */
-static void lspPathToUri(const char *path, char *uri, const size_t uri_size)
+void lspPathToUri(const char *path, char *uri, const size_t uri_size)
 {
     snprintf(uri, uri_size, "file://%s%s", path[0] == '/' ? "" : "/", path);
 }
@@ -482,7 +483,7 @@ static int hexDigitValue(const char c)
  * match the paths realpath() gives the editor's own buffers.
  * @return 1 on success, 0 if `uri` isn't a file:// URI.
  */
-static int lspUriToPath(const char *uri, char *out, const size_t out_size)
+int lspUriToPath(const char *uri, char *out, const size_t out_size)
 {
     const char *p;
     size_t n = 0;
@@ -527,7 +528,7 @@ static int lspSamePath(const char *a, const char *b)
  * @brief Maps a `file://...` URI (as sent back by the server in
  * publishDiagnostics) to the buffer_id of the matching open buffer, or -1.
  */
-static int lsp_find_buffer_id_by_uri(const char *uri)
+int lsp_find_buffer_id_by_uri(const char *uri)
 {
     int first_buffer_id;
     struct buffer_t *b;
@@ -866,7 +867,6 @@ const char *lspSymbolKindName(const int kind)
     return names[kind];
 }
 
-static int lspReadPosition(const cJSON *pos, int *line, int *col);
 
 /**
  * @brief The 0-based line/character a range starts at.
@@ -1100,7 +1100,7 @@ static void lsp_on_workspace_symbol_response(LspClient *lsp, const char *result_
  * {kind,value} MarkupContent, a single MarkedString, or an array of any
  * of those — of which the first is shown.
  */
-static const char *lsp_hover_contents_text(cJSON *contents)
+const char *lsp_hover_contents_text(cJSON *contents)
 {
     cJSON *value;
     if (!contents) return NULL;
@@ -1264,7 +1264,7 @@ static int flatTextEditCmpDescending(const void *a, const void *b)
  * @return 0 if either field is missing, not a number, or negative — a
  * malformed edit from a server is skipped rather than applied somewhere.
  */
-static int lspReadPosition(const cJSON *pos, int *line, int *col)
+int lspReadPosition(const cJSON *pos, int *line, int *col)
 {
     const cJSON *l = cJSON_GetObjectItem(pos, "line");
     const cJSON *c = cJSON_GetObjectItem(pos, "character");
@@ -1346,7 +1346,7 @@ static void applyTextEditsToUri(const char *uri, const cJSON *edits_array)
  * affected buffer, opening files that aren't open yet. Nothing is saved.
  * @return the number of documents touched.
  */
-static int applyWorkspaceEdit(const cJSON *edit)
+int applyWorkspaceEdit(const cJSON *edit)
 {
     int files_touched;
     cJSON *changes;
@@ -1422,10 +1422,10 @@ static void lsp_on_rename_response(LspClient *lsp, const char *result_json)
 
 // The last textDocument/codeAction result (an array of Command |
 // CodeAction), kept until the user picks one from the popup.
-static cJSON *g_code_actions = NULL;
+cJSON *g_code_actions = NULL;
 // The server that sent them: applying one talks to that server, whatever
 // buffer is active by the time the user picks.
-static LspClient *g_code_actions_client = NULL;
+LspClient *g_code_actions_client = NULL;
 
 static void lsp_on_execute_command_response(LspClient *lsp, const char *result_json)
 {
@@ -1889,7 +1889,7 @@ int lspStart(LspClient *lsp, const char *project_root, char *const server_argv[]
  * bail on 0 rather than send the server a request for a document that
  * doesn't exist.
  */
-static int lspBufferUri(const struct buffer_t *buf, char *uri, size_t uri_size)
+int lspBufferUri(const struct buffer_t *buf, char *uri, size_t uri_size)
 {
     char *full;
     if (!buf || !buf->fullname)
@@ -2423,7 +2423,7 @@ typedef struct {
 #define DECOR_MAX_REQUESTS 16
 static DecorRequest g_decor_requests[DECOR_MAX_REQUESTS];
 
-static int lsp_message_id(const char *message_json)
+int lsp_message_id(const char *message_json)
 {
     cJSON *root = cJSON_Parse(message_json);
     const cJSON *id = root ? cJSON_GetObjectItem(root, "id") : NULL;

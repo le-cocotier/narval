@@ -178,6 +178,12 @@ test('os-boundary', find_program('tools/check_os_boundary.sh'),
 test('galloc', find_program('tools/check_galloc.sh'),
   args : [meson.current_source_dir()])
 
+# The layering of the libraries: base, lisp and term include nothing above
+# them and use no `E`. Report mode for now (prints the violations, passes);
+# the split plan switches it to --strict when the libraries exist.
+test('layers', find_program('tools/check_layers.sh'),
+  args : [meson.current_source_dir()])
+
 # ─── narval-gui ───────────────────────────────────────────────────────────────
 # The same editor in a window of its own (src/gui/gui_sdl.c): main.c built
 # with NARVAL_GUI, the window as one more ScreenDriver. Needs SDL3 and

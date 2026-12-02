@@ -62,6 +62,9 @@ void bufferRowInsertChar(struct buffer_t *buffer, Row *row, int at, Utf8Char *ch
 void bufferRowDelChar(struct buffer_t *buffer, Row *row, int at);
 void bufferInsertRow(struct buffer_t *buffer, int at,  Utf8Char* string, int len);
 void bufferFreeRow(Row *row);
+// Lends `buf`'s rows, parser state and cursor to the terminal emulator
+// (ansi_parser.h), which then draws on the buffer itself.
+void bufferTermScreen(struct buffer_t *buf, TermScreen *screen);
 // Frees an (already unlinked) buffer and everything it owns.
 void bufferFree(struct buffer_t *buf);
 char* bufferToText(struct buffer_t* buf);

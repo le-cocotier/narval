@@ -874,6 +874,31 @@ char *textDeleteRaw(struct buffer_t *buf, int start_row, int start_col,
 }
 
 /**
+ * @brief What a terminal buffer's rows go through when its parser's changes
+ * reach it: the breakpoints, the panes' saved lines and the syntax cache of
+ * the rows after a row put in the middle, as bufferInsertRow() does it.
+ */
+static void termRowInserted(void *owner, int at) {
+  struct buffer_t *buffer = owner;
+  // Rows appended at the end move nothing.
+  if (at < buffer->numrows - 1) {
+    breakpointsLinesInserted(buffer, at, 1);
+    splitScreenLinesShifted(buffer, at, 1);
+  }
+  syntaxHighlighterInvalidateAfter(buffer, at - 1);
+}
+
+void bufferTermScreen(struct buffer_t *buf, TermScreen *screen) {
+  screen->rows = &buf->row;
+  screen->numrows = &buf->numrows;
+  screen->state = &buf->term_state;
+  screen->y = &buf->y;
+  screen->mark_y = &buf->mark_y;
+  screen->row_inserted = termRowInserted;
+  screen->owner = buf;
+}
+
+/**
  * @brief Frees a buffer and everything it owns — rows, names, undo/redo
  * history, git line status, comment-state cache — once it's unlinked.
  * @details The one place that knows what a buffer owns: bufferClose()
@@ -884,11 +909,14 @@ char *textDeleteRaw(struct buffer_t *buf, int start_row, int start_col,
  * bufferClose()'s job.
  */
 void bufferFree(struct buffer_t *buf) {
+  TermScreen screen;
   int i;
   if (!buf)
     return;
-  if (buf->type == TERMINAL_BUFF)
-    ansiParserRelease(buf);
+  if (buf->type == TERMINAL_BUFF) {
+    bufferTermScreen(buf, &screen);
+    ansiParserRelease(&screen);
+  }
   for (i = 0; i < buf->numrows; i++)
     bufferFreeRow(&buf->row[i]);
   gfree(buf->row);

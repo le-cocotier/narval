@@ -3,7 +3,7 @@
 
 /**
  * @file term_types.h
- * @brief The state of the terminal emulator for one pty: TermParseState and TermParserState.
+ * @brief The state of the terminal emulator for one pty: TermParseState and TermParserState, and the TermScreen it draws on.
  * @details Used by Buffer (a terminal buffer carries its parser state) and by ansi_parser.c.
  * Split out of data.h, which includes it.
  */
@@ -72,5 +72,26 @@ typedef struct term_parser_state_t
     int utf8_pending_len;
     int utf8_expected_len;
 } TermParserState;
+
+/**
+ * @brief The screen the terminal emulator (ansi_parser.c) draws on: the
+ * rows, how many there are, the parser's state, and what the owner needs to
+ * know when they change. Not a copy: every field points into the owner's
+ * memory (a terminal Buffer's rows, a window's grid), so the owner sees each
+ * change at once. A Buffer lends one with bufferTermScreen().
+ */
+typedef struct term_screen_t
+{
+    Row** rows;               // the array of rows (it moves when it grows)
+    int* numrows;             // how many rows there are
+    TermParserState* state;
+    // Row numbers the owner keeps into the rows (a cursor, a mark), moved up
+    // when scrollback is dropped. NULL: it keeps none.
+    int* y;
+    int* mark_y;
+    // Called after a row went in at `at`, with `owner`. NULL: nothing to tell.
+    void (*row_inserted)(void* owner, int at);
+    void* owner;
+} TermScreen;
 
 #endif // NARVAL_TERM_TYPES_H_

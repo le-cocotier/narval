@@ -18,7 +18,9 @@ static Buffer *terminalBuffer(void) {
 }
 
 static void feed(Buffer *buf, const char *s) {
-  ansiParserFeed(buf, (const unsigned char *)s, strlen(s));
+  TermScreen screen;
+  bufferTermScreen(buf, &screen);
+  ansiParserFeed(&screen, (const unsigned char *)s, strlen(s));
 }
 
 // Row `row` as a C string (caller frees).
@@ -153,9 +155,11 @@ static void testWideCharacterColumns(void) {
   // The cursor counts columns: after two wide characters it is at column
   // 4, and a position on the line lands where the terminal shows it.
   Buffer *buf = terminalBuffer();
+  TermScreen screen;
   feed(buf, "\xe4\xb8\xad\xe6\x96\x87x");
+  bufferTermScreen(buf, &screen);
   CHECK_INT(buf->term_state.cursor_x, 5);
-  CHECK_INT(ansiParserCursorIndex(buf), 3);
+  CHECK_INT(ansiParserCursorIndex(&screen), 3);
   feed(buf, "\x1b[1;5Hy");
   CHECK_ROW(buf, 0, "\xe4\xb8\xad\xe6\x96\x87y");
   // Overwriting half of a wide character leaves a blank in the other half.

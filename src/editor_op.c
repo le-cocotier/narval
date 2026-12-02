@@ -195,6 +195,7 @@ static void panesRowsDropped(const struct buffer_t *b, const int n) {
 
 void editorHandleStreams(const RunLoopWatch *w, const int *ready) {
   struct buffer_t *b;
+  TermScreen screen;
   unsigned char chunk[4096];
   long n;
   int i;
@@ -210,8 +211,9 @@ void editorHandleStreams(const RunLoopWatch *w, const int *ready) {
     b->term_state.scrollback_max = E.constantes.TERMINAL_SCROLLBACK;
     dropped = b->term_state.rows_dropped;
     while ((n = os_stream_read(ptySessionOutput(b), chunk, sizeof(chunk), 0)) > 0) {
-      ansiParserFeed(b, chunk, (size_t)n);
-      b->x = ansiParserCursorIndex(b);
+      bufferTermScreen(b, &screen);
+      ansiParserFeed(&screen, chunk, (size_t)n);
+      b->x = ansiParserCursorIndex(&screen);
       b->y = b->term_state.cursor_y;
     }
     if (b->term_state.rows_dropped != dropped)

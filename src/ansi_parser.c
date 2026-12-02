@@ -2,7 +2,8 @@
 * @file src/ansi_parser.c
 * @author Giorgio
 * @brief A terminal pane's screen: the output of the program on its
-* pseudo-terminal, parsed into the buffer's rows.
+* pseudo-terminal, parsed into the rows of a TermScreen (a terminal buffer's
+* rows, or a window's grid).
 * @details The rows below screen_top_row are the screen; the ones above are
 * scrollback. Each Row holds one Utf8Char per character with an attrs[]
 * entry beside it, and the parser's cursor counts screen columns: a wide
@@ -13,7 +14,7 @@
 
 #include "../include/ansi_parser.h"
 #include "../include/galloc.h"
-#include "../include/buffer.h"
+#include "../include/text_rows.h"
 #include "../include/utf8.h"
 #include <string.h>
 
@@ -21,6 +22,32 @@
 // instead, so a stray "move right 100000" can't make huge rows.
 #define TERM_MAX_COLUMNS 1024
 #define TERM_MAX_PARAM 100000
+
+/***********************************************************************************************************************
+ *
+ *                                                 The screen's rows
+ *
+ **********************************************************************************************************************/
+
+// The screen lives in its owner's memory (see TermScreen in term_types.h):
+// these are the only places that look through the pointers it lends.
+static int numRows(const TermScreen* scr)
+{
+    return *scr->numrows;
+}
+
+static Row* rowAt(const TermScreen* scr, const int index)
+{
+    return &(*scr->rows)[index];
+}
+
+// Row `at` of the screen, with `len` characters of `string`. The owner is told
+// of it (its breakpoints, panes and caches may need to move) once it is in.
+static void insertRow(TermScreen* scr, const int at, const Utf8Char* string, const int len)
+{
+    if (!textRowInsert(scr->rows, scr->numrows, at, string, len)) return;
+    if (scr->row_inserted) scr->row_inserted(scr->owner, at);
+}
 
 /***********************************************************************************************************************
  *
@@ -209,28 +236,28 @@ static int splitAt(Row* row, const int col)
  **********************************************************************************************************************/
 
 // Makes the rows up to index `last` exist.
-static void ensureRows(struct buffer_t* buf, const int last)
+static void ensureRows(TermScreen* scr, const int last)
 {
     Utf8Char end_string;
     int before;
     END_OF_STRING(end_string);
-    while (buf->numrows <= last)
+    while (numRows(scr) <= last)
     {
-        before = buf->numrows;
-        bufferInsertRow(buf, buf->numrows, &end_string, 0);
-        if (buf->numrows == before) return; // out of memory
+        before = numRows(scr);
+        insertRow(scr, numRows(scr), &end_string, 0);
+        if (numRows(scr) == before) return; // out of memory
     }
 }
 
 /**
  * @brief Get (creating if needed) the Row this buffer's parser cursor is on.
  */
-static Row* currentRow(struct buffer_t* buf)
+static Row* currentRow(TermScreen* scr)
 {
-    ensureRows(buf, buf->term_state.cursor_y);
-    if (buf->term_state.cursor_y >= buf->numrows)
+    ensureRows(scr, scr->state->cursor_y);
+    if (scr->state->cursor_y >= numRows(scr))
         return NULL;
-    return &buf->row[buf->term_state.cursor_y];
+    return rowAt(scr, scr->state->cursor_y);
 }
 
 static void clearRow(Row* row)
@@ -239,49 +266,49 @@ static void clearRow(Row* row)
     END_OF_STRING(row->characters[0]);
 }
 
-static void removeRow(struct buffer_t* buf, const int at)
+static void removeRow(TermScreen* scr, const int at)
 {
-    if (at < 0 || at >= buf->numrows) return;
-    bufferFreeRow(&buf->row[at]);
-    memmove(&buf->row[at], &buf->row[at + 1], (size_t) (buf->numrows - at - 1) * sizeof(Row));
-    buf->numrows--;
+    if (at < 0 || at >= numRows(scr)) return;
+    textRowFree(rowAt(scr, at));
+    memmove(rowAt(scr, at), rowAt(scr, at + 1), (size_t) (numRows(scr) - at - 1) * sizeof(Row));
+    (*scr->numrows)--;
 }
 
-static void insertBlankRow(struct buffer_t* buf, const int at)
+static void insertBlankRow(TermScreen* scr, const int at)
 {
     Utf8Char end_string;
     END_OF_STRING(end_string);
-    bufferInsertRow(buf, at, &end_string, 0);
+    insertRow(scr, at, &end_string, 0);
 }
 
 /**
  * @brief Scrolls rows [top, bottom] up by n: the top ones go, blank ones
  * come in at the bottom. Rows outside that range don't move.
  */
-static void scrollUp(struct buffer_t* buf, const int top, const int bottom, int n)
+static void scrollUp(TermScreen* scr, const int top, const int bottom, int n)
 {
     if (top > bottom) return;
     if (n > bottom - top + 1) n = bottom - top + 1;
-    ensureRows(buf, bottom);
-    if (bottom >= buf->numrows) return;
+    ensureRows(scr, bottom);
+    if (bottom >= numRows(scr)) return;
     while (n-- > 0)
     {
-        removeRow(buf, top);
-        insertBlankRow(buf, bottom);
+        removeRow(scr, top);
+        insertBlankRow(scr, bottom);
     }
 }
 
 // The reverse: blank rows come in at the top, the bottom ones go.
-static void scrollDown(struct buffer_t* buf, const int top, const int bottom, int n)
+static void scrollDown(TermScreen* scr, const int top, const int bottom, int n)
 {
     if (top > bottom) return;
     if (n > bottom - top + 1) n = bottom - top + 1;
-    ensureRows(buf, bottom);
-    if (bottom >= buf->numrows) return;
+    ensureRows(scr, bottom);
+    if (bottom >= numRows(scr)) return;
     while (n-- > 0)
     {
-        removeRow(buf, bottom);
-        insertBlankRow(buf, top);
+        removeRow(scr, bottom);
+        insertBlankRow(scr, top);
     }
 }
 
@@ -291,7 +318,7 @@ static void scrollDown(struct buffer_t* buf, const int top, const int bottom, in
  *
  **********************************************************************************************************************/
 
-static void lineFeed(struct buffer_t* buf);
+static void lineFeed(TermScreen* scr);
 
 /**
  * @brief A row leaving the top of the screen for the scrollback, where it
@@ -316,12 +343,12 @@ static void rowToScrollback(Row* row)
 /**
  * @brief Drops the oldest rows once the scrollback is past
  * ts->scrollback_max, a batch at a time (each drop moves every row left).
- * Every row index the parser keeps moves up with them; buf->x/y are the
+ * Every row index the parser keeps moves up with them; the owner's y and mark_y are the
  * caller's to set again, and ts->rows_dropped tells it by how much.
  */
-static void trimScrollback(struct buffer_t* buf)
+static void trimScrollback(TermScreen* scr)
 {
-    TermParserState* ts = &buf->term_state;
+    TermParserState* ts = scr->state;
     const int max = ts->scrollback_max;
     const int slack = max / 8 > 64 ? max / 8 : 64;
     int n;
@@ -329,16 +356,16 @@ static void trimScrollback(struct buffer_t* buf)
     if (max <= 0 || ts->alt_screen || ts->screen_top_row <= max + slack)
         return;
     n = ts->screen_top_row - max;
-    if (n > buf->numrows) n = buf->numrows;
+    if (n > numRows(scr)) n = numRows(scr);
     for (i = 0; i < n; i++)
-        bufferFreeRow(&buf->row[i]);
-    memmove(&buf->row[0], &buf->row[n], (size_t) (buf->numrows - n) * sizeof(Row));
-    buf->numrows -= n;
+        textRowFree(rowAt(scr, i));
+    memmove(rowAt(scr, 0), rowAt(scr, n), (size_t) (numRows(scr) - n) * sizeof(Row));
+    *scr->numrows -= n;
     ts->screen_top_row -= n;
     ts->cursor_y -= n;
     ts->col_cache_y -= n;
-    buf->y = buf->y >= n ? buf->y - n : 0;
-    buf->mark_y = buf->mark_y >= n ? buf->mark_y - n : 0;
+    if (scr->y) *scr->y = *scr->y >= n ? *scr->y - n : 0;
+    if (scr->mark_y) *scr->mark_y = *scr->mark_y >= n ? *scr->mark_y - n : 0;
     ts->rows_dropped += n;
 }
 
@@ -356,9 +383,9 @@ static void trimScrollback(struct buffer_t* buf)
  * doesn't walk its line again. Anything else the parser does forgets it
  * (see ansiParserFeed()).
  */
-static void putChar(struct buffer_t* buf, const Utf8Char* c)
+static void putChar(TermScreen* scr, const Utf8Char* c)
 {
-    TermParserState* ts = &buf->term_state;
+    TermParserState* ts = scr->state;
     Row* row;
     const int w = utf8CharWidth(c);
     const int last = lastColumn(ts);
@@ -370,10 +397,10 @@ static void putChar(struct buffer_t* buf, const Utf8Char* c)
     {
         ts->wrap_pending = 0;
         ts->cursor_x = 0;
-        lineFeed(buf);
+        lineFeed(scr);
         ts->col_cache_valid = 0;
     }
-    row = currentRow(buf);
+    row = currentRow(scr);
     if (!row) return;
 
     if (w == 0)
@@ -426,9 +453,9 @@ static void putChar(struct buffer_t* buf, const Utf8Char* c)
  * region the region scrolls up; on the normal screen with no region set, the
  * top row goes into the scrollback instead, as a shell's output does.
  */
-static void lineFeed(struct buffer_t* buf)
+static void lineFeed(TermScreen* scr)
 {
-    TermParserState* ts = &buf->term_state;
+    TermParserState* ts = scr->state;
     const int height = screenHeight(ts);
     int top;
     ts->wrap_pending = 0;
@@ -440,44 +467,44 @@ static void lineFeed(struct buffer_t* buf)
             top = ts->cursor_y - height + 1;
             while (ts->screen_top_row < top)
             {
-                if (ts->screen_top_row < buf->numrows)
-                    rowToScrollback(&buf->row[ts->screen_top_row]);
+                if (ts->screen_top_row < numRows(scr))
+                    rowToScrollback(rowAt(scr, ts->screen_top_row));
                 ts->screen_top_row++;
             }
-            trimScrollback(buf);
+            trimScrollback(scr);
         }
         return;
     }
     if (ts->cursor_y == regionBottom(ts))
-        scrollUp(buf, regionTop(ts), regionBottom(ts), 1);
+        scrollUp(scr, regionTop(ts), regionBottom(ts), 1);
     else if (ts->cursor_y < ts->screen_top_row + height - 1)
         ts->cursor_y++;
 }
 
 // Reverse index (ESC M): up one row, scrolling the region down at its top.
-static void reverseIndex(struct buffer_t* buf)
+static void reverseIndex(TermScreen* scr)
 {
-    TermParserState* ts = &buf->term_state;
+    TermParserState* ts = scr->state;
     ts->wrap_pending = 0;
     if (ts->cursor_y == regionTop(ts))
-        scrollDown(buf, regionTop(ts), regionBottom(ts), 1);
+        scrollDown(scr, regionTop(ts), regionBottom(ts), 1);
     else if (ts->cursor_y > ts->screen_top_row)
         ts->cursor_y--;
 }
 
-static void carriageReturn(struct buffer_t* buf)
+static void carriageReturn(TermScreen* scr)
 {
-    buf->term_state.cursor_x = 0;
-    buf->term_state.wrap_pending = 0;
+    scr->state->cursor_x = 0;
+    scr->state->wrap_pending = 0;
 }
 
-static void backspace(struct buffer_t* buf)
+static void backspace(TermScreen* scr)
 {
     // With a wrap pending the cursor is still on the last column: BS goes
     // to the one before it, as on xterm.
-    buf->term_state.wrap_pending = 0;
-    if (buf->term_state.cursor_x > 0)
-        buf->term_state.cursor_x--;
+    scr->state->wrap_pending = 0;
+    if (scr->state->cursor_x > 0)
+        scr->state->cursor_x--;
 }
 
 /**
@@ -485,12 +512,12 @@ static void backspace(struct buffer_t* buf)
  * only moves the cursor: text it passes over stays, and a stop past the
  * row's end is padded with blanks by the next putChar().
  */
-static void horizontalTab(struct buffer_t* buf)
+static void horizontalTab(TermScreen* scr)
 {
-    buf->term_state.wrap_pending = 0;
-    buf->term_state.cursor_x = (buf->term_state.cursor_x / 8 + 1) * 8;
-    if (buf->term_state.cursor_x > lastColumn(&buf->term_state))
-        buf->term_state.cursor_x = lastColumn(&buf->term_state);
+    scr->state->wrap_pending = 0;
+    scr->state->cursor_x = (scr->state->cursor_x / 8 + 1) * 8;
+    if (scr->state->cursor_x > lastColumn(scr->state))
+        scr->state->cursor_x = lastColumn(scr->state);
 }
 
 // After a cursor move (which also drops a pending wrap): back on screen.
@@ -526,15 +553,15 @@ static void restoreCursor(TermParserState* ts)
  **********************************************************************************************************************/
 
 // EL 0: from the cursor to the end of the line.
-static void eraseToEndOfLine(struct buffer_t* buf, Row* row)
+static void eraseToEndOfLine(TermScreen* scr, Row* row)
 {
-    const int col = buf->term_state.cursor_x;
+    const int col = scr->state->cursor_x;
     if (col >= rowWidth(row)) return;
     rowTruncate(row, splitAt(row, col));
 }
 
 // Blanks columns [from, to) of the row, as far as it reaches.
-static void blankColumns(struct buffer_t* buf, Row* row, const int from, int to)
+static void blankColumns(TermScreen* scr, Row* row, const int from, int to)
 {
     const int width = rowWidth(row);
     int start;
@@ -544,43 +571,43 @@ static void blankColumns(struct buffer_t* buf, Row* row, const int from, int to)
     start = splitAt(row, from);
     end = to == width ? row->size : splitAt(row, to);
     cellDelete(row, start, end);
-    insertBlanks(row, start, to - from, eraseAttr(&buf->term_state));
+    insertBlanks(row, start, to - from, eraseAttr(scr->state));
 }
 
-static void eraseInLine(struct buffer_t* buf, const int mode)
+static void eraseInLine(TermScreen* scr, const int mode)
 {
-    Row* row = currentRow(buf);
+    Row* row = currentRow(scr);
     if (!row) return;
     if (mode == 0)
-        eraseToEndOfLine(buf, row);
+        eraseToEndOfLine(scr, row);
     else if (mode == 1) // start of line through the cursor, inclusive
-        blankColumns(buf, row, 0, buf->term_state.cursor_x + 1);
+        blankColumns(scr, row, 0, scr->state->cursor_x + 1);
     else if (mode == 2)
         clearRow(row);
 }
 
-static void eraseInDisplay(struct buffer_t* buf, const int mode)
+static void eraseInDisplay(TermScreen* scr, const int mode)
 {
-    TermParserState* ts = &buf->term_state;
+    TermParserState* ts = scr->state;
     const int screen_bottom = ts->screen_top_row + screenHeight(ts) - 1;
     int y;
     if (mode == 0)
     {
         // From the cursor to the end of the screen — the cursor doesn't move.
-        eraseInLine(buf, 0);
-        for (y = ts->cursor_y + 1; y <= screen_bottom && y < buf->numrows; y++)
-            clearRow(&buf->row[y]);
+        eraseInLine(scr, 0);
+        for (y = ts->cursor_y + 1; y <= screen_bottom && y < numRows(scr); y++)
+            clearRow(rowAt(scr, y));
     }
     else if (mode == 1)
     {
-        for (y = ts->screen_top_row; y < ts->cursor_y && y < buf->numrows; y++)
-            clearRow(&buf->row[y]);
-        eraseInLine(buf, 1);
+        for (y = ts->screen_top_row; y < ts->cursor_y && y < numRows(scr); y++)
+            clearRow(rowAt(scr, y));
+        eraseInLine(scr, 1);
     }
     else if (mode == 2)
     {
-        for (y = ts->screen_top_row; y <= screen_bottom && y < buf->numrows; y++)
-            clearRow(&buf->row[y]);
+        for (y = ts->screen_top_row; y <= screen_bottom && y < numRows(scr); y++)
+            clearRow(rowAt(scr, y));
     }
 }
 
@@ -594,7 +621,7 @@ static void freeRows(Row* rows, const int count)
 {
     int i;
     for (i = 0; i < count; i++)
-        bufferFreeRow(&rows[i]);
+        textRowFree(&rows[i]);
     gfree(rows);
 }
 
@@ -603,28 +630,28 @@ static void freeRows(Row* rows, const int count)
  * scrollback, which the program draws on until it switches back. The normal
  * screen (and its scrollback) is kept aside meanwhile.
  */
-static void enterAltScreen(struct buffer_t* buf)
+static void enterAltScreen(TermScreen* scr)
 {
-    TermParserState* ts = &buf->term_state;
+    TermParserState* ts = scr->state;
     if (ts->alt_screen) return;
-    ts->main_rows = buf->row;
-    ts->main_numrows = buf->numrows;
+    ts->main_rows = *scr->rows;
+    ts->main_numrows = numRows(scr);
     ts->main_top_row = ts->screen_top_row;
-    buf->row = NULL;
-    buf->numrows = 0;
+    *scr->rows = NULL;
+    *scr->numrows = 0;
     ts->cursor_y -= ts->screen_top_row; // same place on the screen
     ts->screen_top_row = 0;
     ts->alt_screen = 1;
-    ensureRows(buf, screenHeight(ts) - 1);
+    ensureRows(scr, screenHeight(ts) - 1);
 }
 
-static void leaveAltScreen(struct buffer_t* buf)
+static void leaveAltScreen(TermScreen* scr)
 {
-    TermParserState* ts = &buf->term_state;
+    TermParserState* ts = scr->state;
     if (!ts->alt_screen) return;
-    freeRows(buf->row, buf->numrows);
-    buf->row = ts->main_rows;
-    buf->numrows = ts->main_numrows;
+    freeRows(*scr->rows, numRows(scr));
+    *scr->rows = ts->main_rows;
+    *scr->numrows = ts->main_numrows;
     ts->cursor_y += ts->main_top_row - ts->screen_top_row;
     ts->screen_top_row = ts->main_top_row;
     ts->main_rows = NULL;
@@ -633,9 +660,9 @@ static void leaveAltScreen(struct buffer_t* buf)
     clampCursorToScreen(ts);
 }
 
-void ansiParserRelease(struct buffer_t* buf)
+void ansiParserRelease(TermScreen* scr)
 {
-    TermParserState* ts = &buf->term_state;
+    TermParserState* ts = scr->state;
     if (!ts->alt_screen) return;
     freeRows(ts->main_rows, ts->main_numrows);
     ts->main_rows = NULL;
@@ -643,15 +670,15 @@ void ansiParserRelease(struct buffer_t* buf)
     ts->alt_screen = 0;
 }
 
-int ansiParserCursorIndex(const struct buffer_t* buf)
+int ansiParserCursorIndex(const TermScreen* scr)
 {
-    const TermParserState* ts = &buf->term_state;
+    const TermParserState* ts = scr->state;
     const Row* row;
     int start;
     int i;
-    if (ts->cursor_y < 0 || ts->cursor_y >= buf->numrows)
+    if (ts->cursor_y < 0 || ts->cursor_y >= numRows(scr))
         return ts->cursor_x;
-    row = &buf->row[ts->cursor_y];
+    row = rowAt(scr, ts->cursor_y);
     i = indexAtColumn(row, ts->cursor_x, &start);
     // Past the end, a column is a blank character on screen.
     return i == row->size ? i + (ts->cursor_x - start) : i;
@@ -724,9 +751,9 @@ static void applySgr(TermParserState* ts, int* i)
  * the cursor is shown. The others (bracketed paste, mouse, ...) don't
  * change what is on screen.
  */
-static void dispatchPrivateMode(struct buffer_t* buf, const int set)
+static void dispatchPrivateMode(TermScreen* scr, const int set)
 {
-    TermParserState* ts = &buf->term_state;
+    TermParserState* ts = scr->state;
     int i;
     ts->wrap_pending = 0;
     for (i = 0; i < ts->nparams; i++)
@@ -737,19 +764,19 @@ static void dispatchPrivateMode(struct buffer_t* buf, const int set)
             if (set)
             {
                 saveCursor(ts);
-                enterAltScreen(buf);
-                eraseInDisplay(buf, 2);
+                enterAltScreen(scr);
+                eraseInDisplay(scr, 2);
             }
             else
             {
-                leaveAltScreen(buf);
+                leaveAltScreen(scr);
                 restoreCursor(ts);
             }
             break;
         case 1047:
         case 47:
-            if (set) enterAltScreen(buf);
-            else leaveAltScreen(buf);
+            if (set) enterAltScreen(scr);
+            else leaveAltScreen(scr);
             break;
         case 1048:
             if (set) saveCursor(ts);
@@ -768,9 +795,9 @@ static void dispatchPrivateMode(struct buffer_t* buf, const int set)
  * @brief Dispatch a fully-parsed CSI sequence (params + final byte) to the
  * appropriate terminal action.
  */
-static void dispatchCsi(struct buffer_t* buf, char final)
+static void dispatchCsi(TermScreen* scr, char final)
 {
-    TermParserState* ts = &buf->term_state;
+    TermParserState* ts = scr->state;
     const int p0 = ts->nparams > 0 ? ts->params[0] : 0;
     const int n = p0 ? p0 : 1; // the usual count: 0 or missing means 1
     const int height = screenHeight(ts);
@@ -837,25 +864,25 @@ static void dispatchCsi(struct buffer_t* buf, char final)
         break;
 
     case 'J': // Erase in display
-        eraseInDisplay(buf, p0);
+        eraseInDisplay(scr, p0);
         break;
     case 'K': // Erase in line
-        eraseInLine(buf, p0);
+        eraseInLine(scr, p0);
         break;
     case 'X': // Erase Character — blank n cells from the cursor, cursor stays
-        line = currentRow(buf);
+        line = currentRow(scr);
         if (line)
-            blankColumns(buf, line, ts->cursor_x, ts->cursor_x + n);
+            blankColumns(scr, line, ts->cursor_x, ts->cursor_x + n);
         break;
     case 'P': // Delete Character — shift the rest of the line left by n
-        line = currentRow(buf);
+        line = currentRow(scr);
         if (line && ts->cursor_x < rowWidth(line))
             cellDelete(line, splitAt(line, ts->cursor_x),
                        ts->cursor_x + n >= rowWidth(line) ? line->size
                                                           : splitAt(line, ts->cursor_x + n));
         break;
     case '@': // Insert Character — open n blanks at the cursor
-        line = currentRow(buf);
+        line = currentRow(scr);
         if (line && ts->cursor_x < rowWidth(line)) // nothing to push right otherwise
             insertBlanks(line, splitAt(line, ts->cursor_x),
                          n < TERM_MAX_COLUMNS ? n : TERM_MAX_COLUMNS, eraseAttr(ts));
@@ -864,22 +891,22 @@ static void dispatchCsi(struct buffer_t* buf, char final)
     case 'L': // Insert Line: blank rows at the cursor, the region's last ones go
         if (ts->cursor_y >= regionTop(ts) && ts->cursor_y <= regionBottom(ts))
         {
-            scrollDown(buf, ts->cursor_y, regionBottom(ts), n);
+            scrollDown(scr, ts->cursor_y, regionBottom(ts), n);
             ts->cursor_x = 0;
         }
         break;
     case 'M': // Delete Line: the rows below move up, blank ones come in
         if (ts->cursor_y >= regionTop(ts) && ts->cursor_y <= regionBottom(ts))
         {
-            scrollUp(buf, ts->cursor_y, regionBottom(ts), n);
+            scrollUp(scr, ts->cursor_y, regionBottom(ts), n);
             ts->cursor_x = 0;
         }
         break;
     case 'S': // Scroll Up, within the region
-        scrollUp(buf, regionTop(ts), regionBottom(ts), n);
+        scrollUp(scr, regionTop(ts), regionBottom(ts), n);
         break;
     case 'T': // Scroll Down
-        scrollDown(buf, regionTop(ts), regionBottom(ts), n);
+        scrollDown(scr, regionTop(ts), regionBottom(ts), n);
         break;
     case 'r': // Set the scroll region (DECSTBM), 1-indexed; then home
         top = ts->nparams > 0 && ts->params[0] > 0 ? ts->params[0] : 1;
@@ -915,21 +942,21 @@ static void dispatchCsi(struct buffer_t* buf, char final)
 }
 
 // RIS (ESC c): back to the initial state, on the normal screen, cleared.
-static void resetTerminal(struct buffer_t* buf)
+static void resetTerminal(TermScreen* scr)
 {
-    TermParserState* ts = &buf->term_state;
-    leaveAltScreen(buf);
+    TermParserState* ts = scr->state;
+    leaveAltScreen(scr);
     memset(&ts->current_attr, 0, sizeof(TermCellAttr));
     ts->scroll_top = 0;
     ts->scroll_bottom = 0;
-    eraseInDisplay(buf, 2);
+    eraseInDisplay(scr, 2);
     ts->cursor_x = 0;
     ts->cursor_y = ts->screen_top_row;
 }
 
-static void dispatchEsc(struct buffer_t* buf, const unsigned char byte)
+static void dispatchEsc(TermScreen* scr, const unsigned char byte)
 {
-    TermParserState* ts = &buf->term_state;
+    TermParserState* ts = scr->state;
     ts->state = TPARSE_GROUND;
     if (byte != '[' && byte != '7')
         ts->wrap_pending = 0;
@@ -953,10 +980,10 @@ static void dispatchEsc(struct buffer_t* buf, const unsigned char byte)
         break;
     case '7': saveCursor(ts); break;
     case '8': restoreCursor(ts); break;
-    case 'D': lineFeed(buf); break;                           // IND
-    case 'E': carriageReturn(buf); lineFeed(buf); break;      // NEL
-    case 'M': reverseIndex(buf); break;                       // RI
-    case 'c': resetTerminal(buf); break;                      // RIS
+    case 'D': lineFeed(scr); break;                           // IND
+    case 'E': carriageReturn(scr); lineFeed(scr); break;      // NEL
+    case 'M': reverseIndex(scr); break;                       // RI
+    case 'c': resetTerminal(scr); break;                      // RIS
     default:
         // ESC ( B, ESC ) 0, ESC # 8, ...: character sets and the like, one
         // more byte to swallow so it doesn't show up as text.
@@ -966,9 +993,9 @@ static void dispatchEsc(struct buffer_t* buf, const unsigned char byte)
     }
 }
 
-void ansiParserFeed(struct buffer_t* buf, const unsigned char* data, size_t len)
+void ansiParserFeed(TermScreen* scr, const unsigned char* data, size_t len)
 {
-    TermParserState* ts = &buf->term_state;
+    TermParserState* ts = scr->state;
     size_t i;
     unsigned char byte;
     Utf8Char c;
@@ -992,22 +1019,22 @@ void ansiParserFeed(struct buffer_t* buf, const unsigned char* data, size_t len)
             }
             if (byte == '\r')
             {
-                carriageReturn(buf);
+                carriageReturn(scr);
                 break;
             }
             if (byte == '\n' || byte == 0x0b || byte == 0x0c) // VT and FF move down like LF
             {
-                lineFeed(buf);
+                lineFeed(scr);
                 break;
             }
             if (byte == '\b' || byte == 0x7f)
             {
-                backspace(buf);
+                backspace(scr);
                 break;
             }
             if (byte == '\t')
             {
-                horizontalTab(buf);
+                horizontalTab(scr);
                 break;
             }
 
@@ -1029,13 +1056,13 @@ void ansiParserFeed(struct buffer_t* buf, const unsigned char* data, size_t len)
             {
                 memcpy(c.character, ts->utf8_pending, (size_t) ts->utf8_pending_len);
                 c.length = (char) ts->utf8_pending_len;
-                putChar(buf, &c);
+                putChar(scr, &c);
                 ts->utf8_pending_len = 0;
             }
             break;
 
         case TPARSE_ESC:
-            dispatchEsc(buf, byte);
+            dispatchEsc(scr, byte);
             break;
 
         case TPARSE_ESC_INTER:
@@ -1072,17 +1099,17 @@ void ansiParserFeed(struct buffer_t* buf, const unsigned char* data, size_t len)
                 // ones: only the alternate screen's are acted on, and none
                 // is misread as an erase or a cursor move.
                 if (ts->csi_private == '?' && !ts->csi_intermediate && (byte == 'h' || byte == 'l'))
-                    dispatchPrivateMode(buf, byte == 'h');
+                    dispatchPrivateMode(scr, byte == 'h');
                 else if (!ts->csi_private && !ts->csi_intermediate)
-                    dispatchCsi(buf, (char)byte);
+                    dispatchCsi(scr, (char)byte);
                 ts->state = TPARSE_GROUND;
             }
             else if (byte < 0x20 && byte != 0x1b)
             {
                 // C0 control inside a CSI: executed, sequence continues
-                if (byte == '\r') carriageReturn(buf);
-                else if (byte == '\n') lineFeed(buf);
-                else if (byte == '\b') backspace(buf);
+                if (byte == '\r') carriageReturn(scr);
+                else if (byte == '\n') lineFeed(scr);
+                else if (byte == '\b') backspace(scr);
             }
             else if (byte == 0x1b)
             {

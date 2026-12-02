@@ -19,11 +19,13 @@
 #include "../include/file_finder.h"
 #include "../include/galloc.h"
 #include "../include/lisp_gc.h"
+#include "../include/lisp_lib.h"
 #include "../include/macro.h"
 #include "../include/packages.h"
 #include "../include/project.h"
 #include "../include/project_search.h"
 #include "../include/split_screen.h"
+#include "../include/syntax_highlighter.h"
 #include "../include/status_bar.h"
 #include "../include/terminal.h"
 #include "../include/os.h"
@@ -31,21 +33,6 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-
-// Vendored interpreter: its implementation mixes declarations and code,
-// which -Wdeclaration-after-statement (meson.build) would flag ~100 times.
-#pragma GCC diagnostic push
-#pragma GCC diagnostic ignored "-Wdeclaration-after-statement"
-#define LISP_IMPLEMENTATION
-#include "../include/lisp.h"
-#include "../include/lisp_lib.h"
-#pragma GCC diagnostic pop
-
-// From syntax_highlighter.h, which can't be included here: its TokenType
-// clashes with the one lisp.h's implementation (LISP_IMPLEMENTATION, above)
-// defines.
-void syntaxFreeCommentWords(void);
-void syntaxHighlighterInvalidateAfter(struct buffer_t *buf, int row);
 
 /***********************************************************************************************************************
  *

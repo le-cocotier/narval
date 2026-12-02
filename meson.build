@@ -139,11 +139,21 @@ src_files = files(
   'src/daemon_frame.c'
 )
 
+# The Lisp interpreter. lisp.h and lisp_lib.h are single-header libraries;
+# src/lisp_impl.c compiles their implementation, alone, so it can do without
+# the declaration-after-statement warning that is house rule everywhere else
+# (the vendored code mixes the two).
+lisp_lib = static_library('narval-lisp',
+  'src/lisp_impl.c',
+  c_args : core_args + ['-Wno-declaration-after-statement'],
+  link_with : os_lib
+)
+
 # Everything but main(), so the unit tests link the same code.
 core_lib = static_library('narval-core',
   src_files,
   c_args : core_args,
-  link_with : os_lib,
+  link_with : [os_lib, lisp_lib],
   dependencies : [m]
 )
 

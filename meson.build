@@ -113,6 +113,7 @@ src_files = files(
   'src/buffer_lsp.c',
   'src/split_screen.c',
   'src/utf8.c',
+  'src/key_reader.c',
   'src/lsp_client.c',
   'src/lsp_sync.c',
   'src/lsp_requests.c',

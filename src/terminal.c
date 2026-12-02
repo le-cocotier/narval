@@ -12,6 +12,7 @@
 #include <string.h>
 #include <time.h>
 
+#include "../include/key_reader.h"
 #include "../include/utf8.h"
 #include "../include/utils.h"
 

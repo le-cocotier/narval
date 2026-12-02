@@ -11,6 +11,7 @@
 #include "../include/lisp.h"
 #include "../include/lisp_lib.h"
 #include "../include/terminal.h"
+#include "../include/key_reader.h"
 #include "../include/utf8.h"
 
 // The keyboard: readUtf8Char() reads from here through screenReadKeys().

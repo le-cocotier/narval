@@ -29,7 +29,6 @@ static inline void utf8SetEndOfFile(Utf8Char *c)
 #define END_OF_STRING(c) utf8SetEndOfString(&(c))
 #define END_OF_FILE(c) utf8SetEndOfFile(&(c))
 
-Utf8Char* readUtf8Char(void);
 int32_t utf8StringCmp(Utf8Char* first_string, Utf8Char* second_string);
 int32_t utf8StringNCmp(Utf8Char* first_string, Utf8Char* second_string, int n);
 

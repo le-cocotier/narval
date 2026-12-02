@@ -3,8 +3,9 @@
 An onboarding pack for working on narval itself: a map of the code, recipes for the common changes,
 the build and test loop, the house rules, and a proposal for splitting the codebase into parts.
 
-Written from the source at commit `38ac627` (version 4.2.0, branch `develop`, 2026-12-02). It
-describes the code as it is; where something is a judgement or a guess, it says so.
+Written from the source at commit `38ac627` (version 4.2.0, branch `develop`, 2026-12-02) and brought up to
+date with the first four phases of the split (branch `refactor/modularize`). It describes the code as it
+is; where something is a judgement or a guess, it says so.
 
 ## Read in this order
 
@@ -16,7 +17,7 @@ describes the code as it is; where something is a judgement or a guess, it says 
 | 4 | **[CONVENTIONS.md](CONVENTIONS.md)** | before your first commit: the enforced rules, naming, comments, "things that look like bugs" |
 | 5 | [SUBSYSTEMS.md](SUBSYSTEMS.md) | you are changing buffers, panes, terminal panes, LSP, the debugger, projects, packages, the daemon or the GUI |
 | 6 | [SOURCE-MAP.md](SOURCE-MAP.md) | "what is this file?" and "which files are the tangled ones?" |
-| 7 | [SPLIT-PLAN.md](SPLIT-PLAN.md) | the proposal to split the codebase into parts, phase by phase, awaiting approval |
+| 7 | [SPLIT-PLAN.md](SPLIT-PLAN.md) | the split of the codebase into libraries: phases 0 to 3 are done, 4 and 5 are proposed |
 
 User-facing documentation (features, every Lisp builtin, key bindings, packages) is the wiki
 (`narval.wiki`, a separate git repository). It is accurate and detailed; this guide does not repeat it.
@@ -24,14 +25,15 @@ User-facing documentation (features, every Lisp builtin, key bindings, packages)
 
 ## Ten things to know before you touch anything
 
-1. **One process, one thread, one global `E`** (`EditorConfig`, `include/data.h`). A tick is 50 ms; every
+1. **One process, one thread, one global `E`** (`EditorConfig`, `include/data.h`, which holds only that struct). A tick is 50 ms; every
    time-based feature is a debounce checked in `editorTick`.
 2. **Lisp is the control plane.** A key binding stores a Lisp value; C builtins are the verbs; features
    like git, dired and the dashboard are Lisp packages. Config errors are per form, never fatal.
 3. **One screen interface.** The editor writes ANSI frames and reads xterm key bytes through
-   `ScreenDriver`: the terminal, the daemon's client windows and the SDL window are three drivers.
+   `ScreenDriver` (`screen_driver.h`): the terminal, the daemon's client windows and the SDL window are three drivers.
    Anything you draw works in all of them.
-4. **The OS boundary is a hard rule**: only `src/os/` includes OS headers (`os.h` is the contract).
+4. **The OS boundary is a hard rule**: only `src/os/` includes OS headers (`os.h` is the contract). Above it
+   the code is layered into libraries (`narval-base`, `-lisp`, `-term`, the editor), also checked by tests.
 5. **Every allocation is `galloc`/`gfree`**; two `meson test` entries enforce both rules.
 6. **Lisp's GC moves objects.** A `Lisp` value that C keeps must be registered in `src/lisp_gc.c`.
 7. **Text changes go through the buffer primitives**, never by writing `Row`s: undo, LSP sync,

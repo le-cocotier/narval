@@ -14,7 +14,8 @@ not, because they drift.
 ## 1. The mental model in six sentences
 
 1. Narval is **one single-threaded process** with **one global state struct**, `EditorConfig E`
-   (`include/data.h`, defined in `main.c`). Almost everything reads and writes it.
+   (`include/data.h`, defined in `main.c`). Almost everything reads and writes it. The types it holds are
+   in the `include/*_types.h` headers, which a file that only needs a type can include on its own.
 2. A **buffer** is a row of `Utf8Char`s. Buffers live in a circular doubly linked ring (`E.buffers`);
    **panes** are rectangles on screen, each showing one buffer (`E.layout.panes`).
 3. The editor draws **ANSI text frames** and reads **xterm key bytes**, always through a `ScreenDriver`.
@@ -39,7 +40,7 @@ flowchart TB
 
   subgraph input["Input"]
     direction LR
-    kr["readUtf8Char<br/>xterm bytes become a key"] --> kp["editorProcessKeypress<br/>popups first, then key bindings"]
+    kr["readUtf8Char (key_reader.c)<br/>xterm bytes become a key"] --> kp["editorProcessKeypress<br/>popups first, then key bindings"]
   end
 
   subgraph brain["Behaviour"]
@@ -49,7 +50,7 @@ flowchart TB
 
   subgraph feat["Features that also read streams"]
     direction LR
-    f1["LSP client<br/>completion.c · lsp_ui.c"]
+    f1["LSP client<br/>lsp_client.c · lsp_ui.c"]
     f2["Debugger<br/>dap.c · debug_ui.c"]
     f3["Terminal panes<br/>pty_session.c · ansi_parser.c"]
     f4["Projects, search,<br/>packages, daemon"]
@@ -97,34 +98,44 @@ The two things that make the design easy to hold in your head:
 | target | sources | notes |
 |---|---|---|
 | `narval-os-posix` / `narval-os-win32` | `src/os/os_posix.c` / `os_win32.c` | static lib, exactly one per platform |
-| `narval-core` | every `src/*.c` except the OS ones | static lib; **everything but `main()`**, so tests link it |
+| `narval-base` | `gutils.c`, `utils.c`, `utf8.c`, `cJSON.c`, `jsonrpc_stream.c`, `subprocess.c`, `debug_log.c`, ... | static lib: allocation, strings, JSON, subprocesses, the log; no editor |
+| `narval-lisp` | `src/lisp_impl.c` | static lib: the interpreter |
+| `narval-term` | `screen_driver.c`, `ansi_parser.c`, `term_render.c`, `screen_diff.c` | static lib: the terminal, on rows of text |
+| `narval-core` | every other `src/*.c` | static lib; **the editor, everything but `main()`**, so tests link it (it links the libraries above) |
 | `narval` | `main.c` + `narval-core` + OS lib | the terminal editor |
 | `narval-os-window`, `narval-gui` (lib) | `src/os/os_window.c`; `src/gui/*.c` | only if SDL3 + SDL3_ttf are found (`-Dgui=`) |
 | `narval-gui` (exe) | `main.c` with `-DNARVAL_GUI` + GUI libs | the same editor in a window |
 | `test_*` | `test/test_*.c` + `test/test.c` | one executable per unit test, linked with `narval-core` |
+| `layer_base`, `layer_lisp`, `layer_term` | `test/layer_link.c` | each library linked by itself with the ones below it: proof that it takes nothing from above (tests `link-*`) |
 | `fuzz_ansi_parser`, `fuzz_lsp` | `test/fuzz/*` | corpus replay by default, libFuzzer with `-Dfuzzers=true` |
 
 Compile rules that shape the code (see [CONVENTIONS.md](CONVENTIONS.md)): the core is plain C99
 (`c_std=c99`), compiled with `-Werror=implicit-function-declaration` and no feature-test macros,
 `-Wdeclaration-after-statement`, and `-DLISP_NO_MMAP`. The interpreter's implementation is compiled once,
-inside `src/init.c` (`#define LISP_IMPLEMENTATION`).
+in `src/lisp_impl.c`, its own library (`narval-lisp`), so that the vendored code does not have to follow the
+`-Wdeclaration-after-statement` rule.
+
+The libraries are layered: `narval-os` < `narval-base` < (`narval-lisp`, `narval-term`) < `narval-core`. A
+library may include only its own headers and those of the layers below it, and may not use `E`
+(`tools/check_layers.sh`, strict in `meson test`); the `link-*` tests prove the same at link time. The list
+of files per library is in [SOURCE-MAP](SOURCE-MAP.md#the-libraries).
 
 ---
 
 ## 4. The global state: `EditorConfig E`
 
-Defined in `include/data.h`. Field groups worth knowing:
+Defined in `include/data.h` (which holds only this struct). Field groups worth knowing:
 
 | group | fields | owner module |
 |---|---|---|
 | Screen | `screenrows` (**terminal rows minus 2**: status bar and message bar), `screencols`, `layout` | `output.c`, `split_screen.c` |
 | Buffers | `buffers` (ring head), `number_of_buffer` | `buffer.c` |
-| Input dispatch | `key_binds[]`, `prefix[]`, `prefix_state`, `hooks[]` | `builtins.c` (`mapKey`, `addHook`), `input.c` |
+| Input dispatch | `key_binds[]`, `prefix[]`, `prefix_state`, `hooks[]` | `builtins_core.c` (`mapKey`, `addHook`), `input.c` |
 | Lisp | `ctx` (the interpreter), `ctx_data`, `init_file_path` | `init.c`, `config_load.c` |
 | Settings | `constantes` (current project's), `global_constantes` | `settings.c` |
-| Theme | `theme` (ANSI strings per role) | `builtins.c` (`editor-set-theme-color`) |
-| LSP | `lsp_clients[]`, `lsp_servers[]`, `lsp_completion`, `lsp_diagnostics`, `lsp_info` | `completion.c`, `lsp_ui.c` |
-| Syntax | `languages[]` | `syntax_highlighter.c`, `builtins.c` |
+| Theme | `theme` (ANSI strings per role) | `builtins_syntax.c` (`editor-set-theme-color`) |
+| LSP | `lsp_clients[]`, `lsp_servers[]`, `lsp_completion`, `lsp_diagnostics`, `lsp_info` | `lsp_client.c`, `lsp_ui.c` |
+| Syntax | `languages[]` | `syntax_highlighter.c`, `builtins_syntax.c` |
 | Popups | `buffer_switcher`, `list_popup`, `file_finder`, prompt fields | their own `.c` |
 | Projects | `projects[]`, `current_project` | `project.c` |
 | Run state | `exit_requested`, `initialized`, `batch`, `cwd`, `mouse_row/col`, `status_msg` | various |
@@ -223,7 +234,7 @@ checked in `editorTick`**, using `os_monotonic_ms()`.
 `editorProcessKeypress()` in `src/input.c`, in order:
 
 1. `splitScreenSyncCursor()`, then `editorReadKey()` (`terminal.c`): first a macro being replayed, else
-   `readUtf8Char()` (`utf8.c`), which turns xterm escape sequences into one `Utf8Char`.
+   `readUtf8Char()` (`key_reader.c`), which turns xterm escape sequences into one `Utf8Char`.
    Modified keys become `MOD_KEY` + modifier bits + base key; `keyToString()` names them (`"CTRL-ALT-x"`).
 2. **Modal consumers get the key first**, in this order: buffer switcher, generic list popup, file finder,
    LSP completion popup (ENTER accepts), LSP hover/signature popup.
@@ -279,13 +290,13 @@ flowchart LR
   dc["client frame 'I'"] --> keysq
 ```
 
-`ScreenDriver` (`include/terminal.h`) has `write`, `read_keys`, `size`, optional `wait`, `restore`, and
+`ScreenDriver` (`include/screen_driver.h`, `src/screen_driver.c`) has `write`, `read_keys`, `size`, optional `wait`, `restore`, and
 `draws_shadows`. `screenSetDriver()` swaps it. **Never call `os_term_*` from editor code; go through
 `screenWrite`, `screenReadKeys`, `getWindowSize`.** That one rule is why the daemon and the GUI cost the
 features nothing.
 
 The GUI is special in a useful way: it **parses the editor's own ANSI output** with the terminal pane's
-parser (`ansi_parser.c`) into a grid of cells and draws the grid. Keys go back the other way as the bytes
+parser (`ansi_parser.c`, on a `TermScreen` of the window's own rows) into a grid of cells and draws the grid. Keys go back the other way as the bytes
 a terminal would send. So a new popup or colour works in `narval-gui` with no GUI code. What the GUI adds:
 box-drawing fitted to the cell (`gui_draw.c`), soft popup shadows (`draws_shadows`), cursor glide, font
 faces and fallbacks (`gui_font.c`), a title bar in the theme colour (`os_window.c`).
@@ -296,14 +307,20 @@ faces and fallbacks (`gui_font.c`), a title bar in the theme colour (`os_window.
 
 **Interpreter.** `include/lisp.h` is Justin Meiners' header-only Scheme-like interpreter (MIT), vendored
 and modified (a copying garbage collector with a root-visitor, optional mmap'd heap pages).
-`include/lisp_lib.h` is its Scheme standard library, generated from Scheme sources. Only `src/init.c`
-defines `LISP_IMPLEMENTATION`.
+`include/lisp_lib.h` is its Scheme standard library, generated from Scheme sources. Only `src/lisp_impl.c`
+defines `LISP_IMPLEMENTATION`; everything else sees the declarations. `init.c` reaches the interpreter's
+global environment and error port through three small accessors in `lisp.h` (`lisp_global_env`,
+`lisp_error_port`, `lisp_set_error_port`).
 
 **Builtins.** A builtin is a C function `Lisp f(Lisp args, LispError *e, LispContext ctx)`, registered with
-`registerBuiltin("kebab-name", f)`. About 200 are registered in `initBuiltins()` (`src/init.c`); `project.c`
-and `status_bar.c` register their own through `projectRegisterBuiltins()` / `statusBarRegisterBuiltins()`.
-The implementations live in `builtins.c` (general), `builtins_edit.c` (read/modify text), `builtins_debug.c`
-(debugger), and in the module that owns the feature. The Lisp-callable names are documented for users
+`registerBuiltin("kebab-name", f)`. About 200 are registered by `initBuiltins()` (`src/init.c`), which calls one function per file:
+`builtinsCoreRegisterBuiltins()`, `…Move…`, `…Edit…`, `…Buffers…`, `…Lsp…`, `…System…`, `…Syntax…`, `…Debug…`
+(declared in `builtins.h`). `project.c` and `status_bar.c` register their own through
+`projectRegisterBuiltins()` / `statusBarRegisterBuiltins()`.
+The implementations live in `builtins_core.c` (key bindings, hooks, macros, quit), `builtins_move.c` (movement,
+search), `builtins_edit.c` (read/modify text), `builtins_buffers.c` (buffers, panes, terminals, prompts),
+`builtins_lsp.c`, `builtins_system.c` (files, processes, strings, log), `builtins_syntax.c` (theme, syntax
+rules), `builtins_debug.c` (debugger), and in the module that owns the feature. The Lisp-callable names are documented for users
 in the wiki's `Builtins.md`.
 
 **Key bindings** are `struct keyBind_t { key_sequence, prefix_id, command, extensions }`. `command` is the
@@ -345,18 +362,18 @@ The deep dives are in [SUBSYSTEMS.md](SUBSYSTEMS.md).
 
 | feature | main files | one-sentence design |
 |---|---|---|
-| Text model, undo, mark, git gutter | `buffer.c`, `editor_op.c` | row/char model; undo entries are self-inverting with group ids; every edit funnels through `bufferRowInsertChar`, `bufferInsertRow`, `bufferApplyTextEdit` |
+| Text model, undo, mark, git gutter | `buffer.c`, `buffer_undo.c`, `buffer_edit.c`, `buffer_git.c`, `editor_op.c` | row/char model; undo entries are self-inverting with group ids; every edit funnels through `bufferRowInsertChar`, `bufferInsertRow`, `bufferApplyTextEdit` |
 | Files | `file_io.c`, `autosave.c` | open/save (CRLF kept, atomic save via temp file + rename), disk-change detection, autosave copies in `~/.narval/autosave` |
 | Panes | `split_screen.c` | flat rectangle array, per-pane cursor, sidebar split |
-| Terminal panes | `pty_session.c`, `ansi_parser.c`, `term_render.c` | a pty feeds an ANSI parser that writes into a `TERMINAL_BUFF`'s rows |
+| Terminal panes | `pty_session.c`, `ansi_parser.c`, `term_render.c` | a pty feeds an ANSI parser that writes into a `TERMINAL_BUFF`'s rows, which it is lent as a `TermScreen` |
 | Highlighting | `syntax_highlighter.c` | generic engine; **no built-in language**, every language registers rules from a package |
-| LSP | `completion.c` (the client), `lsp_ui.c`, `lsp_install.c` | one client per server command, JSON-RPC over stdio, debounced sync |
+| LSP | `lsp_client.c` + `lsp_sync.c`, `lsp_requests.c`, `lsp_symbols.c` (the client), `buffer_lsp.c`, `lsp_ui.c`, `lsp_install.c` | one client per server command, JSON-RPC over stdio, debounced sync |
 | Debugger | `dap.c`, `breakpoints.c`, `debug_ui.c`, `builtins_debug.c` | DAP client, one session per project, panel is a scratch buffer |
 | Projects | `project.c`, `project_search.c`, `file_finder.c`, `project_files.c` | nearest marker directory; per-project config evaluated only when trusted |
 | Packages | `packages.c` + `packages/package` | C does load order and versions; install/update/lock is Lisp in the `package` package |
 | Daemon | `daemon.c`, `daemon_client.c`, `daemon_frame.c` | one process, a view per window swapped into `E` |
 | GUI | `src/gui/*`, `os_window.c` | an SDL window implementing `ScreenDriver` |
-| Memory | `gutils.c`, `memory_inspector.c`, `debug_log.c` | `galloc` tracking, in-memory log ring |
+| Memory | `gutils.c`, `memory_inspector.c`, `debug_log.c` (+ `debug_view.c`) | `galloc` tracking, in-memory log ring |
 
 ---
 

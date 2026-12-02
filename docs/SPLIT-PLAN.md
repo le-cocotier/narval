@@ -1,11 +1,44 @@
 # Should narval be split into parts? A concrete plan
 
-**Status: a proposal. Nothing in the repository has been changed or restructured.**
-Giorgio asked whether the project should fragment into several parts and, on seeing the first answer,
-said it would be a good step. This document turns that into steps he can approve one at a time.
+**Status: phases 0 to 3 are done, on the branch `refactor/modularize` (not merged). Phases 4 and 5 are
+still proposals and have not been started.** Giorgio asked whether the project should fragment into
+several parts, said on seeing the first answer that it would be a good step, and approved "phases 0 to 3".
+The rest of this document is the plan as it was written, from the checkout at commit `38ac627` (branch
+`develop`, 7 files modified and uncommitted); the section below says what the work found.
 
-Everything below was measured on the checkout at commit `38ac627` (branch `develop`, 7 files
-modified and uncommitted). Time estimates are my own rough guesses of focused work, not measurements.
+## What phases 0 to 3 did, measured
+
+Same sandbox as the baseline (Linux x86_64, gcc 13.3, 4 cores, default debug build), against `38ac627`.
+
+| | before | after phases 0 to 3 |
+|---|---|---|
+| `meson test` | 75 tests: 66 OK, 9 skipped | 79 tests: 70 OK, 9 skipped, 0 failed (plain and sanitizer builds); the debug build also runs `pty-memory-inspector` |
+| tests added | | `layers`, `link-base`, `link-lisp`, `link-term` |
+| Windows (mingw cross build) | builds | builds, including the three link tests; not run (no Wine here) |
+| `src/*.c` | 52 files, 38,369 lines | 70 files, 38,917 lines |
+| largest files | `builtins.c` 4,170, `completion.c` 3,828, `buffer.c` 2,315, `utf8.c` 1,088 | `dap.c` 2,027, `lsp_requests.c` 1,384, `project.c` 1,244, `buffer.c` 1,142 (`cJSON.c`, vendored, 2,875) |
+| `include/data.h` | 944 lines, every type | 134 lines, `EditorConfig` only, plus nine `*_types.h` headers |
+| layer rule violations | 16 | 0 (`check_layers.sh --strict`, a test) |
+| libraries | `narval-os`, `narval-core` | `narval-os`, `narval-base`, `narval-lisp`, `narval-term`, `narval-core`; the first four link by themselves |
+| `ready in N ms` (median) | 47 | 50 (runs from 42 to 68: noise) |
+| clean build of `narval` (median of 3) | 1.16 s | 1.44 s |
+| clean build, every target (median of 3) | 1.88 s | 2.30 s |
+| binary text size | 727,186 bytes | 730,441 (+0.4%) |
+| global symbols of `narval` | 921 | 962: none lost. The 41 new ones are the helpers the split files share (declared in `lsp_internal.h`, `buffer_internal.h`), the `builtins*RegisterBuiltins` functions, and a few new functions (`bufferTermScreen`, `textRowInsert`, `screenSize`, ...) |
+
+Three things the numbers say that the plan did not promise to hide:
+
+* **A clean build is about 20% slower.** There are 21 more compile units, each reading its own headers.
+  Nothing here is slow in absolute terms.
+* **The header split did not reduce rebuilds.** Touching a type header still recompiles 98 to 111 of 127
+  compile units, against 99 of 106 for `data.h` before: `buffer.h` and `data.h` still reach almost everything,
+  and they include the type headers. What the split bought is that the libraries compile without them. Cutting
+  the rebuilds needs `buffer.h` and `data.h` to stop being included everywhere, which is phase 4's work.
+* **`narval-gui` was not built or run.** SDL3 is not installed in the sandbox. Every GUI source and
+  `test/test_gui.c` were type-checked against SDL3's headers (syntax only, no link), and the GUI's one real
+  code change (it keeps its own grid and lends it to the parser, instead of a fake `Buffer`) is in the
+  commit "ansi_parser works on a TermScreen, not on a Buffer". It needs a build and `meson test gui` on a
+  Mac before merging.
 
 ---
 

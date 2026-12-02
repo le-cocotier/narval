@@ -68,6 +68,7 @@ What each group tells you when it fails:
 | `os-boundary` | an OS header or `#ifdef _WIN32`/`__APPLE__` outside `src/os/` — move it behind `include/os.h` |
 | `galloc` | `malloc/free/strdup/...` outside `src/gutils.c` — use `galloc/gfree`. Raw memory a C API returns: copy it into a galloc block right away and mark the line `// galloc: raw` |
 | `buffer`, `utf8`, `keys`, `ansi_parser`, `highlight`, `settings`, ... | a logic regression; run with `-v` for the `file:line: CHECK(...)` message |
+| `layers`, `link-base`, `link-lisp`, `link-term` | a library of `narval-base`/`-lisp`/`-term` includes a header above its layer, uses `E`, or calls something defined above it ([CONVENTIONS](CONVENTIONS.md), rule 6). `layers` names the file and the header; the `link-*` ones print the undefined symbol |
 | `config_reload` | something the config sets up isn't forgotten on reload (see `forgetConfig` in `init.c`) |
 | `lsp_*`, `dap`, fuzz corpus | protocol parsing or state handling; fuzz failures print the input |
 | `smoke` | the editor can't start, type, save and exit cleanly (or a sanitizer report) |
@@ -174,6 +175,7 @@ Before calling a change finished:
 * The `narval.wiki/` folder is a **different git repository** inside this one (ignored). Commit docs there
   separately.
 * `doc/` is gitignored (Doxygen output). Do not put hand-written docs in `doc/`: use `docs/`.
-* Several local branches are ahead of `develop` and touch the large shared files (`builtins.c`,
-  `completion.c`, `data.h`, `buffer.c`, `init.c`). Merge or rebase them before any file-moving refactor
-  ([SPLIT-PLAN](SPLIT-PLAN.md)).
+* Several local branches were ahead of `develop` when the files were split (phases 0 to 3 of
+  [SPLIT-PLAN](SPLIT-PLAN.md)): `builtins.c`, `completion.c` and `buffer.c` no longer exist, `data.h` holds
+  only `EditorConfig`, and `init.c` lost the Lisp implementation. A branch that touched them will not rebase
+  cleanly; the move commits say where each function went (`git log --stat`, or `git blame -w -C -C`).

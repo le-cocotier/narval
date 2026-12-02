@@ -19,9 +19,11 @@ Contents: [Lisp builtin](#1-add-a-lisp-builtin-a-command-packages-can-call) ·
 
 ## 1. Add a Lisp builtin (a command packages can call)
 
-1. **Write it** where the feature lives: `src/builtins.c` (general), `src/builtins_edit.c` (read or edit
-   buffer text), `src/builtins_debug.c` (debugger), or the owning module (`project.c` and `status_bar.c`
-   keep theirs next to the code).
+1. **Write it** where the feature lives, in the `builtins_*.c` file for its topic: `builtins_core.c` (key
+   bindings, hooks, macros, quit), `builtins_move.c` (cursor, search), `builtins_edit.c` (read or edit buffer
+   text), `builtins_buffers.c` (buffers, panes, terminals, prompts), `builtins_lsp.c`, `builtins_system.c`
+   (files, processes, strings, the log), `builtins_syntax.c` (theme, syntax rules), `builtins_debug.c`
+   (debugger), or the owning module (`project.c` and `status_bar.c` keep theirs next to the code).
 
    ```c
    Lisp l_myThing(Lisp args, LispError *e, LispContext ctx) {
@@ -38,9 +40,9 @@ Contents: [Lisp builtin](#1-add-a-lisp-builtin-a-command-packages-can-call) ·
 
    Declarations at the top of the function (house rule, enforced by `-Wdeclaration-after-statement`).
 2. **Declare** it in `include/builtins.h` if another file needs it (or keep it `static`).
-3. **Register** it: `registerBuiltin("my-thing", l_myThing);` in `initBuiltins()` in `src/init.c`
-   (kebab-case, `?` suffix for predicates). If it belongs to a module with its own register function,
-   add it there.
+3. **Register** it: `registerBuiltin("my-thing", l_myThing);` in the register function at the bottom of the
+   same file (`builtinsXxxRegisterBuiltins()`, which `initBuiltins()` in `src/init.c` calls; kebab-case,
+   `?` suffix for predicates). A module with its own register function (`project.c`) takes it there.
 4. **Do not keep a `Lisp` value in C past the end of the call** unless you add it to `visitRoots()` in
    `src/lisp_gc.c`. The collector moves objects; see [ARCHITECTURE §6](ARCHITECTURE.md#6-the-lisp-layer).
 5. **Edit buffer text only through the buffer primitives** (`bufferApplyTextEdit`, `bufferInsertText`...),
@@ -59,7 +61,7 @@ wrapper (`l_` prefix), as `l_editorSave` wraps the real save.
 
 A setting is a Lisp `(define NAME value)` that C reads into `E.constantes`.
 
-1. Add the field to `struct const_t` in `include/data.h`.
+1. Add the field to `struct const_t` in `include/config_types.h`.
 2. Add one entry to `s_settings[]` in `src/settings.c`: name, `SETTING_BOOL` or `SETTING_INT`, default,
    minimum, `&E.constantes.FIELD`, one-sentence doc. That single entry gives you `describe-variable`, the
    `*settings*` list, validation (a wrong type or out-of-range value reports itself and takes the default)
@@ -138,7 +140,7 @@ Pick the lightest option that fits:
 2. **A picker** where the user chooses one of N things: `(editor-list-popup title items on-select on-cancel
    [filterable])` from Lisp (`list_popup.c`).
 3. **A prompt**: `(editor-prompt "Label: ")` from Lisp or `editorPrompt` from C.
-4. **A new modal C popup** (last resort): state in its own struct (not a loose global) in `data.h`;
+4. **A new modal C popup** (last resort): state in its own struct (not a loose global) in `popup_types.h` (and a field for it in `EditorConfig`, `data.h`);
    a `...Draw(struct abuf *)` called from `editorRefreshScreen()` in `output.c`; a `...HandleKey(key)`
    called **early** in `editorProcessKeypress()` in `input.c` (modal popups come before key bindings);
    styling from `popup_ui.c` so it follows the theme. If it holds Lisp values: report them in
@@ -146,10 +148,10 @@ Pick the lightest option that fits:
 
 ## 7. Add a theme colour role
 
-1. Add a `char *` field to `Theme` in `include/data.h` (`THEME_COLOR_COUNT` and the free-loop in
+1. Add a `char *` field to `Theme` in `include/config_types.h` (`THEME_COLOR_COUNT` and the free-loop in
    `deInitEditor` follow by themselves, because `Theme` is nothing but `char*` fields).
 2. Give it a fallback in `themeSetDefaults()` (`init.c`).
-3. Add the role name to `THEME_ROLES[]` **and** a line to `themeSlot()` in `builtins.c`.
+3. Add the role name to `THEME_ROLES[]` **and** a line to `themeSlot()` in `builtins_syntax.c`.
 4. Set it in **all six** `packages/theme-*/init.lisp`, otherwise a theme switch leaves a stale colour.
 5. Use it in drawing. Document the role in the wiki's `Config.md` themes section.
 
@@ -168,13 +170,13 @@ Anything that needs a platform call goes **behind `include/os.h`**.
 
 ## 9. Add an LSP feature
 
-1. **Request/response** in `src/completion.c`: a `lspRequestXxx(lsp, buf, line, col)` that builds the
+1. **Request/response** in `src/lsp_requests.c` (or `lsp_symbols.c` if it is about the document's structure; what the files share is in `lsp_internal.h`, the public API in `completion.h`): a `lspRequestXxx(lsp, buf, line, col)` that builds the
    JSON with cJSON and registers a callback in the client's `pending[]` (copy `lspRequestHover`).
    Positions go through the client's encoding (`utf8_positions` vs UTF-16).
-2. **Capability checks** from the `initialize` response (parsed in `lspHandleMessage`'s init path).
+2. **Capability checks** from the `initialize` response (parsed in `lspHandleMessage`'s init path, `lsp_client.c`).
 3. **Present the result:** a popup (`E.lsp_info`), the `*search*` list (references, symbols), a jump
    (`lspGotoLocation`), or decorations on the buffer (`lsp_symbols`, `lsp_hints`, drawn in `output.c`).
-4. **Expose it** as a builtin (`lspXxx` in `builtins.c`, registered in `init.c`) and bind a key in
+4. **Expose it** as a builtin (`lspXxx` in `builtins_lsp.c`, registered at the bottom of that file) and bind a key in
    `config/init.lisp` (the `CTRL-x p` project/LSP prefix is where most live).
 5. **Tests:** feed a canned response through `lspFeed` with a stub client (see `test_lsp_symbols.c`,
    `test_lsp_completion.c`). If you parse bytes from a server, add a corpus file under
@@ -186,7 +188,7 @@ Anything that needs a platform call goes **behind `include/os.h`**.
 * A DAP request or event: `src/dap.c` (`DapHandler` callbacks matched by `seq`). Carry the **generation**
   in any request whose answer fills state that can be discarded.
 * Something the user sees: `src/debug_ui.c` (panel rows, gutter, inline values) and `debugUiRefresh()`.
-* A Lisp command: `src/builtins_debug.c`, register in `init.c`, bind under the `debug` prefix.
+* A Lisp command: `src/builtins_debug.c`, register at the bottom of that file, bind under the `debug` prefix.
 * Breakpoint metadata: `src/breakpoints.c` (and `breakpointsSave/Load` if it must persist).
 * An adapter: `(dap-adapter ...)` in the language package.
 * Tests: `test_dap.c` (feed JSON with `dapFeed`) and a pty test if a real adapter can run in CI
@@ -200,7 +202,7 @@ Anything that needs a platform call goes **behind `include/os.h`**.
 | scrolling, gutter width | `editorScroll`, `editorGutterWidth` in `output.c` |
 | status bar | `status_bar.c` (segments) |
 | popups' look | `popup_ui.c` (`popupStyleInit`) and the popup's own `Draw` |
-| terminal pane contents | `term_render.c` (rows → SGR), `ansi_parser.c` (what's stored) |
+| terminal pane contents | `term_render.c` (rows → SGR), `ansi_parser.c` (what's stored, on a `TermScreen`) |
 | colours of the theme | theme packages, `themeSetDefaults` |
 | what's written to the terminal each frame | `screen_diff.c` |
 | something only the **window** can do better (shadows, glide, box drawing, fonts) | `src/gui/*` |
@@ -217,7 +219,7 @@ corpus file for `fuzz_ansi_parser`. A full-screen program behaviour is best lock
 
 ## 13. Add a key or a modifier
 
-* A new key code: `include/define.h`, the reader `readUtf8Char` in `src/utf8.c`, names in
+* A new key code: `include/define.h`, the reader `readUtf8Char` in `src/key_reader.c`, names in
   `keyToString` / `plainKeyFromName` (`src/terminal.c`), `keyEscapeSequence` (the bytes a terminal pane's
   program receives), `keyFallback` (what an unbound one acts as).
 * GUI: `guiKeyBytes` / `specialKey` in `src/gui/gui_sdl.c`. Windows console: the key-event translation in
@@ -258,14 +260,14 @@ workflows are `.gitea/workflows/release-windows.yml` and `.github/workflows/rele
 | make a key do something else | `config/init.lisp` (`map-key`), §3 |
 | add a command | §1 then §3 |
 | change what happens on every key press | `editorProcessKeypress` in `input.c` (rarely the right place) |
-| change what is typed or inserted | `bufferInsertChar` in `buffer.c`; auto-indent is in `enter-and-tab` in `config/init.lisp` |
-| change undo behaviour | `undoRecord` and `bufferUndo/Redo` in `buffer.c`, `UndoKind` in `data.h` |
+| change what is typed or inserted | `bufferInsertChar` in `buffer.c` (or `buffer_edit.c`); auto-indent is in `enter-and-tab` in `config/init.lisp` |
+| change undo behaviour | `undoRecord` and `bufferUndo/Redo` in `buffer_undo.c`, `UndoKind` in `buffer_types.h` |
 | change saving or the "file changed on disk" logic | `file_io.c` |
-| change how the cursor moves | `editorMoveCursor` (`input.c`), `moveCursor` (`builtins.c`) |
+| change how the cursor moves | `editorMoveCursor` (`input.c`), `moveCursor` (`builtins_move.c`) |
 | change split behaviour | `split_screen.c` |
 | add a status-bar segment | `status_bar.c` or `(status-bar-add-segment ...)` from Lisp |
 | change completion ranking | `lspParseCompletion` in `lsp_ui.c` |
-| change when the server is told about edits | `lspSyncDebounceTick` in `completion.c`, `LSP_SYNC_DEBOUNCE_MS` in `define.h` |
+| change when the server is told about edits | `lspSyncDebounceTick` in `lsp_client.c`, `LSP_SYNC_DEBOUNCE_MS` in `define.h` |
 | change the M-x matching | `whichKeyCommandPick` in `which_key.c` |
 | change project detection | `hasMarker`, `project-add-marker` in `project.c` |
 | change how packages load | `loadPackage` in `packages.c` |

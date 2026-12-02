@@ -19,8 +19,10 @@ subsystem owns, how data moves through it, the invariants that bite, and the tes
 
 ## 1. Buffers and editing
 
-**Files:** `src/buffer.c`, `include/buffer.h`, `src/file_io.c`, `src/editor_op.c`, `src/utf8.c`,
-`src/builtins_edit.c`, `src/autosave.c`, `src/replace.c`, `src/macro.c`.
+**Files:** `src/buffer.c` (lifecycle, rows, characters) with `buffer_undo.c`, `buffer_edit.c`, `buffer_find.c`,
+`buffer_git.c`, `buffer_lsp.c` (the rest of the module; `include/buffer_internal.h` is what they share),
+`include/buffer.h`, `src/file_io.c`, `src/editor_op.c`, `src/utf8.c`, `src/text_rows.c`, `src/builtins_edit.c`,
+`src/autosave.c`, `src/replace.c`, `src/macro.c`.
 
 * `bufferCreate(path, state, type)` allocates a `Buffer`, links it into the ring after `E.buffers`, and
   for a file: `bufferMaybeStartLsp` (before reading), `editorOpen` (read it), `bufferMaybeSyncLsp`
@@ -81,6 +83,9 @@ subsystem owns, how data moves through it, the invariants that bite, and the tes
 ## 3. Terminal panes
 
 **Files:** `src/pty_session.c`, `src/ansi_parser.c`, `src/term_render.c`, `include/os.h` (`OsPty`).
+The parser does not know `Buffer`: it draws on a `TermScreen` (`include/term_types.h`), pointers to the rows,
+their count, the parser state and the cursor and mark rows, which a terminal buffer lends with
+`bufferTermScreen()` and which `narval-gui` fills from its own grid.
 
 ```mermaid
 flowchart LR
@@ -110,9 +115,14 @@ characters, burst typing.
 
 ## 4. Language servers (LSP)
 
-**Files:** `src/completion.c` (the client, historically named for its first feature), `include/completion.h`,
-`src/lsp_ui.c` (popups, diagnostics, symbol helpers), `src/lsp_install.c`, `src/jsonrpc_stream.c`,
-`src/cJSON.c`, parts of `src/buffer.c` (server start, per-buffer sync), `src/output.c` (gutter/inline marks).
+**Files:** the client is four files, `src/lsp_client.c` (server process, `initialize`, framing, dispatch of
+what the server sends, diagnostics, debounces), `src/lsp_sync.c` (didOpen/didChange/didClose, positions, URIs),
+`src/lsp_requests.c` (completion, definition, references, hover, signature help, rename, code actions,
+formatting, applying edits) and `src/lsp_symbols.c` (symbols, inlay hints, macro expansion, struct layout,
+call hierarchy); `include/lsp_internal.h` is what they share and `include/completion.h` (the name it had when
+it was one file) is the public API. Also `src/lsp_ui.c` (popups, diagnostics, symbol helpers),
+`src/lsp_install.c`, `src/jsonrpc_stream.c`, `src/cJSON.c`, `src/buffer_lsp.c` (which server a buffer
+belongs to, per-buffer sync), `src/output.c` (gutter/inline marks).
 
 **Objects**
 
@@ -133,7 +143,7 @@ sequenceDiagram
   participant B as bufferCreate
   participant S as bufferMaybeStartLsp
   participant I as lsp_install.c
-  participant C as completion.c
+  participant C as lsp_client.c
   participant X as language server
 
   B->>S: a file opened
@@ -353,14 +363,14 @@ needs to be daemon-aware and GC-aware.
 
 ## 11. Memory, logging and diagnostics of narval itself
 
-* **galloc** (`gutils.c`, `galloc.h`): macros record `__FILE__`, `__LINE__`, `__func__` for every block in a
+* **galloc** (`gutils.c`, `galloc.h`; base layer): macros record `__FILE__`, `__LINE__`, `__func__` for every block in a
   hash-indexed list. `gReportMemory` prints blocks by site. `gadopt/gforget` list memory obtained another
   way (mmap, the Lisp heap pages). Debug builds (`-DAPP_DEBUG`) write `~/.narval/memory-at-exit.log`
   and enable the **memory inspector** (`CTRL-x m`, `memory_inspector.c`): per-site view, baseline diff,
   ENTER opens the allocating line, and the process's own memory from the OS (`os_heap_in_use`).
-* **Debug log** (`debug_log.c`): `logError/logWarn/logInfo` and `appDebug` write to two in-memory rings
-  (2000 entries each) so a chatty server can't push the startup out; shown by `CTRL-x h l`
-  (`*debug-log*`). `-DAPP_DEBUG` also writes `~/.narval/debug.log`.
+* **Debug log** (`debug_log.c`, base layer): `logError/logWarn/logInfo` and `appDebug` write to two in-memory
+  rings (2000 entries each) so a chatty server can't push the startup out; shown by `CTRL-x h l`
+  (`*debug-log*`, built by `debug_view.c`). `-DAPP_DEBUG` also writes `~/.narval/debug.log`.
 * **Config errors** (`config_load.c`): recorded with file and line, shown in `*config-errors*`.
 * **Lisp log** `~/.narval/lisp_log.err` is where the interpreter writes its error text, read back by
   `config_load.c` to put the reason in the message.

@@ -6,8 +6,8 @@
 
 #include "../include/jsonrpc_stream.h"
 
+#include "../include/debug_log.h"
 #include "../include/galloc.h"
-#include "../include/terminal.h"
 #include "../include/utils.h"
 
 #include <stdio.h>

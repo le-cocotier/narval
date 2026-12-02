@@ -5,6 +5,10 @@
 #include <stdio.h>
 #include <stdlib.h>
 
+// The whole file as Utf8Chars (ending in END_OF_STRING), or NULL if it can't
+// be opened (the caller then starts a new file). Dies on out of memory.
+Utf8Char* utf8ReadFile(const Utf8Char* file_name);
+
 void editorOpen(struct buffer_t *buffer);
 
 // Replaces the buffer's content with the file at `path` (not its own file:

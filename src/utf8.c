@@ -613,66 +613,6 @@ Utf8Char* stringToUtf8(unsigned char* string)
     return new_string;
 }
 
-Utf8Char* utf8ReadFile(const Utf8Char* file_name)
-{
-    char* path = (char*) utf8ToString(file_name);
-    FILE* file = fopen(path, "rb");
-    size_t cap;
-    size_t len;
-    size_t n;
-    unsigned char* bytes;
-    unsigned char* grown;
-    Utf8Char* file_data;
-    size_t count;
-    size_t i;
-    gfree(path);
-    if (file == NULL)
-    {
-        // File doesn't exist (or isn't readable): not fatal, the caller
-        // treats this as "open a new file" and starts with an empty buffer.
-        appDebug("error opening file");
-        return NULL;
-    }
-
-    // Slurp the whole file, then decode it in one pass into an array sized
-    // up front (a file never has more characters than bytes). This used to
-    // go line by line through getline() and grow the result by a single
-    // Utf8Char per character — 5M reallocs for a 5MB file. The 4 zeroed
-    // padding bytes let utf8CreateChar() read a multi-byte sequence
-    // truncated at EOF without running past the buffer.
-    cap = 1 << 16;
-    len = 0;
-    bytes = galloc(cap + 4);
-    if (bytes == NULL)
-        die("utf8ReadFile");
-    while ((n = fread(bytes + len, 1, cap - len, file)) > 0)
-    {
-        len += n;
-        if (len == cap)
-        {
-            cap *= 2;
-            grown = grealloc(bytes, cap + 4);
-            if (grown == NULL)
-                die("utf8ReadFile");
-            bytes = grown;
-        }
-    }
-    fclose(file);
-    memset(bytes + len, 0, 4);
-    appDebug("[read file] %zu bytes", len);
-
-    file_data = galloc((len + 1) * sizeof(Utf8Char));
-    if (file_data == NULL)
-        die("utf8ReadFile");
-    count = 0;
-    for (i = 0; i < len; count++)
-        i += (size_t) utf8CreateChar(bytes + i, &file_data[count]);
-    gfree(bytes);
-    END_OF_STRING(file_data[count]);
-
-    return file_data;
-}
-
 /**
  * @brief Return a pointer to the last slash of the given string or NULL if no slash is found
  */

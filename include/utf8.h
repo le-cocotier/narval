@@ -34,7 +34,6 @@ int32_t utf8StringCmp(Utf8Char* first_string, Utf8Char* second_string);
 int32_t utf8StringNCmp(Utf8Char* first_string, Utf8Char* second_string, int n);
 
 int utf8StringLen(const Utf8Char* character);
-Utf8Char* utf8ReadFile(const Utf8Char* file_name);
 Utf8Char* stringToUtf8(unsigned char* string);
 unsigned char* utf8ToString(const Utf8Char* string);
 unsigned char* utf8ToNString(const Utf8Char* string, int n);

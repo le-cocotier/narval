@@ -146,6 +146,7 @@ src_files = files(
   'src/replace.c',
   'src/macro.c',
   'src/screen_diff.c',
+  'src/screen_driver.c',
   'src/describe.c',
   'src/settings.c',
   'src/lisp_gc.c',

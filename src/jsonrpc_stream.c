@@ -1,7 +1,7 @@
 /**
  * @file jsonrpc_stream.c
  * @brief Content-Length framing for JSON messages, shared by the LSP client
- * (completion.c) and the debug adapter client (dap.c)
+ * (lsp_client.c) and the debug adapter client (dap.c)
  */
 
 #include "../include/jsonrpc_stream.h"

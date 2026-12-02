@@ -8,7 +8,7 @@
 // ─── Content-Length framed JSON ──────────────────────────────────────────────
 // The transport the Language Server Protocol and the Debug Adapter Protocol
 // share: each message is "Content-Length: N\r\n\r\n" followed by N bytes of
-// JSON. completion.c (LSP) and dap.c (debugger) both read and write through
+// JSON. lsp_client.c (LSP) and dap.c (debugger) both read and write through
 // this.
 
 typedef struct

@@ -17,7 +17,7 @@ void lspPoll(LspClient* lsp);
 // Sends what's queued for the servers' stdin; stops a server that's hung.
 void lspFlushWrites(void);
 
-// ── Message dispatch (internal to completion.c's lspPoll, but exposed
+// ── Message dispatch (internal to lsp_client.c's lspPoll, but exposed
 // in case lsp_ui.c or tests need to feed a message directly) ────────────────
 void lspHandleMessage(LspClient* lsp, const char* json);
 // Feeds bytes read from the server into the client's Content-Length
@@ -50,7 +50,7 @@ void lspApplyCodeAction(LspClient* lsp, int index);
 // already-typed prefix — or, without one, the word before the cursor.
 void lspAcceptCompletion(struct buffer_t* buf, const CompletionItem* item);
 // Response jumps the cursor to the definition, opening the target file
-// first if it isn't already open — see lspJumpToUri() in completion.c.
+// first if it isn't already open — see lspJumpToUri() in lsp_requests.c.
 void lspRequestDefinition(LspClient* lsp, struct buffer_t* buf, int line, int col);
 // textDocument/references: the answer is listed in the "*search*" buffer
 // (ENTER jumps), the declaration included.
@@ -143,7 +143,7 @@ void lspCompletionDebounceTick(void);
 // the active buffer (by comparing buf->edit_seq to buf->lsp_synced_seq) and
 // resyncs it to the server shortly after edits stop, independent of whether
 // that edit would also have triggered completion. See its doc comment in
-// completion.c for why this exists separately from the completion debounce.
+// lsp_client.c for why this exists separately from the completion debounce.
 void lspSyncDebounceTick(void);
 
 #endif //NARVAL_COMPLETION_H

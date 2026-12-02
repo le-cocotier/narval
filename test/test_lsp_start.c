@@ -1,7 +1,7 @@
 /**
  * @file test_lsp_start.c
  * @brief Unit tests for starting a language server (lspStart in
- * completion.c): a server that answers `initialize` with an error.
+ * lsp_client.c): a server that answers `initialize` with an error.
  */
 
 #include "test.h"

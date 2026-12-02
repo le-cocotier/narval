@@ -1,7 +1,7 @@
 /**
  * @file test_lsp_symbols.c
  * @brief Unit tests for parsing documentSymbol / workspace/symbol answers
- * (completion.c), which the outline and symbol search are built on
+ * (lsp_symbols.c), which the outline and symbol search are built on
  */
 
 #include "test.h"

@@ -3,7 +3,7 @@
  * @brief Lisp builtins for the language-server client
  * @details Registering servers, go to definition and references, symbols, hover,
  * signature help, rename, code actions, formatting, and the state of the running
- * clients. The client itself is completion.c.
+ * clients. The client itself is lsp_client.c and its siblings (lsp_internal.h).
  */
 
 #include "../include/builtins.h"
@@ -120,7 +120,7 @@ Lisp lspRegisterServer(Lisp args, LispError *e, LispContext ctx) {
 /**
  * @brief Lisp function to jump to the definition of the symbol at the
  * cursor. Async: the actual jump happens once the server responds — see
- * lsp_on_definition_response() in completion.c.
+ * lsp_on_definition_response() in lsp_requests.c.
  * @return lisp_null()
  */
 Lisp lspDefinition(Lisp args, LispError *e, LispContext ctx) {

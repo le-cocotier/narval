@@ -1,7 +1,7 @@
 # Fuzz targets
 
 Two parsers read bytes nobody controls: `ansi_parser.c` (whatever a
-program in a terminal pane prints) and the LSP client in `completion.c`
+program in a terminal pane prints) and the LSP client in `lsp_client.c`
 (whatever a language server sends). Each has a libFuzzer target here:
 
 | Target                | Feeds                                                   |

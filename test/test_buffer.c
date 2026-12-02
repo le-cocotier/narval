@@ -85,7 +85,7 @@ static void testUndoRedo(void) {
 }
 
 static void testFormatterEdits(void) {
-  // A formatter's edit list, applied back to front as completion.c does,
+  // A formatter's edit list, applied back to front as lsp_requests.c does,
   // then undone back to the original.
   Buffer *buf = testBufferFromText("int  main(){\nreturn 0;}");
   bufferApplyTextEdit(buf, 1, 9, 1, 9, "\n");

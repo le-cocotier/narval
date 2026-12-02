@@ -130,7 +130,7 @@ typedef struct buffer_t
     // `dirty`, and an edit + save inside the sync debounce used to look
     // "already synced" while the version number sent to the server went
     // back to 1. LSP document versions are derived from it (see
-    // lspDocumentVersion() in completion.c), so they only ever go up.
+    // lspDocumentVersion() in lsp_sync.c), so they only ever go up.
     int edit_seq;
     // Value of `edit_seq` as of the last didChange (or didOpen) sent for
     // this buffer. lspSyncDebounceTick() compares the two to notice ANY

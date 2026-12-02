@@ -86,7 +86,7 @@ struct lsp_client_t
     // Separate from the completion debounce above: fires a plain didChange
     // (no completion request) whenever the active buffer's `dirty` counter
     // has moved past what was last sent, regardless of which edit caused
-    // it — see lspSyncDebounceTick() in completion.c.
+    // it — see lspSyncDebounceTick() in lsp_client.c.
     int sync_debounce_pending;       // 1 = a resync is scheduled but not sent yet
     int inlay_hints;                 // 1 = the server answers textDocument/inlayHint
     long sync_debounce_deadline_ms;  // monotonic ms timestamp to fire at

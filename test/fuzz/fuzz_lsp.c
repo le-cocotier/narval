@@ -1,7 +1,7 @@
 /**
  * @file fuzz_lsp.c
  * @brief Fuzz target: arbitrary bytes from a language server into the
- * client's framing and message handling (completion.c)
+ * client's framing and message handling (lsp_client.c)
  * @details Covers the Content-Length framing, cJSON, notifications
  * (publishDiagnostics) and requests from the server (workspace/applyEdit,
  * ...). The client has no process, so replies go nowhere. The input is

@@ -40,12 +40,12 @@ trap 'rm -f "$out"' EXIT
 OS_HDRS="os.h"
 
 BASE_FILES="src/gutils.c src/utils.c src/append_buffer.c src/cJSON.c src/jsonrpc_stream.c
-  src/subprocess.c src/project_files.c src/utf8.c src/debug_log.c
+  src/subprocess.c src/project_files.c src/utf8.c src/debug_log.c src/text_rows.c
   include/galloc.h include/utils.h include/append_buffer.h include/cJSON.h
   include/jsonrpc_stream.h include/subprocess.h include/project_files.h
-  include/utf8.h include/debug_log.h include/text_types.h"
+  include/utf8.h include/debug_log.h include/text_types.h include/text_rows.h"
 BASE_HDRS="$OS_HDRS galloc.h utils.h append_buffer.h cJSON.h jsonrpc_stream.h subprocess.h
-  project_files.h utf8.h debug_log.h text_types.h define.h"
+  project_files.h utf8.h debug_log.h text_types.h text_rows.h define.h"
 
 LISP_FILES="src/lisp_impl.c include/lisp.h include/lisp_lib.h"
 LISP_HDRS="$BASE_HDRS lisp.h lisp_lib.h"

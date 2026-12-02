@@ -24,6 +24,7 @@
 #include "../include/pty_session.h"
 #include "../include/split_screen.h"
 #include "../include/syntax_highlighter.h"
+#include "../include/text_rows.h"
 #include "../include/utils.h"
 #include "../include/data.h"
 
@@ -653,13 +654,6 @@ int bufferSave(void) {
  * rows — -1 makes syntaxHighlighterInvalidateAfter() drop the whole cache,
  * the safe answer when we can't tell which row changed.
  */
-static int rowCapacity(int numrows) {
-  int cap = 16;
-  while (cap < numrows)
-    cap *= 2;
-  return cap;
-}
-
 static int rowIndexOf(const struct buffer_t *buffer, const Row *row) {
   if (!buffer->row || row < buffer->row || row >= buffer->row + buffer->numrows)
     return -1;
@@ -668,40 +662,8 @@ static int rowIndexOf(const struct buffer_t *buffer, const Row *row) {
 
 void bufferInsertRow(struct buffer_t *buffer, int at, Utf8Char *string,
                      int len) {
-  int needed;
-  Row *tmp;
-  if (at < 0 || at > buffer->numrows)
+  if (!textRowInsert(&buffer->row, &buffer->numrows, at, string, len))
     return;
-  // Grow by doubling instead of one row at a time (which made loading an
-  // n-line file O(n) reallocs). No capacity field needed: this is the only
-  // place ->row ever grows, it never shrinks, and every other site resets
-  // it to NULL — so the array always holds at least rowCapacity(numrows).
-  needed = buffer->numrows + 1;
-  if (!buffer->row || needed > rowCapacity(buffer->numrows)) {
-    tmp =
-        (Row *)grealloc(buffer->row, sizeof(Row) * (size_t)rowCapacity(needed));
-    if (!tmp)
-      return;
-    buffer->row = tmp;
-  }
-
-  /* Shift existing rows to make room at 'at' — no at++ */
-  if (at < buffer->numrows) {
-    memmove(&buffer->row[at + 1], &buffer->row[at],
-            sizeof(Row) * (buffer->numrows - at)); /* not -at+1 */
-  }
-
-  buffer->row[at].size = len;
-  buffer->row[at].characters = gcalloc((len + 1), sizeof(Utf8Char));
-  buffer->row[at].attrs = NULL;
-
-  if (!buffer->row[at].characters)
-    return;
-  memcpy(buffer->row[at].characters, string, len * sizeof(Utf8Char));
-  /* always NUL-terminate */
-  END_OF_STRING(buffer->row[at].characters[len]);
-
-  buffer->numrows++;
   if (buffer->type != TERMINAL_BUFF) {
     buffer->dirty++;
     buffer->edit_seq++;
@@ -723,9 +685,9 @@ static int rowsInsertEmpty(struct buffer_t *buf, int at, int count) {
   int i;
   if (count <= 0)
     return 1;
-  if (!buf->row || buf->numrows + count > rowCapacity(buf->numrows)) {
+  if (!buf->row || buf->numrows + count > textRowsCapacity(buf->numrows)) {
     tmp = (Row *)grealloc(
-        buf->row, sizeof(Row) * (size_t)rowCapacity(buf->numrows + count));
+        buf->row, sizeof(Row) * (size_t)textRowsCapacity(buf->numrows + count));
     if (!tmp)
       return 0;
     buf->row = tmp;
@@ -946,10 +908,7 @@ void bufferFree(struct buffer_t *buf) {
   gfree(buf);
 }
 
-void bufferFreeRow(Row *row) {
-  gfree(row->characters);
-  gfree(row->attrs);
-}
+void bufferFreeRow(Row *row) { textRowFree(row); }
 
 /**
  * \fn editorRowInsertChar(erow *row, int at, int c)

@@ -331,7 +331,7 @@ unsigned long debugLogAppendTo(Buffer *buf, const unsigned long after_seq,
   logForEach(after_seq, max_level, appendOne, &state);
   buf->dirty = 0;
   // Every seq up to the last one has been looked at, shown or not.
-  return s_seq > after_seq ? s_seq : after_seq;
+  return logLastSeq() > after_seq ? logLastSeq() : after_seq;
 }
 
 static Buffer *logBuffer(void) {
@@ -389,11 +389,11 @@ void debugLogOpen(const LogLevel max_level) {
 void debugLogTick(void) {
   Buffer *buf;
   int at_end;
-  if (s_seq == s_shown_seq)
+  if (logLastSeq() == s_shown_seq)
     return;
   buf = logBuffer();
   if (!buf) {
-    s_shown_seq = s_seq;
+    s_shown_seq = logLastSeq();
     return;
   }
   at_end = buf->y >= buf->numrows - 1;

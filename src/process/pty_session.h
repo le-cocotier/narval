@@ -1,4 +1,4 @@
-// include/pty_session.h
+// src/process/pty_session.h
 #ifndef PTY_SESSION_H_
 #define PTY_SESSION_H_
 #include "buffer/buffer_types.h"

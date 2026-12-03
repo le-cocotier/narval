@@ -1,7 +1,8 @@
 # Should narval be split into parts? A concrete plan
 
-**Status: phases 0 to 3 are done, on the branch `refactor/modularize` (not merged). Phases 4 and 5 are
-still proposals and have not been started.** Giorgio asked whether the project should fragment into
+**Status: phases 0 to 3 are done, on the branch `refactor/modularize` (not merged), and the source files have
+been moved into folders on top of it (`refactor/folders`: `src/base/`, `src/lisp/`, `src/term/`, `src/core/`, ...).
+Phases 4 and 5 are still proposals and have not been started.** Giorgio asked whether the project should fragment into
 several parts, said on seeing the first answer that it would be a good step, and approved "phases 0 to 3".
 The rest of this document is the plan as it was written, from the checkout at commit `38ac627` (branch
 `develop`, 7 files modified and uncommitted); the section below says what the work found.
@@ -15,9 +16,9 @@ Same sandbox as the baseline (Linux x86_64, gcc 13.3, 4 cores, default debug bui
 | `meson test` | 75 tests: 66 OK, 9 skipped | 79 tests: 70 OK, 9 skipped, 0 failed (plain and sanitizer builds); the debug build also runs `pty-memory-inspector` |
 | tests added | | `layers`, `link-base`, `link-lisp`, `link-term` |
 | Windows (mingw cross build) | builds | builds, including the three link tests; not run (no Wine here) |
-| `src/*.c` | 52 files, 38,369 lines | 70 files, 38,917 lines |
+| source files | 52 `.c` files side by side in `src/`, 71 headers in `include/`; 38,369 lines of C | 70 `.c` files in 15 folders of `src/`, each header beside its `.c`; 38,917 lines (the folders are in [SOURCE-MAP](SOURCE-MAP.md#the-folders-and-the-libraries)) |
 | largest files | `builtins.c` 4,170, `completion.c` 3,828, `buffer.c` 2,315, `utf8.c` 1,088 | `dap.c` 2,027, `lsp_requests.c` 1,384, `project.c` 1,244, `buffer.c` 1,142 (`cJSON.c`, vendored, 2,875) |
-| `include/data.h` | 944 lines, every type | 134 lines, `EditorConfig` only, plus nine `*_types.h` headers |
+| `src/core/data.h` | 944 lines, every type | 134 lines, `EditorConfig` only, plus nine `*_types.h` headers |
 | layer rule violations | 16 | 0 (`check_layers.sh --strict`, a test) |
 | libraries | `narval-os`, `narval-core` | `narval-os`, `narval-base`, `narval-lisp`, `narval-term`, `narval-core`; the first four link by themselves |
 | `ready in N ms` (median) | 47 | 50 (runs from 42 to 68: noise) |
@@ -63,7 +64,7 @@ Three things the numbers say that the plan did not promise to hide:
 
 | boundary | how it is held |
 |---|---|
-| OS vs editor | `include/os.h`, two implementations, enforced by compiler flags and `tools/check_os_boundary.sh` |
+| OS vs editor | `src/os/os.h`, two implementations, enforced by compiler flags and `tools/check_os_boundary.sh` |
 | editor vs window | `ScreenDriver` + `narval-gui` library; the GUI knows nothing about commands |
 | editor vs main | `narval-core` static library = everything but `main()`, which is how about 25 test and fuzz executables link it |
 | editor vs features | Lisp packages; ~25 of them, loaded at run time |
@@ -74,11 +75,11 @@ Three things the numbers say that the plan did not promise to hide:
 
 | finding | numbers |
 |---|---|
-| One header declares everything | `include/data.h`: 944 lines, ≥45 of 53 core translation units include it (directly or through `buffer.h`, `builtins.h`...). It defines text, terminal, LSP, popup, project, theme and editor-state types together |
+| One header declares everything | `src/core/data.h`: 944 lines, ≥45 of 53 core translation units include it (directly or through `buffer.h`, `builtins.h`...). It defines text, terminal, LSP, popup, project, theme and editor-state types together |
 | One global state | `EditorConfig E`: about 1,400 `E.` references across 37 files. Worst: `split_screen.c` 179, `builtins.c` 174, `init.c` 142, `project.c` 107, `list_popup.c` 91, `daemon.c` 74, `which_key.c` 74 |
 | Giant files | `builtins.c` 4,199 lines (≈170 functions across a dozen topics), `completion.c` 3,828 (the *entire* LSP client), `buffer.c` 2,315 (text model **and** undo **and** git gutter **and** LSP server start), plus the two OS files at 3,213 and 2,069 |
 | Upward calls from the "low" modules | `buffer.c` makes about 90 calls into other modules: the LSP client (22), the status bar (21), split_screen (15), the highlighter (9), breakpoints (7), prompts (7), and some into hooks, projects, autosave and terminal sessions. `completion.c` calls into buffers, projects and hooks. The `project*` functions are used from 16 other files |
-| One file hosts the interpreter | `src/init.c` defines `LISP_IMPLEMENTATION`, so a 5,500-line library is compiled inside the file that also sets up the editor; it forces a `#pragma` around `-Wdeclaration-after-statement` and forbids `init.c` from including `syntax_highlighter.h` (a `TokenType` name clash, noted in the file) |
+| One file hosts the interpreter | `src/core/init.c` defines `LISP_IMPLEMENTATION`, so a 5,500-line library is compiled inside the file that also sets up the editor; it forces a `#pragma` around `-Wdeclaration-after-statement` and forbids `init.c` from including `syntax_highlighter.h` (a `TokenType` name clash, noted in the file) |
 
 **Already clean (zero `E.` references), so cheap to lift out:** `ansi_parser.c`, `term_render.c`,
 `screen_diff.c`, `pty_session.c`, `jsonrpc_stream.c`, `cJSON.c`, `subprocess.c`, `project_files.c`, `utils.c`,
@@ -144,7 +145,8 @@ early stop still leaves the repository better than it started.
 ### Phase 0: prepare the ground (about half a day)
 
 * **Commit or stash the 7 modified files** (`config/init.lisp`, `include/builtins.h`,
-  `include/split_screen.h`, `src/builtins.c`, `src/init.c`, `src/split_screen.c`, `tools/pty_tests.py`),
+  `include/split_screen.h`, `src/builtins.c`, `src/init.c`, `src/split_screen.c`, `tools/pty_tests.py`; paths as they
+  were before the files moved into folders),
   because phase 2 moves code out of three of them.
 * **Merge, rebase or park the open branches.** 9 local branches are ahead of `develop` (and `main` has
   a commit `develop` lacks). 7 of the 9 touch at least one of the files phases 1 and 2 reshape
@@ -192,7 +194,7 @@ cross-layer includes. *Rollback:* revert one commit.
 | `buffer.c` (2,315) | `buffer.c` (lifecycle, rows, chars), `buffer_undo.c`, `buffer_edit.c` (regions, text edits), `buffer_find.c`, `buffer_git.c`, `buffer_lsp.c` (server lookup/start/sync) | the LSP-facing part becomes visibly separate, which is what phase 4 needs |
 | `os_win32.c` (3,213), `os_posix.c` (2,069) | optional: `os_*_term.c`, `_proc.c`, `_pty.c`, `_fs.c`, `_net.c` | lower priority; skip unless you work in them often |
 
-Also in this phase: **`src/lisp_impl.c`** takes over `#define LISP_IMPLEMENTATION` from `init.c`, compiled
+Also in this phase: **`src/lisp/lisp_impl.c`** takes over `#define LISP_IMPLEMENTATION` from `init.c`, compiled
 with its own flags. That removes the warning-pragma workaround and the `syntax_highlighter.h` clash
 (`init.c` can then include it normally). It is the smallest change in the plan and unlocks phase 3's Lisp
 library.

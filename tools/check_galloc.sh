@@ -1,9 +1,9 @@
 #!/bin/sh
-# Checks that every allocation goes through galloc (include/galloc.h):
+# Checks that every allocation goes through galloc (src/base/galloc.h):
 # galloc/gcalloc/grealloc/gstrdup to allocate, gfree to release, so the
 # memory inspector (CTRL-x m) and the exit report see every block.
 #
-# Exempt: src/gutils.c, which implements galloc on top of the C library,
+# Exempt: src/base/gutils.c, which implements galloc on top of the C library,
 # and lines marked `galloc: raw`, for memory the C library or the OS
 # allocates itself (realpath(path, NULL), ...), released right where it is
 # copied into a galloc'd block.
@@ -28,4 +28,4 @@ if [ -n "$violations" ]; then
     exit 1
 fi
 
-echo "galloc OK: every allocation outside src/gutils.c goes through galloc"
+echo "galloc OK: every allocation outside src/base/gutils.c goes through galloc"

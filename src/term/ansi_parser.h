@@ -1,4 +1,4 @@
-// include/ansi_parser.h
+// src/term/ansi_parser.h
 #ifndef ANSI_PARSER_H_
 #define ANSI_PARSER_H_
 #include "term/term_types.h"

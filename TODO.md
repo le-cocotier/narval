@@ -12,7 +12,7 @@ incomplete · **[feature]** new capability.
 
 ## Daemon mode
 
-`narval --daemon` / `narval -c` (src/daemon.c, src/daemon_client.c). What's
+`narval --daemon` / `narval -c` (src/daemon/daemon.c, src/daemon/daemon_client.c). What's
 left after the first step:
 
 - [ ] **[debt]** Prompts still nest on one stack: the other windows are
@@ -25,8 +25,8 @@ left after the first step:
 
 ## Debugger
 
-The Debug Adapter Protocol client (src/dap.c, src/debug_ui.c,
-src/breakpoints.c). What's left after the first step:
+The Debug Adapter Protocol client (src/dap/dap.c, src/dap/debug_ui.c,
+src/dap/breakpoints.c). What's left after the first step:
 
 - [ ] **[debt]** Not tried yet with lldb-dap on Windows. gdb 15 on Linux,
   lldb-dap on macOS and debugpy (`runInTerminal` included) are covered by
@@ -45,11 +45,11 @@ up). What's left:
   not started. The reason to do phase 4 first is measured: touching any
   type header still recompiles about 100 of 127 compile units, because
   `buffer.h` and `data.h` reach almost everything.
-- [ ] **[debt]** tools/check_layers.sh names each library's files by hand
-  (`BASE_FILES`, `LISP_FILES`, `TERM_FILES`), and meson.build names them
-  again. A new file of a lower layer that is in neither list is not
-  checked; deriving the lists from meson.build would close that.
-- [ ] **[debt]** `utf8ReadFile()` is declared in include/file_io.h and
-  defined in src/file_io.c (it ends the program through `die()` when memory
+- [ ] **[debt]** meson.build lists the files of `base_lib`, `lisp_lib` and
+  `term_lib` by hand, besides the folders they are in. A file added to
+  src/base/ is checked by check_layers.sh at once, but is built only once
+  it is listed there too.
+- [ ] **[debt]** `utf8ReadFile()` is declared in src/core/file_io.h and
+  defined in src/core/file_io.c (it ends the program through `die()` when memory
   runs out, so it cannot be in the base layer) but keeps its `utf8` name.
   Rename it to match where it lives.

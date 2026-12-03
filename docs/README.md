@@ -25,7 +25,7 @@ User-facing documentation (features, every Lisp builtin, key bindings, packages)
 
 ## Ten things to know before you touch anything
 
-1. **One process, one thread, one global `E`** (`EditorConfig`, `include/data.h`, which holds only that struct). A tick is 50 ms; every
+1. **One process, one thread, one global `E`** (`EditorConfig`, `src/core/data.h`, which holds only that struct). A tick is 50 ms; every
    time-based feature is a debounce checked in `editorTick`.
 2. **Lisp is the control plane.** A key binding stores a Lisp value; C builtins are the verbs; features
    like git, dired and the dashboard are Lisp packages. Config errors are per form, never fatal.
@@ -35,7 +35,7 @@ User-facing documentation (features, every Lisp builtin, key bindings, packages)
 4. **The OS boundary is a hard rule**: only `src/os/` includes OS headers (`os.h` is the contract). Above it
    the code is layered into libraries (`narval-base`, `-lisp`, `-term`, the editor), also checked by tests.
 5. **Every allocation is `galloc`/`gfree`**; two `meson test` entries enforce both rules.
-6. **Lisp's GC moves objects.** A `Lisp` value that C keeps must be registered in `src/lisp_gc.c`.
+6. **Lisp's GC moves objects.** A `Lisp` value that C keeps must be registered in `src/core/lisp_gc.c`.
 7. **Text changes go through the buffer primitives**, never by writing `Row`s: undo, LSP sync,
    breakpoints and highlighting hang off them.
 8. **`x` is a character index**, not a byte offset or a screen column.
@@ -53,5 +53,5 @@ loop (ARCHITECTURE §2), startup (§5.1), screen drivers (§5.5), terminal panes
 
 These files describe structure that changes. When you add a module, move a file or change the run
 loop, update [SOURCE-MAP.md](SOURCE-MAP.md) and the relevant section. A cheap drift check: every file in
-`src/` and `include/` should appear in SOURCE-MAP, and every `registerBuiltin` name should appear in the
+`src/` should appear in SOURCE-MAP, and every `registerBuiltin` name should appear in the
 wiki's `Builtins.md`.

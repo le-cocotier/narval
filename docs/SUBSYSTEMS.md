@@ -19,10 +19,10 @@ subsystem owns, how data moves through it, the invariants that bite, and the tes
 
 ## 1. Buffers and editing
 
-**Files:** `src/buffer.c` (lifecycle, rows, characters) with `buffer_undo.c`, `buffer_edit.c`, `buffer_find.c`,
-`buffer_git.c`, `buffer_lsp.c` (the rest of the module; `include/buffer_internal.h` is what they share),
-`include/buffer.h`, `src/file_io.c`, `src/editor_op.c`, `src/utf8.c`, `src/text_rows.c`, `src/builtins_edit.c`,
-`src/autosave.c`, `src/replace.c`, `src/macro.c`.
+**Files:** `src/buffer/buffer.c` (lifecycle, rows, characters) with `buffer_undo.c`, `buffer_edit.c`, `buffer_find.c`,
+`buffer_git.c`, `buffer_lsp.c` (the rest of the module; `src/buffer/buffer_internal.h` is what they share),
+`src/buffer/buffer.h`, `src/core/file_io.c`, `src/core/editor_op.c`, `src/base/utf8.c`, `src/base/text_rows.c`, `src/builtins/builtins_edit.c`,
+`src/core/autosave.c`, `src/buffer/replace.c`, `src/core/macro.c`.
 
 * `bufferCreate(path, state, type)` allocates a `Buffer`, links it into the ring after `E.buffers`, and
   for a file: `bufferMaybeStartLsp` (before reading), `editorOpen` (read it), `bufferMaybeSyncLsp`
@@ -60,7 +60,7 @@ subsystem owns, how data moves through it, the invariants that bite, and the tes
 
 ## 2. Panes and the screen layout
 
-**Files:** `src/split_screen.c` (the module with the most references to `E`), `src/output.c`.
+**Files:** `src/ui/split_screen.c` (the module with the most references to `E`), `src/core/output.c`.
 
 * `E.layout.panes[]` is a flat array of `EditorPane {buffer_id, width, height, origin_x/y, cursor_x/y,
   x_offset/y_offset, saved_*, id}` plus `active_pane`. A divider column or row sits between neighbours.
@@ -82,8 +82,8 @@ subsystem owns, how data moves through it, the invariants that bite, and the tes
 
 ## 3. Terminal panes
 
-**Files:** `src/pty_session.c`, `src/ansi_parser.c`, `src/term_render.c`, `include/os.h` (`OsPty`).
-The parser does not know `Buffer`: it draws on a `TermScreen` (`include/term_types.h`), pointers to the rows,
+**Files:** `src/process/pty_session.c`, `src/term/ansi_parser.c`, `src/term/term_render.c`, `src/os/os.h` (`OsPty`).
+The parser does not know `Buffer`: it draws on a `TermScreen` (`src/term/term_types.h`), pointers to the rows,
 their count, the parser state and the cursor and mark rows, which a terminal buffer lends with
 `bufferTermScreen()` and which `narval-gui` fills from its own grid.
 
@@ -115,14 +115,14 @@ characters, burst typing.
 
 ## 4. Language servers (LSP)
 
-**Files:** the client is four files, `src/lsp_client.c` (server process, `initialize`, framing, dispatch of
-what the server sends, diagnostics, debounces), `src/lsp_sync.c` (didOpen/didChange/didClose, positions, URIs),
-`src/lsp_requests.c` (completion, definition, references, hover, signature help, rename, code actions,
-formatting, applying edits) and `src/lsp_symbols.c` (symbols, inlay hints, macro expansion, struct layout,
-call hierarchy); `include/lsp_internal.h` is what they share and `include/completion.h` (the name it had when
-it was one file) is the public API. Also `src/lsp_ui.c` (popups, diagnostics, symbol helpers),
-`src/lsp_install.c`, `src/jsonrpc_stream.c`, `src/cJSON.c`, `src/buffer_lsp.c` (which server a buffer
-belongs to, per-buffer sync), `src/output.c` (gutter/inline marks).
+**Files:** the client is four files, `src/lsp/lsp_client.c` (server process, `initialize`, framing, dispatch of
+what the server sends, diagnostics, debounces), `src/lsp/lsp_sync.c` (didOpen/didChange/didClose, positions, URIs),
+`src/lsp/lsp_requests.c` (completion, definition, references, hover, signature help, rename, code actions,
+formatting, applying edits) and `src/lsp/lsp_symbols.c` (symbols, inlay hints, macro expansion, struct layout,
+call hierarchy); `src/lsp/lsp_internal.h` is what they share and `src/lsp/completion.h` (the name it had when
+it was one file) is the public API. Also `src/lsp/lsp_ui.c` (popups, diagnostics, symbol helpers),
+`src/lsp/lsp_install.c`, `src/base/jsonrpc_stream.c`, `src/base/cJSON.c`, `src/lsp/buffer_lsp.c` (which server a buffer
+belongs to, per-buffer sync), `src/core/output.c` (gutter/inline marks).
 
 **Objects**
 
@@ -199,8 +199,8 @@ open buffer), pty test `lsp-install`. There is no real server in the tests; they
 
 ## 5. The debugger (DAP)
 
-**Files:** `src/dap.c` (client and sessions), `src/breakpoints.c` (the store), `src/debug_ui.c`
-(panel, gutter, inline values), `src/builtins_debug.c` (Lisp API), `packages/c`, `packages/python`,
+**Files:** `src/dap/dap.c` (client and sessions), `src/dap/breakpoints.c` (the store), `src/dap/debug_ui.c`
+(panel, gutter, inline values), `src/builtins/builtins_debug.c` (Lisp API), `packages/c`, `packages/python`,
 `packages/stm32` (adapter registration), `tools/pty_tests.py` (end-to-end).
 
 * **Adapters** are registered from Lisp, like language servers: `(dap-adapter "c" "gdb" "-i" "dap")`.
@@ -236,8 +236,8 @@ real gdb, lldb-dap and debugpy (`debugger-gdb`, `-attach`, `-lldb`, `-python-in-
 
 ## 6. Projects
 
-**Files:** `src/project.c`, `include/project.h`, `src/project_search.c`, `src/project_files.c`,
-`src/file_finder.c`, `packages/dashboard`.
+**Files:** `src/project/project.c`, `src/project/project.h`, `src/project/project_search.c`, `src/base/project_files.c`,
+`src/ui/file_finder.c`, `packages/dashboard`.
 
 * A project is the **nearest directory above a file** that holds a marker: `.narval`, `.beluga` (legacy),
   `.git`, `compile_commands.json`, plus `(project-add-marker ...)`.
@@ -259,7 +259,7 @@ real gdb, lldb-dap and debugpy (`debugger-gdb`, `-attach`, `-lldb`, `-python-in-
 
 ## 7. Packages
 
-**Files:** `src/packages.c`, `packages/<name>/{package.lisp,init.lisp}`, `packages/package/init.lisp`
+**Files:** `src/project/packages.c`, `packages/<name>/{package.lisp,init.lisp}`, `packages/package/init.lisp`
 (the manager), `test/test_packages.c`, `test/test_packages.sh`.
 
 * `(add-package "name" ["dir"])` → `loadPackage`: finds the directory (a package in `~/.narval/packages`
@@ -283,8 +283,8 @@ real gdb, lldb-dap and debugpy (`debugger-gdb`, `-attach`, `-lldb`, `-python-in-
 
 ## 8. Daemon mode
 
-**Files:** `src/daemon.c` (902 lines), `src/daemon_client.c`, `src/daemon_frame.c`,
-`include/daemon_frame.h`, `include/os.h` (`OsServer`, `OsConn`).
+**Files:** `src/daemon/daemon.c` (902 lines), `src/daemon/daemon_client.c`, `src/daemon/daemon_frame.c`,
+`src/daemon/daemon_frame.h`, `src/os/os.h` (`OsServer`, `OsConn`).
 
 ```mermaid
 flowchart LR
@@ -325,7 +325,7 @@ concurrent prompts, force-kill).
 
 **Files:** `src/gui/gui_sdl.c` (window, events, grid drawing), `src/gui/gui_draw.c` (box and block
 characters), `src/gui/gui_font.c` (font faces: a family's own bold and italic), `src/os/os_window.c`
-(title bar colour), `include/gui.h`, `test/test_gui.c`.
+(title bar colour), `src/gui/gui.h`, `test/test_gui.c`.
 
 * `guiOpen()` creates the window and installs a `ScreenDriver`; `guiConfigure()` applies `GUI-FONT` /
   `GUI-FONT-SIZE` (called once after `initEditor`, and again after every `config-reload` through

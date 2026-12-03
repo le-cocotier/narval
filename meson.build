@@ -28,7 +28,7 @@ endif
 
 # ─── The OS layer ─────────────────────────────────────────────────────────────
 # Everything narval needs from the operating system is declared in
-# include/os.h and implemented by exactly one of two libraries:
+# src/os/os.h and implemented by exactly one of two libraries:
 #   libnarval-os-posix  src/os/os_posix.c  Linux, macOS, BSD
 #   libnarval-os-win32  src/os/os_win32.c  Windows 10 1809+ / 11
 # They're the only code allowed OS headers or POSIX/Win32 calls
@@ -185,7 +185,7 @@ term_lib = static_library('narval-term',
 )
 
 # The Lisp interpreter. lisp.h and lisp_lib.h are single-header libraries;
-# src/lisp_impl.c compiles their implementation, alone, so it can do without
+# src/lisp/lisp_impl.c compiles their implementation, alone, so it can do without
 # the declaration-after-statement warning that is house rule everywhere else
 # (the vendored code mixes the two).
 lisp_lib = static_library('narval-lisp',

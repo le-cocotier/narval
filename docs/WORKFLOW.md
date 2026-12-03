@@ -65,8 +65,8 @@ What each group tells you when it fails:
 
 | failing test | probably means |
 |---|---|
-| `os-boundary` | an OS header or `#ifdef _WIN32`/`__APPLE__` outside `src/os/` — move it behind `include/os.h` |
-| `galloc` | `malloc/free/strdup/...` outside `src/gutils.c` — use `galloc/gfree`. Raw memory a C API returns: copy it into a galloc block right away and mark the line `// galloc: raw` |
+| `os-boundary` | an OS header or `#ifdef _WIN32`/`__APPLE__` outside `src/os/` — move it behind `src/os/os.h` |
+| `galloc` | `malloc/free/strdup/...` outside `src/base/gutils.c` — use `galloc/gfree`. Raw memory a C API returns: copy it into a galloc block right away and mark the line `// galloc: raw` |
 | `buffer`, `utf8`, `keys`, `ansi_parser`, `highlight`, `settings`, ... | a logic regression; run with `-v` for the `file:line: CHECK(...)` message |
 | `layers`, `link-base`, `link-lisp`, `link-term` | a library of `narval-base`/`-lisp`/`-term` includes a header above its layer, uses `E`, or calls something defined above it ([CONVENTIONS](CONVENTIONS.md), rule 6). `layers` names the file and the header; the `link-*` ones print the undefined symbol |
 | `config_reload` | something the config sets up isn't forgotten on reload (see `forgetConfig` in `init.c`) |
@@ -157,7 +157,7 @@ Before calling a change finished:
 
 ## 7. Releasing
 
-1. Bump the version in **both** `meson.build` (`project(... version : ...)`) and `include/define.h`
+1. Bump the version in **both** `meson.build` (`project(... version : ...)`) and `src/base/define.h`
    (`NARVAL_VERSION`), plus any release notes.
 2. Merge to `main`, then tag: `git tag v4.2.2 && git push origin v4.2.2`.
 3. The tag runs `.gitea/workflows/release-windows.yml`: the Windows zip (`narval.exe`, `narval-gui.exe` with

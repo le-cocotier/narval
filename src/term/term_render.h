@@ -1,4 +1,4 @@
-// include/term_render.h
+// src/term/term_render.h
 #ifndef TERM_RENDER_H_
 #define TERM_RENDER_H_
 #include "base/text_types.h"

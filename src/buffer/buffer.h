@@ -30,7 +30,7 @@ struct buffer_t *bufferFindById(int buff_id);
 
 /**
  * @brief Finds another FILE_BUFF buffer already LSP-synced for the same
- * file (by full path) as `buf` — see src/buffer.c for why this matters
+ * file (by full path) as `buf` — see src/buffer/buffer.c for why this matters
  * now that the same file can be open in more than one buffer.
  * @return buffer_id of the other buffer, or -1 if none
  */

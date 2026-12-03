@@ -1,5 +1,5 @@
 /*
-* @file src/ansi_parser.c
+* @file src/term/ansi_parser.c
 * @author Giorgio
 * @brief A terminal pane's screen: the output of the program on its
 * pseudo-terminal, parsed into the rows of a TermScreen (a terminal buffer's

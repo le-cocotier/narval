@@ -7,17 +7,17 @@ build or `meson test`; the rest are habits you can see throughout the source. Th
 ## The rules that are enforced
 
 1. **[enforced] The OS boundary.** Only `src/os/*.c` may include an OS header or use a platform `#ifdef`
-   (`_WIN32`, `__APPLE__`, `__linux__`, ...). Everything else is C99 plus `include/os.h`. A POSIX call
+   (`_WIN32`, `__APPLE__`, `__linux__`, ...). Everything else is C99 plus `src/os/os.h`. A POSIX call
    outside the OS layer fails to compile (`-std=c99`, no feature-test macros,
    `-Werror=implicit-function-declaration`); `tools/check_os_boundary.sh` catches headers and `#ifdef`s.
 2. **[enforced] Every allocation goes through galloc.** `galloc`, `gcalloc`, `grealloc`, `gstrdup`, `gfree`.
-   `malloc`, `calloc`, `realloc`, `free`, `strdup`, `getline`, ... outside `src/gutils.c` fail
+   `malloc`, `calloc`, `realloc`, `free`, `strdup`, `getline`, ... outside `src/base/gutils.c` fail
    `tools/check_galloc.sh`. Memory a C API hands you (`realpath(path, NULL)`): copy it into a galloc
    block immediately and put `// galloc: raw` on that line. Macros capture `__FILE__`/`__LINE__`, so the
    memory inspector can open the line that allocated a block.
 3. **[enforced] Declarations at the top of the function** (`-Wdeclaration-after-statement`). The compiler
    flags only part of it (not a declaration that opens a nested block or a `for` header), so keep to the
-   rule by hand there too. The vendored Lisp interpreter is exempt: it is compiled alone, in `src/lisp_impl.c`
+   rule by hand there too. The vendored Lisp interpreter is exempt: it is compiled alone, in `src/lisp/lisp_impl.c`
    (library `narval-lisp`), without the warning.
 4. **[enforced by review and tests] Start programs from an argument vector**, never a shell string
    (`runArgvCapture`, `os_proc_spawn`, `async_process`). `shell-run` is the single deliberate exception.
@@ -28,8 +28,9 @@ build or `meson test`; the rest are habits you can see throughout the source. Th
    of `narval-base`, `-lisp` or `-term` may include only headers of its own layer and below, and may not use
    `E` or `extern EditorConfig E`. `tools/check_layers.sh` (test `layers`, strict) checks that, and the
    tests `link-base`, `link-lisp` and `link-term` link each library by itself, so a call upwards fails to
-   build. The file lists are in `check_layers.sh` and `meson.build`; a new file goes where it belongs,
-   and a new *type* goes in a `*_types.h` header, not in `data.h`, which holds `EditorConfig` and nothing else.
+   build. A layer is its folder (`src/base/`, `src/lisp/`, `src/term/`): put a file there and it is checked; list it
+   in `meson.build` too. A new *type* goes in a `*_types.h` header, not in `core/data.h`, which holds
+   `EditorConfig` and nothing else.
 
 ## Naming
 
@@ -61,7 +62,9 @@ registered separately: `editorGetPaneWitdh`, `l_editorInserTab`. The editor was 
   (`init.c`, `input.c`, `builtins_*.c`, `lsp_*.c`, `buffer*.c`); a few older files are Allman, 4 spaces
   (`terminal.c`, `ansi_parser.c`, `term_render.c`, `pty_session.c`, `utils.c`). Do not reformat a file you
   are only editing: it destroys `git blame`.
-* `src/*.c` includes headers as `"../include/x.h"`; `main.c` as `"include/x.h"`.
+* Every file includes project headers from the source root, `#include "base/utf8.h"` (meson passes `-Isrc`), whether
+  it is in `src/<folder>/`, in `test/` or `main.c`; system headers go with `<>`. There is no `include/` folder:
+  a header sits beside its `.c` file.
 * **Every `.c` that needs the editor state declares `extern EditorConfig E;`** near the top. It is not in
   a header, on purpose, so a file that doesn't mention `E` visibly doesn't use it (17 of the core files
   don't, which is what makes them easy to move or test).
@@ -132,7 +135,7 @@ The codebase explains **why**, at length, and records the bug that caused a rule
 
 * `E.screenrows` is the terminal height **minus 2** (the status and message bars).
 * `EXPLORER_BUFF` is not about the explorer: it is the type of every read-only scratch buffer.
-* `include/completion.h` is the public API of the whole LSP client (`lsp_client.c`, `lsp_sync.c`, `lsp_requests.c`,
+* `src/lsp/completion.h` is the public API of the whole LSP client (`lsp_client.c`, `lsp_sync.c`, `lsp_requests.c`,
   `lsp_symbols.c`); the name is from when it was one file `completion.c`. `test_completion.c` tests something
   else (prompt TAB completion).
 * `no-prefix` must stay prefix id 0, and ids 1–3 (`search`, `*`, `memory`) are created in C: code

@@ -1,6 +1,6 @@
 /**
  * @file os_win32.c
- * @brief libnarval-os-win32: include/os.h for Windows 10 (1809+) and 11.
+ * @brief libnarval-os-win32: src/os/os.h for Windows 10 (1809+) and 11.
  * @details How the os.h model maps onto Windows:
  * - Terminal: the console in VT mode. Output escape sequences are
  *   interpreted natively (ENABLE_VIRTUAL_TERMINAL_PROCESSING); keys are

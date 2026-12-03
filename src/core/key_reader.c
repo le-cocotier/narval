@@ -3,7 +3,7 @@
  * @brief Reads one key press from the screen driver and names it.
  * @details Turns the bytes of the terminal's input (or the GUI window's, which sends the same ones) into a
  * Utf8Char: a plain character, or a key name such as ARROW-UP or CTRL-x in the encoding keyToString() reads
- * (see include/define.h). Understands the escape sequences of xterm, including the modifyOtherKeys and SGR mouse
+ * (see src/base/define.h). Understands the escape sequences of xterm, including the modifyOtherKeys and SGR mouse
  * forms, and records the position of a mouse report in E.mouse_row and E.mouse_col.
  */
 

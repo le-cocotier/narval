@@ -1,4 +1,4 @@
-// src/term_render.c
+// src/term/term_render.c
 #include "term/term_render.h"
 #include "base/galloc.h"
 #include "base/utf8.h"

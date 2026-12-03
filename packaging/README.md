@@ -18,7 +18,7 @@ Each writes to `dist/` unless given another folder.
 The `.deb` and `.rpm` (`meson install`) put `bin/narval` and
 `share/narval/{config,packages,assets}`; the Windows zip has `config\`,
 `packages\` and `assets\` next to `narval.exe`. narval looks for them from its
-own path, through any symlink (`utilDataDir()` in `src/utils.c`;
+own path, through any symlink (`utilDataDir()` in `src/base/utils.c`;
 `NARVAL_DATA_DIR` overrides it). On the first start it copies the default
 `config/init.lisp`, a `personal-config` and the splash screen into `~/.narval`,
 never overwriting anything. Bundled packages are loaded from the install, so

@@ -13,6 +13,7 @@ Contents: [Lisp builtin](#1-add-a-lisp-builtin-a-command-packages-can-call) ·
 [drawing](#11-change-how-something-is-drawn) · [terminal escapes](#12-support-another-terminal-escape-sequence) ·
 [keys](#13-add-a-key-or-a-modifier) · [per-window state](#14-add-per-window-state-daemon) ·
 [tests](#15-add-a-test) · [packaging](#16-change-the-installers-or-packaging) ·
+[source file](#17-add-a-source-file) ·
 [quick index](#quick-index-i-want-to)
 
 ---
@@ -39,12 +40,12 @@ Contents: [Lisp builtin](#1-add-a-lisp-builtin-a-command-packages-can-call) ·
    ```
 
    Declarations at the top of the function (house rule, enforced by `-Wdeclaration-after-statement`).
-2. **Declare** it in `include/builtins.h` if another file needs it (or keep it `static`).
+2. **Declare** it in `src/builtins/builtins.h` if another file needs it (or keep it `static`).
 3. **Register** it: `registerBuiltin("my-thing", l_myThing);` in the register function at the bottom of the
-   same file (`builtinsXxxRegisterBuiltins()`, which `initBuiltins()` in `src/init.c` calls; kebab-case,
+   same file (`builtinsXxxRegisterBuiltins()`, which `initBuiltins()` in `src/core/init.c` calls; kebab-case,
    `?` suffix for predicates). A module with its own register function (`project.c`) takes it there.
 4. **Do not keep a `Lisp` value in C past the end of the call** unless you add it to `visitRoots()` in
-   `src/lisp_gc.c`. The collector moves objects; see [ARCHITECTURE §6](ARCHITECTURE.md#6-the-lisp-layer).
+   `src/core/lisp_gc.c`. The collector moves objects; see [ARCHITECTURE §6](ARCHITECTURE.md#6-the-lisp-layer).
 5. **Edit buffer text only through the buffer primitives** (`bufferApplyTextEdit`, `bufferInsertText`...),
    never by writing into `Row`s: undo, LSP sync, breakpoints and highlighting depend on it.
 6. **Docs:** add the builtin to the wiki's `Builtins.md` in the right section.
@@ -61,8 +62,8 @@ wrapper (`l_` prefix), as `l_editorSave` wraps the real save.
 
 A setting is a Lisp `(define NAME value)` that C reads into `E.constantes`.
 
-1. Add the field to `struct const_t` in `include/config_types.h`.
-2. Add one entry to `s_settings[]` in `src/settings.c`: name, `SETTING_BOOL` or `SETTING_INT`, default,
+1. Add the field to `struct const_t` in `src/core/config_types.h`.
+2. Add one entry to `s_settings[]` in `src/core/settings.c`: name, `SETTING_BOOL` or `SETTING_INT`, default,
    minimum, `&E.constantes.FIELD`, one-sentence doc. That single entry gives you `describe-variable`, the
    `*settings*` list, validation (a wrong type or out-of-range value reports itself and takes the default)
    and the per-project template.
@@ -96,7 +97,7 @@ A setting is a Lisp `(define NAME value)` that C reads into `E.constantes`.
 1. Call `runHooks("my-event", args)` at the C site. `args` is an already-evaluated Lisp list
    (`lisp_cons(lisp_make_string2(...), lisp_null(), E.ctx)`). A hook that errors is logged and swallowed.
 2. Remember it can fire while Lisp is running; do not assume the stack is empty.
-3. Document the name and its arguments in the comment block in `include/builtins.h` **and** the HOOKS
+3. Document the name and its arguments in the comment block in `src/builtins/builtins.h` **and** the HOOKS
    comment in `config/init.lisp`, and in the wiki's `Builtins.md` (`add-hook`).
 4. Existing events are listed in [ARCHITECTURE §6](ARCHITECTURE.md#6-the-lisp-layer).
 
@@ -148,7 +149,7 @@ Pick the lightest option that fits:
 
 ## 7. Add a theme colour role
 
-1. Add a `char *` field to `Theme` in `include/config_types.h` (`THEME_COLOR_COUNT` and the free-loop in
+1. Add a `char *` field to `Theme` in `src/core/config_types.h` (`THEME_COLOR_COUNT` and the free-loop in
    `deInitEditor` follow by themselves, because `Theme` is nothing but `char*` fields).
 2. Give it a fallback in `themeSetDefaults()` (`init.c`).
 3. Add the role name to `THEME_ROLES[]` **and** a line to `themeSlot()` in `builtins_syntax.c`.
@@ -157,9 +158,9 @@ Pick the lightest option that fits:
 
 ## 8. Add an OS function
 
-Anything that needs a platform call goes **behind `include/os.h`**.
+Anything that needs a platform call goes **behind `src/os/os.h`**.
 
-1. Declare it in `include/os.h` with a comment saying what it promises on every platform
+1. Declare it in `src/os/os.h` with a comment saying what it promises on every platform
    (UTF-8 strings, `/` paths, galloc'd returns).
 2. Implement it in **both** `src/os/os_posix.c` and `src/os/os_win32.c`.
 3. Test its promise in `test/test_os.c`.
@@ -170,7 +171,7 @@ Anything that needs a platform call goes **behind `include/os.h`**.
 
 ## 9. Add an LSP feature
 
-1. **Request/response** in `src/lsp_requests.c` (or `lsp_symbols.c` if it is about the document's structure; what the files share is in `lsp_internal.h`, the public API in `completion.h`): a `lspRequestXxx(lsp, buf, line, col)` that builds the
+1. **Request/response** in `src/lsp/lsp_requests.c` (or `lsp_symbols.c` if it is about the document's structure; what the files share is in `lsp_internal.h`, the public API in `completion.h`): a `lspRequestXxx(lsp, buf, line, col)` that builds the
    JSON with cJSON and registers a callback in the client's `pending[]` (copy `lspRequestHover`).
    Positions go through the client's encoding (`utf8_positions` vs UTF-16).
 2. **Capability checks** from the `initialize` response (parsed in `lspHandleMessage`'s init path, `lsp_client.c`).
@@ -185,11 +186,11 @@ Anything that needs a platform call goes **behind `include/os.h`**.
 
 ## 10. Add a debugger feature
 
-* A DAP request or event: `src/dap.c` (`DapHandler` callbacks matched by `seq`). Carry the **generation**
+* A DAP request or event: `src/dap/dap.c` (`DapHandler` callbacks matched by `seq`). Carry the **generation**
   in any request whose answer fills state that can be discarded.
-* Something the user sees: `src/debug_ui.c` (panel rows, gutter, inline values) and `debugUiRefresh()`.
-* A Lisp command: `src/builtins_debug.c`, register at the bottom of that file, bind under the `debug` prefix.
-* Breakpoint metadata: `src/breakpoints.c` (and `breakpointsSave/Load` if it must persist).
+* Something the user sees: `src/dap/debug_ui.c` (panel rows, gutter, inline values) and `debugUiRefresh()`.
+* A Lisp command: `src/builtins/builtins_debug.c`, register at the bottom of that file, bind under the `debug` prefix.
+* Breakpoint metadata: `src/dap/breakpoints.c` (and `breakpointsSave/Load` if it must persist).
 * An adapter: `(dap-adapter ...)` in the language package.
 * Tests: `test_dap.c` (feed JSON with `dapFeed`) and a pty test if a real adapter can run in CI
   (`tools/pty_tests.py`, which skips when the debugger isn't installed).
@@ -212,15 +213,15 @@ the GUI. Check your change in `narval-gui` too (`test_gui.c` can read a cell's p
 
 ## 12. Support another terminal escape sequence
 
-(For the terminal *panes*, i.e. programs running inside narval.) `src/ansi_parser.c`, state machine
+(For the terminal *panes*, i.e. programs running inside narval.) `src/term/ansi_parser.c`, state machine
 `TermParserState`; add a test in `test/test_ansi_parser.c`; if it changes how bytes are consumed, add a
 corpus file for `fuzz_ansi_parser`. A full-screen program behaviour is best locked in with a pty test
 (`less`, `vim`).
 
 ## 13. Add a key or a modifier
 
-* A new key code: `include/define.h`, the reader `readUtf8Char` in `src/key_reader.c`, names in
-  `keyToString` / `plainKeyFromName` (`src/terminal.c`), `keyEscapeSequence` (the bytes a terminal pane's
+* A new key code: `src/base/define.h`, the reader `readUtf8Char` in `src/core/key_reader.c`, names in
+  `keyToString` / `plainKeyFromName` (`src/core/terminal.c`), `keyEscapeSequence` (the bytes a terminal pane's
   program receives), `keyFallback` (what an unbound one acts as).
 * GUI: `guiKeyBytes` / `specialKey` in `src/gui/gui_sdl.c`. Windows console: the key-event translation in
   `src/os/os_win32.c`.
@@ -229,7 +230,7 @@ corpus file for `fuzz_ansi_parser`. A full-screen program behaviour is best lock
 ## 14. Add per-window state (daemon)
 
 If a new piece of state in `E` should differ per window (a popup, a prompt flag, a layout, a counter),
-it **must** be added to `ClientView` in `src/daemon.c` and handled in `viewSave`, `viewLoad`, `viewFree`.
+it **must** be added to `ClientView` in `src/daemon/daemon.c` and handled in `viewSave`, `viewLoad`, `viewFree`.
 If it holds a `Lisp`, also `daemonVisitLispRoots`. Test with a pty `daemon-*` test with two windows.
 
 ## 15. Add a test
@@ -250,6 +251,19 @@ the end of the editor section of `meson.build`. Linux packages: `packaging/linux
 Windows zip: `packaging/windows/build-zip.sh`; macOS: `packaging/macos/make-app.sh`; CI release
 workflows are `.gitea/workflows/release-windows.yml` and `.github/workflows/release.yml`.
 `packaging/README.md` explains how to test the packages locally.
+
+## 17. Add a source file
+
+1. **Pick the folder** by what the code is about ([SOURCE-MAP](SOURCE-MAP.md#the-folders-and-the-libraries)): the
+   text model in `src/buffer/`, a popup or pane in `src/ui/`, a Lisp builtin in `src/builtins/`, an LSP feature in
+   `src/lsp/`, and so on. Put its header beside it, in the same folder; there is no `include/` folder.
+2. **Include project headers from the source root**: `#include "base/utf8.h"`, never `"../base/utf8.h"`.
+3. **List it in `meson.build`**: in `src_files` (the editor), or in `base_lib` / `term_lib` / `lisp_lib` if the
+   folder is one of those libraries.
+4. **If the folder is `base/`, `lisp/` or `term/`**, it is checked on its own: it may include only the headers of
+   its own folder and the ones below it (`os/`, `base/`), and may not use `E`. `tools/check_layers.sh` and the
+   `link-*` tests say what is wrong. If it needs the editor's state, it belongs in the editor, not in a library.
+5. A new type goes in a `*_types.h` header of its topic, not in `core/data.h`, which holds `EditorConfig` only.
 
 ---
 

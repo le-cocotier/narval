@@ -10,7 +10,7 @@
 
 /**
  * @brief Reads one key press, waiting for it, and returns it as a Utf8Char: a plain character, or the
- * encoding of a key and its modifiers (see keyToString() and include/define.h).
+ * encoding of a key and its modifiers (see keyToString() and src/base/define.h).
  * @return A newly allocated character: the caller frees it with gfree().
  */
 Utf8Char* readUtf8Char(void);

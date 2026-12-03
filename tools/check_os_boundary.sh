@@ -1,6 +1,6 @@
 #!/bin/sh
 # Checks the OS boundary: only the OS libraries (src/os/) may include
-# operating-system headers. Everything else is plain C99 plus include/os.h.
+# operating-system headers. Everything else is plain C99 plus src/os/os.h.
 # (Calls to POSIX/GNU functions are caught by the compiler instead: the core
 # is built with -std=c99, no feature-test macros, and
 # -Werror=implicit-function-declaration.)
@@ -25,7 +25,7 @@ violations=$(grep -nE "^[[:space:]]*#[[:space:]]*include[[:space:]]*<($forbidden
     | grep -v -e '/cJSON\.[ch]:' -e '/lisp\.h:')
 
 if [ -n "$violations" ]; then
-    echo "OS headers outside src/os/ (use include/os.h instead):" >&2
+    echo "OS headers outside src/os/ (use src/os/os.h instead):" >&2
     echo "$violations" >&2
     exit 1
 fi
@@ -34,7 +34,7 @@ fi
 ifdefs=$(grep -nE '^[[:space:]]*#[[:space:]]*(if|ifdef|ifndef|elif).*(_WIN32|__APPLE__|__linux__|__unix__|_MSC_VER|__MINGW)' $files \
     | grep -v -e '/cJSON\.[ch]:' -e '/lisp\.h:')
 if [ -n "$ifdefs" ]; then
-    echo "Platform #ifdefs outside src/os/ (put the difference behind include/os.h):" >&2
+    echo "Platform #ifdefs outside src/os/ (put the difference behind src/os/os.h):" >&2
     echo "$ifdefs" >&2
     exit 1
 fi

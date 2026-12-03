@@ -14,7 +14,7 @@
  * - Strings are UTF-8. Paths use '/' as separator (Windows accepts it
  *   everywhere; the Windows backend converts what it hands back, so
  *   "C:/Users/me/x.c" is a normal absolute path to the editor).
- * - Memory returned to the caller comes from galloc (include/galloc.h), so
+ * - Memory returned to the caller comes from galloc (src/base/galloc.h), so
  *   the memory inspector sees it: release it with gfree(), or with the
  *   matching os_free_*() where one exists.
  * - Keyboard input arrives as the byte sequences an xterm sends
@@ -511,7 +511,7 @@ void os_heap_release(void);
  */
 int os_process_memory(long long *bytes, const char **what);
 
-// One process-wide lock, for galloc (src/gutils.c): narval-gui hands SDL's
+// One process-wide lock, for galloc (src/base/gutils.c): narval-gui hands SDL's
 // allocator to galloc, and SDL can allocate from threads of its own. Not
 // recursive.
 void os_alloc_lock(void);

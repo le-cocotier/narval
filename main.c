@@ -26,7 +26,7 @@
 #include "base/utils.h"
 
 // narval-gui is this file built with NARVAL_GUI: the same editor, in a
-// window (include/gui.h). SDL_main.h gives Windows its WinMain.
+// window (src/gui/gui.h). SDL_main.h gives Windows its WinMain.
 #ifdef NARVAL_GUI
 #include "gui/gui.h"
 #include <SDL3/SDL_main.h>

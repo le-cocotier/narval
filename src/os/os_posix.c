@@ -1,6 +1,6 @@
 /**
  * @file os_posix.c
- * @brief libnarval-os-posix: include/os.h for Linux, macOS and the BSDs.
+ * @brief libnarval-os-posix: src/os/os.h for Linux, macOS and the BSDs.
  * @details Most of this is code that used to live in the editor itself —
  * raw mode from terminal.c, forkpty from pty_session.c, fork/exec/poll
  * from subprocess.c, async_process.c and lsp_client.c, the clipboard from

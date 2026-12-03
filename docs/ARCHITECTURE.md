@@ -14,8 +14,9 @@ not, because they drift.
 ## 1. The mental model in six sentences
 
 1. Narval is **one single-threaded process** with **one global state struct**, `EditorConfig E`
-   (`include/data.h`, defined in `main.c`). Almost everything reads and writes it. The types it holds are
-   in the `include/*_types.h` headers, which a file that only needs a type can include on its own.
+   (`src/core/data.h`, defined in `main.c`). Almost everything reads and writes it. The types it holds are
+   in the `*_types.h` headers (`base/text_types.h`, `buffer/buffer_types.h`, `lsp/lsp_types.h`, ...), which a file that only
+   needs a type can include on its own.
 2. A **buffer** is a row of `Utf8Char`s. Buffers live in a circular doubly linked ring (`E.buffers`);
    **panes** are rectangles on screen, each showing one buffer (`E.layout.panes`).
 3. The editor draws **ANSI text frames** and reads **xterm key bytes**, always through a `ScreenDriver`.
@@ -24,7 +25,7 @@ not, because they drift.
 4. **The editor core is C, but behaviour is Lisp.** Commands are C functions registered as Lisp builtins;
    key bindings, hooks, settings, language support and whole features (git, dired, dashboard, the package manager)
    are Lisp in `config/init.lisp` and `packages/*/init.lisp`.
-5. Everything the OS provides goes through **`include/os.h`**, implemented twice
+5. Everything the OS provides goes through **`src/os/os.h`**, implemented twice
    (`src/os/os_posix.c`, `src/os/os_win32.c`). Nothing else may include an OS header.
 6. Everything is allocated with **`galloc`**, which records where each block came from.
 
@@ -68,7 +69,7 @@ flowchart TB
     d3["SDL window"]
   end
 
-  osl["OS layer: include/os.h<br/>os_posix.c or os_win32.c"]
+  osl["OS layer: src/os/os.h<br/>os_posix.c or os_win32.c"]
 
   loop --> input
   loop --> feat
@@ -98,10 +99,10 @@ The two things that make the design easy to hold in your head:
 | target | sources | notes |
 |---|---|---|
 | `narval-os-posix` / `narval-os-win32` | `src/os/os_posix.c` / `os_win32.c` | static lib, exactly one per platform |
-| `narval-base` | `gutils.c`, `utils.c`, `utf8.c`, `cJSON.c`, `jsonrpc_stream.c`, `subprocess.c`, `debug_log.c`, ... | static lib: allocation, strings, JSON, subprocesses, the log; no editor |
-| `narval-lisp` | `src/lisp_impl.c` | static lib: the interpreter |
-| `narval-term` | `screen_driver.c`, `ansi_parser.c`, `term_render.c`, `screen_diff.c` | static lib: the terminal, on rows of text |
-| `narval-core` | every other `src/*.c` | static lib; **the editor, everything but `main()`**, so tests link it (it links the libraries above) |
+| `narval-base` | `src/base/*.c` (`gutils.c`, `utils.c`, `utf8.c`, `cJSON.c`, `jsonrpc_stream.c`, `subprocess.c`, `debug_log.c`, ...) | static lib: allocation, strings, JSON, subprocesses, the log; no editor |
+| `narval-lisp` | `src/lisp/lisp_impl.c` | static lib: the interpreter |
+| `narval-term` | `src/term/*.c` (`screen_driver.c`, `ansi_parser.c`, `term_render.c`, `screen_diff.c`) | static lib: the terminal, on rows of text |
+| `narval-core` | the other folders of `src/` (`core`, `buffer`, `ui`, `builtins`, `lsp`, `dap`, `project`, `process`, `daemon`, `diagnostics`) | static lib; **the editor, everything but `main()`**, so tests link it (it links the libraries above) |
 | `narval` | `main.c` + `narval-core` + OS lib | the terminal editor |
 | `narval-os-window`, `narval-gui` (lib) | `src/os/os_window.c`; `src/gui/*.c` | only if SDL3 + SDL3_ttf are found (`-Dgui=`) |
 | `narval-gui` (exe) | `main.c` with `-DNARVAL_GUI` + GUI libs | the same editor in a window |
@@ -112,19 +113,20 @@ The two things that make the design easy to hold in your head:
 Compile rules that shape the code (see [CONVENTIONS.md](CONVENTIONS.md)): the core is plain C99
 (`c_std=c99`), compiled with `-Werror=implicit-function-declaration` and no feature-test macros,
 `-Wdeclaration-after-statement`, and `-DLISP_NO_MMAP`. The interpreter's implementation is compiled once,
-in `src/lisp_impl.c`, its own library (`narval-lisp`), so that the vendored code does not have to follow the
+in `src/lisp/lisp_impl.c`, its own library (`narval-lisp`), so that the vendored code does not have to follow the
 `-Wdeclaration-after-statement` rule.
 
 The libraries are layered: `narval-os` < `narval-base` < (`narval-lisp`, `narval-term`) < `narval-core`. A
-library may include only its own headers and those of the layers below it, and may not use `E`
-(`tools/check_layers.sh`, strict in `meson test`); the `link-*` tests prove the same at link time. The list
-of files per library is in [SOURCE-MAP](SOURCE-MAP.md#the-libraries).
+library may include only the headers of its own folder and of the folders below it, and may not use `E`
+(`tools/check_layers.sh`, strict in `meson test`); the `link-*` tests prove the same at link time. Each library is
+a folder of `src/` (`os/`, `base/`, `lisp/`, `term/`); the editor's folders are listed in
+[SOURCE-MAP](SOURCE-MAP.md#the-folders-and-the-libraries).
 
 ---
 
 ## 4. The global state: `EditorConfig E`
 
-Defined in `include/data.h` (which holds only this struct). Field groups worth knowing:
+Defined in `src/core/data.h` (which holds only this struct). Field groups worth knowing:
 
 | group | fields | owner module |
 |---|---|---|
@@ -209,7 +211,7 @@ Facts to keep in mind:
 
 ### 5.2 One tick of the run loop
 
-`editorRunLoop()` in `src/editor_op.c` (the daemon has its own, `daemonRunLoop()`):
+`editorRunLoop()` in `src/core/editor_op.c` (the daemon has its own, `daemonRunLoop()`):
 
 1. `editorRunPendingConfigReload()`: a requested `(config-reload)` happens **here**, never inside Lisp.
 2. `lispGcMaybeCollect()`: the Lisp heap is collected **only here**, between ticks, when no Lisp value
@@ -231,7 +233,7 @@ checked in `editorTick`**, using `os_monotonic_ms()`.
 
 ### 5.3 A key press
 
-`editorProcessKeypress()` in `src/input.c`, in order:
+`editorProcessKeypress()` in `src/core/input.c`, in order:
 
 1. `splitScreenSyncCursor()`, then `editorReadKey()` (`terminal.c`): first a macro being replayed, else
    `readUtf8Char()` (`key_reader.c`), which turns xterm escape sequences into one `Utf8Char`.
@@ -254,7 +256,7 @@ To add a command you almost never touch this file; you add a builtin and a `map-
 
 ### 5.4 Drawing a frame
 
-`editorRefreshScreen()` in `src/output.c` builds the **whole frame as an ANSI string** in a growable
+`editorRefreshScreen()` in `src/core/output.c` builds the **whole frame as an ANSI string** in a growable
 buffer (`struct abuf`, `append_buffer.c`):
 
 ```
@@ -290,7 +292,7 @@ flowchart LR
   dc["client frame 'I'"] --> keysq
 ```
 
-`ScreenDriver` (`include/screen_driver.h`, `src/screen_driver.c`) has `write`, `read_keys`, `size`, optional `wait`, `restore`, and
+`ScreenDriver` (`src/term/screen_driver.h`, `src/term/screen_driver.c`) has `write`, `read_keys`, `size`, optional `wait`, `restore`, and
 `draws_shadows`. `screenSetDriver()` swaps it. **Never call `os_term_*` from editor code; go through
 `screenWrite`, `screenReadKeys`, `getWindowSize`.** That one rule is why the daemon and the GUI cost the
 features nothing.
@@ -305,15 +307,15 @@ faces and fallbacks (`gui_font.c`), a title bar in the theme colour (`os_window.
 
 ## 6. The Lisp layer
 
-**Interpreter.** `include/lisp.h` is Justin Meiners' header-only Scheme-like interpreter (MIT), vendored
+**Interpreter.** `src/lisp/lisp.h` is Justin Meiners' header-only Scheme-like interpreter (MIT), vendored
 and modified (a copying garbage collector with a root-visitor, optional mmap'd heap pages).
-`include/lisp_lib.h` is its Scheme standard library, generated from Scheme sources. Only `src/lisp_impl.c`
+`src/lisp/lisp_lib.h` is its Scheme standard library, generated from Scheme sources. Only `src/lisp/lisp_impl.c`
 defines `LISP_IMPLEMENTATION`; everything else sees the declarations. `init.c` reaches the interpreter's
 global environment and error port through three small accessors in `lisp.h` (`lisp_global_env`,
 `lisp_error_port`, `lisp_set_error_port`).
 
 **Builtins.** A builtin is a C function `Lisp f(Lisp args, LispError *e, LispContext ctx)`, registered with
-`registerBuiltin("kebab-name", f)`. About 200 are registered by `initBuiltins()` (`src/init.c`), which calls one function per file:
+`registerBuiltin("kebab-name", f)`. About 200 are registered by `initBuiltins()` (`src/core/init.c`), which calls one function per file:
 `builtinsCoreRegisterBuiltins()`, `…Move…`, `…Edit…`, `…Buffers…`, `…Lsp…`, `…System…`, `…Syntax…`, `…Debug…`
 (declared in `builtins.h`). `project.c` and `status_bar.c` register their own through
 `projectRegisterBuiltins()` / `statusBarRegisterBuiltins()`.
@@ -341,7 +343,7 @@ with its own config has its own copy (`Project.constantes`) swapped in while it 
 * It only runs between ticks (`lispGcMaybeCollect`), when no Lisp value is held in a C local.
 * Every Lisp value that C code **keeps** (key bindings, hooks, the list popup's callbacks, buffer locals,
   project environments, async-process callbacks, status-bar segments, the config snapshot, the daemon's
-  per-window popups) must be reported to the collector in `visitRoots()` in `src/lisp_gc.c`.
+  per-window popups) must be reported to the collector in `visitRoots()` in `src/core/lisp_gc.c`.
   **If you store a `Lisp` in a struct, add it there**, or it will dangle after the next collection.
 * `-DNARVAL_LISP_GC_STRESS` collects on every tick, to flush out missing roots.
 
@@ -379,7 +381,7 @@ The deep dives are in [SUBSYSTEMS.md](SUBSYSTEMS.md).
 
 ## 8. The OS boundary
 
-`include/os.h` is the only way the editor reaches the system. It is organised in sections: process
+`src/os/os.h` is the only way the editor reaches the system. It is organised in sections: process
 lifetime and identity, time, streams and waiting (`OsStream`, `os_wait`), the terminal, programs
 (`OsProc`), terminal panes (`OsPty`, forkpty on Unix and ConPTY on Windows), sockets (`OsServer`, `OsConn`,
 used by the daemon and by debug adapters over TCP), files and directories, the clipboard.

@@ -5,7 +5,7 @@
  */
 
 #include "test.h"
-#include "../include/packages.h"
+#include "project/packages.h"
 
 static int sign(const int n) { return n < 0 ? -1 : n > 0 ? 1 : 0; }
 

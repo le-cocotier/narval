@@ -5,7 +5,7 @@
  */
 
 #include "test.h"
-#include "../include/completion.h"
+#include "lsp/completion.h"
 
 // What clangd sends for documentSymbol: a tree, landing on the name
 // (selectionRange) rather than on the doc comment (range).

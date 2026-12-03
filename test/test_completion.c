@@ -4,8 +4,8 @@
  */
 
 #include "test.h"
-#include "../include/input.h"
-#include "../include/os.h"
+#include "core/input.h"
+#include "os/os.h"
 
 #include <stdio.h>
 

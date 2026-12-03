@@ -14,12 +14,12 @@
  * any JSON escape that could spell one.
  */
 
-#include "../../include/completion.h"
-#include "../../include/galloc.h"
+#include "lsp/completion.h"
+#include "base/galloc.h"
 #include "../test.h"
 
-#include "../../include/buffer.h"
-#include "../../include/utf8.h"
+#include "buffer/buffer.h"
+#include "base/utf8.h"
 
 #include <stddef.h>
 #include <stdint.h>

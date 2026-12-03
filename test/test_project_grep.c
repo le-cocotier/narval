@@ -9,10 +9,10 @@
  */
 
 #include "test.h"
-#include "../include/builtins.h"
-#include "../include/galloc.h"
-#include "../include/os.h"
-#include "../include/project_search.h"
+#include "builtins/builtins.h"
+#include "base/galloc.h"
+#include "os/os.h"
+#include "project/project_search.h"
 
 #include <stdlib.h>
 

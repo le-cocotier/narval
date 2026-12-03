@@ -6,10 +6,10 @@
  */
 
 #include "test.h"
-#include "../include/buffer.h"
-#include "../include/debug_log.h"
-#include "../include/debug_view.h"
-#include "../include/galloc.h"
+#include "buffer/buffer.h"
+#include "base/debug_log.h"
+#include "diagnostics/debug_view.h"
+#include "base/galloc.h"
 
 typedef struct {
   int count;

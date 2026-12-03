@@ -6,9 +6,9 @@
  * so sequences cut across two reads are covered too.
  */
 
-#include "../../include/ansi_parser.h"
-#include "../../include/buffer.h"
-#include "../../include/galloc.h"
+#include "term/ansi_parser.h"
+#include "buffer/buffer.h"
+#include "base/galloc.h"
 #include "../test.h"
 
 #include <stddef.h>

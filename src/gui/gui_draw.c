@@ -11,9 +11,9 @@
  * per pixel for smooth edges.
  */
 
-#include "gui_draw.h"
+#include "gui/gui_draw.h"
 
-#include "../../include/galloc.h"
+#include "base/galloc.h"
 
 #include <math.h>
 #include <string.h>

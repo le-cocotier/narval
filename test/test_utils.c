@@ -5,9 +5,9 @@
  */
 
 #include "test.h"
-#include "../include/append_buffer.h"
-#include "../include/galloc.h"
-#include "../include/utils.h"
+#include "base/append_buffer.h"
+#include "base/galloc.h"
+#include "base/utils.h"
 
 #ifndef _WIN32
 #include <pthread.h>

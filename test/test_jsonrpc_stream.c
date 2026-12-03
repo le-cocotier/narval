@@ -5,9 +5,9 @@
  */
 
 #include "test.h"
-#include "../include/galloc.h"
-#include "../include/jsonrpc_stream.h"
-#include "../include/utils.h"
+#include "base/galloc.h"
+#include "base/jsonrpc_stream.h"
+#include "base/utils.h"
 
 #define MAX_MESSAGES 8
 

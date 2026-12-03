@@ -8,7 +8,7 @@
  * the colour's lightness (dark or light appearance, dark mode).
  */
 
-#include "../../include/os.h"
+#include "os/os.h"
 
 // Whether white text reads better than black on `rgb`.
 static int isDark(const unsigned int rgb)

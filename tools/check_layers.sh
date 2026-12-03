@@ -6,13 +6,12 @@
 #       narval-base                only its own layer, os.h and the C library
 #       narval-os                  src/os/, checked by check_os_boundary.sh
 #
+# A layer is a folder of src/ (base, lisp, term): its files may include the
+# headers of that folder and of the ones below it (os, base), no others.
 # For every file of a library layer it reports
-#   * an #include "x.h" of a header that is not in the layer's list, and
+#   * an #include "x/y.h" of a header that is not in those folders, and
 #   * a use of the global editor state `E` (the library would then depend
 #     on the whole editor).
-#
-# A file or header named here that does not exist (yet) is skipped, so the
-# lists can name the target layout before every file has moved there.
 #
 # Usage: tools/check_layers.sh [source-root] [--strict]
 #   default   report mode: prints the violations and exits 0
@@ -36,26 +35,17 @@ out=$(mktemp) || exit 2
 trap 'rm -f "$out"' EXIT
 
 # ─── The layers ───────────────────────────────────────────────────────────────
-# Headers each layer may include, besides itself. The lists are cumulative:
-# a layer may include everything the layers below it may.
+# The lists are the folders' contents: a new file is checked by being put
+# in its layer's folder.
 
-OS_HDRS="os.h"
-
-BASE_FILES="src/gutils.c src/utils.c src/append_buffer.c src/cJSON.c src/jsonrpc_stream.c
-  src/subprocess.c src/project_files.c src/utf8.c src/debug_log.c src/text_rows.c
-  include/galloc.h include/utils.h include/append_buffer.h include/cJSON.h
-  include/jsonrpc_stream.h include/subprocess.h include/project_files.h
-  include/utf8.h include/debug_log.h include/text_types.h include/text_rows.h"
-BASE_HDRS="$OS_HDRS galloc.h utils.h append_buffer.h cJSON.h jsonrpc_stream.h subprocess.h
-  project_files.h utf8.h debug_log.h text_types.h text_rows.h define.h"
-
-LISP_FILES="src/lisp_impl.c include/lisp.h include/lisp_lib.h"
-LISP_HDRS="$BASE_HDRS lisp.h lisp_lib.h"
-
-TERM_FILES="src/ansi_parser.c src/term_render.c src/screen_diff.c src/screen_driver.c
-  include/ansi_parser.h include/term_render.h include/screen_diff.h include/screen_driver.h
-  include/term_types.h"
-TERM_HDRS="$BASE_HDRS term_types.h ansi_parser.h term_render.h screen_diff.h screen_driver.h"
+headers_of() { for d in "$@"; do ls src/"$d"/*.h 2>/dev/null; done | sed 's#.*/##' | sort -u | tr '\n' ' '; }
+files_of() {
+  find src/"$1" \( -name '*.c' -o -name '*.h' \) | sort | grep . ||
+    { echo "check_layers.sh: no files in src/$1" >&2; exit 2; }
+}
+BASE_HDRS=$(headers_of os base)
+LISP_HDRS=$(headers_of os base lisp)
+TERM_HDRS=$(headers_of os base term)
 
 # ─── The check ────────────────────────────────────────────────────────────────
 
@@ -82,12 +72,9 @@ check_layer() {
   done
 }
 
-# Normalise the lists (newlines to spaces) before they are used as patterns.
-BASE_HDRS=$(echo $BASE_HDRS); LISP_HDRS=$(echo $LISP_HDRS); TERM_HDRS=$(echo $TERM_HDRS)
-
-check_layer base "$BASE_FILES" "$BASE_HDRS"
-check_layer lisp "$LISP_FILES" "$LISP_HDRS"
-check_layer term "$TERM_FILES" "$TERM_HDRS"
+check_layer base "$(files_of base)" "$BASE_HDRS"
+check_layer lisp "$(files_of lisp)" "$LISP_HDRS"
+check_layer term "$(files_of term)" "$TERM_HDRS"
 
 n=$(wc -l < "$out" | tr -d ' ')
 if [ "$n" -eq 0 ]; then

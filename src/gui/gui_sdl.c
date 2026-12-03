@@ -14,25 +14,25 @@
  * each cell's colour; HiDPI screens get the font at their pixel scale.
  */
 
-#include "../../include/gui.h"
-#include "gui_draw.h"
-#include "gui_font.h"
+#include "gui/gui.h"
+#include "gui/gui_draw.h"
+#include "gui/gui_font.h"
 
-#include "../../include/ansi_parser.h"
-#include "../../include/buffer.h"
-#include "../../include/builtins.h"
-#include "../../include/data.h"
-#include "../../include/debug_log.h"
-#include "../../include/define.h"
-#include "../../include/editor_op.h"
-#include "../../include/galloc.h"
-#include "../../include/lisp.h"
-#include "../../include/os.h"
-#include "../../include/split_screen.h"
-#include "../../include/subprocess.h"
-#include "../../include/terminal.h"
-#include "../../include/utf8.h"
-#include "../../include/utils.h"
+#include "term/ansi_parser.h"
+#include "buffer/buffer.h"
+#include "builtins/builtins.h"
+#include "core/data.h"
+#include "base/debug_log.h"
+#include "base/define.h"
+#include "core/editor_op.h"
+#include "base/galloc.h"
+#include "lisp/lisp.h"
+#include "os/os.h"
+#include "ui/split_screen.h"
+#include "base/subprocess.h"
+#include "core/terminal.h"
+#include "base/utf8.h"
+#include "base/utils.h"
 
 #include <SDL3/SDL.h>
 #include <SDL3_ttf/SDL_ttf.h>

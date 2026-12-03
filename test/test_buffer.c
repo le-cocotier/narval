@@ -4,10 +4,10 @@
  */
 
 #include "test.h"
-#include "../include/buffer.h"
-#include "../include/galloc.h"
-#include "../include/os.h"
-#include "../include/utf8.h"
+#include "buffer/buffer.h"
+#include "base/galloc.h"
+#include "os/os.h"
+#include "base/utf8.h"
 
 #include <stdio.h>
 

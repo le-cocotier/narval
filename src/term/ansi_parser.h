@@ -1,0 +1,15 @@
+// include/ansi_parser.h
+#ifndef ANSI_PARSER_H_
+#define ANSI_PARSER_H_
+#include "term/term_types.h"
+#include <stddef.h>
+
+void ansiParserFeed(TermScreen* scr, const unsigned char* data, size_t len);
+// The character index of the parser's cursor on its row (the cursor itself
+// counts screen columns); past the row's end, as if blanks filled the gap.
+int ansiParserCursorIndex(const TermScreen* scr);
+// Frees what the parser holds besides the screen's rows (the normal screen,
+// while the alternate one is shown). bufferFree() calls it.
+void ansiParserRelease(TermScreen* scr);
+
+#endif

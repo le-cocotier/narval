@@ -5,10 +5,10 @@
  */
 
 #include "test.h"
-#include "../include/lisp.h"
-#include "../include/lisp_lib.h"
-#include "../include/lsp_install.h"
-#include "../include/os.h"
+#include "lisp/lisp.h"
+#include "lisp/lisp_lib.h"
+#include "lsp/lsp_install.h"
+#include "os/os.h"
 
 static LispContext ctx;
 

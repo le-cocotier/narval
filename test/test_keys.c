@@ -4,15 +4,15 @@
  */
 
 #include "test.h"
-#include "../include/define.h"
-#include "../include/builtins.h"
-#include "../include/data.h"
-#include "../include/galloc.h"
-#include "../include/lisp.h"
-#include "../include/lisp_lib.h"
-#include "../include/terminal.h"
-#include "../include/key_reader.h"
-#include "../include/utf8.h"
+#include "base/define.h"
+#include "builtins/builtins.h"
+#include "core/data.h"
+#include "base/galloc.h"
+#include "lisp/lisp.h"
+#include "lisp/lisp_lib.h"
+#include "core/terminal.h"
+#include "core/key_reader.h"
+#include "base/utf8.h"
 
 // The keyboard: readUtf8Char() reads from here through screenReadKeys().
 static const char *s_input;

@@ -8,15 +8,15 @@
  */
 
 #include "test.h"
-#include "../include/define.h"
-#include "../include/galloc.h"
-#include "../include/gui.h"
-#include "../include/terminal.h"
-#include "../include/key_reader.h"
-#include "../include/utf8.h"
-#include "../include/data.h"
-#include "../src/gui/gui_draw.h"
-#include "../src/gui/gui_font.h"
+#include "base/define.h"
+#include "base/galloc.h"
+#include "gui/gui.h"
+#include "core/terminal.h"
+#include "core/key_reader.h"
+#include "base/utf8.h"
+#include "core/data.h"
+#include "gui/gui_draw.h"
+#include "gui/gui_font.h"
 
 #include <SDL3/SDL.h>
 

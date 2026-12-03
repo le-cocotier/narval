@@ -29,8 +29,8 @@
 #define NTDDI_VERSION 0x0A000006 // Windows 10 1809: ConPTY
 #endif
 
-#include "../../include/galloc.h"
-#include "../../include/os.h"
+#include "base/galloc.h"
+#include "os/os.h"
 
 // Before windows.h, which would otherwise bring in the old winsock.h.
 #include <winsock2.h>

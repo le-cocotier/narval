@@ -13,10 +13,10 @@
  * not by the file names.
  */
 
-#include "gui_font.h"
+#include "gui/gui_font.h"
 
-#include "../../include/galloc.h"
-#include "../../include/os.h"
+#include "base/galloc.h"
+#include "os/os.h"
 
 #include <stdio.h>
 #include <string.h>

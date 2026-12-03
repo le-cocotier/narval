@@ -5,8 +5,8 @@
  */
 
 #include "test.h"
-#include "../include/lisp.h"
-#include "../include/lisp_lib.h"
+#include "lisp/lisp.h"
+#include "lisp/lisp_lib.h"
 
 static LispContext ctx;
 

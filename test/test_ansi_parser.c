@@ -4,10 +4,10 @@
  */
 
 #include "test.h"
-#include "../include/ansi_parser.h"
-#include "../include/buffer.h"
-#include "../include/galloc.h"
-#include "../include/utf8.h"
+#include "term/ansi_parser.h"
+#include "buffer/buffer.h"
+#include "base/galloc.h"
+#include "base/utf8.h"
 
 static Buffer *terminalBuffer(void) {
   Buffer *buf = gcalloc(1, sizeof(Buffer));

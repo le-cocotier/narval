@@ -15,9 +15,11 @@ cd "$root" || exit 2
 
 raw='malloc|calloc|realloc|free|strdup|strndup|wcsdup|_strdup|_wcsdup|asprintf|vasprintf|getline|getdelim'
 
-violations=$(grep -nE "(^|[^A-Za-z0-9_.>])($raw)[[:space:]]*\(" \
-    main.c src/*.c src/os/*.c src/gui/*.c include/*.h test/*.c test/fuzz/*.c 2>/dev/null \
-    | grep -v -e '^src/gutils\.c:' -e 'galloc: raw' \
+# Every source and header of the editor and its tests.
+files=$( { echo main.c; find src include test \( -name '*.c' -o -name '*.h' \) 2>/dev/null; } | sort)
+
+violations=$(grep -nE "(^|[^A-Za-z0-9_.>])($raw)[[:space:]]*\(" $files 2>/dev/null \
+    | grep -v -e '/gutils\.c:' -e 'galloc: raw' \
     | grep -vE '^[^:]+:[0-9]+:[[:space:]]*(//|/\*|\*)')
 
 if [ -n "$violations" ]; then

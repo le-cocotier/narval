@@ -11,6 +11,10 @@ is_windows = host_machine.system() == 'windows'
 
 add_project_arguments('-g', language : 'c')
 
+# Headers are included from the source root: #include "base/utf8.h", wherever
+# the including file is (src/<folder>/, test/, main.c).
+add_project_arguments('-I' + meson.current_source_dir() / 'src', language : 'c')
+
 # House rule: every variable is declared at the top of its function. The
 # compiler can only enforce part of it (a declaration after a statement in
 # the same block) — declarations opening a nested block or a for-loop

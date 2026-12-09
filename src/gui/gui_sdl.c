@@ -81,9 +81,10 @@ typedef struct
     // Japanese, Korean, symbols), as a terminal borrows them: opened at
     // fonts[]'s size when a character is first missing.
     TTF_Font *fallbacks[GUI_MAX_FALLBACKS];
-    int fallback_emoji[GUI_MAX_FALLBACKS];  // a colour emoji font
+    int fallback_kind[GUI_MAX_FALLBACKS];  // FALLBACK_TEXT, _EMOJI or _ICONS
     int n_fallbacks;
     int fallbacks_tried;
+    int icons_noted;     // the log said private-use characters have no font
     float font_size;     // points, as asked (GUI-FONT-SIZE)
     float scale;         // pixels per logical pixel
     int cell_w;          // pixels
@@ -549,18 +550,91 @@ static int fontsFind(const char *first)
     return -1;
 }
 
-static void fallbackAdd(const char *path, const int emoji)
+// What a fallback font is for: the characters Unicode assigns (symbols,
+// CJK), colour emoji, or the private-use icons of Nerd Fonts.
+enum { FALLBACK_TEXT, FALLBACK_EMOJI, FALLBACK_ICONS };
+
+/**
+ * @brief Whether `codepoint` is in a private-use area: no font is
+ * supposed to have it, but Nerd Fonts and Powerline put their icons there
+ * (prompts draw them) and other fonts put whatever they like. Not
+ * something a system font can be asked for: Windows' CJK and symbol fonts
+ * draw unrelated shapes for these.
+ */
+static int isPrivateUse(const Uint32 codepoint)
+{
+    return (codepoint >= 0xE000 && codepoint <= 0xF8FF) || (codepoint >= 0xF0000 && codepoint <= 0xFFFFD) ||
+           (codepoint >= 0x100000 && codepoint <= 0x10FFFD);
+}
+
+// @return 1 if `path` opened and was added.
+static int fallbackAdd(const char *path, const int kind)
 {
     TTF_Font *font;
 
     if (G.n_fallbacks >= GUI_MAX_FALLBACKS)
-        return;
+        return 0;
     font = TTF_OpenFont(path, G.font_size * G.scale);
     if (!font)
-        return;
+        return 0;
     TTF_SetFontHinting(font, TTF_HINTING_LIGHT_SUBPIXEL);
-    G.fallback_emoji[G.n_fallbacks] = emoji;
+    G.fallback_kind[G.n_fallbacks] = kind;
     G.fallbacks[G.n_fallbacks++] = font;
+    return 1;
+}
+
+// Adds the "Symbols Nerd Font" in `dir` (`dir` and `tail` joined by a
+// "/"; skipped when `dir` is NULL), the Mono one first: it keeps its icons
+// to a cell. @return 1 if there was one.
+static int iconFallbackIn(const char *dir, const char *tail)
+{
+    static const char *const files[] = {"SymbolsNerdFontMono-Regular.ttf", "SymbolsNerdFont-Regular.ttf"};
+    char path[OS_PATH_MAX];
+    size_t i;
+
+    if (!dir || !dir[0])
+        return 0;
+    for (i = 0; i < sizeof(files) / sizeof(files[0]); i++)
+    {
+        snprintf(path, sizeof(path), "%s%s%s/%s", dir, tail ? "/" : "", tail ? tail : "", files[i]);
+        if (fallbackAdd(path, FALLBACK_ICONS))
+            return 1;
+    }
+    return 0;
+}
+
+/**
+ * @brief Opens a "Symbols Nerd Font" for the private-use characters
+ * (Nerd Font and Powerline icons, which prompts and file trees draw), from
+ * the first place that has one: beside GUI-FONT, narval's assets/fonts,
+ * then where users and systems install fonts.
+ */
+static void iconFallbackOpen(void)
+{
+    static const char *const system_dirs[] = {"/Library/Fonts", "/usr/share/fonts/TTF",
+                                              "/usr/share/fonts/truetype/nerd-fonts", "/usr/share/fonts/nerd-fonts"};
+    const char *local = getenv("LOCALAPPDATA");
+    const char *windir = getenv("WINDIR");
+    char beside[OS_PATH_MAX];
+    char *home = os_home_dir();
+    const char *slash = G.font_path ? strrchr(G.font_path, '/') : NULL;
+    size_t i;
+
+    if (G.font_path && strrchr(G.font_path, '\\') > slash)
+        slash = strrchr(G.font_path, '\\');
+    snprintf(beside, sizeof(beside), "%.*s", slash ? (int) (slash - G.font_path) : 0, slash ? G.font_path : "");
+    if (iconFallbackIn(beside, NULL) || iconFallbackIn(utilNarvalDir(), "assets/fonts") ||
+        iconFallbackIn(utilDataDir(), "assets/fonts") || iconFallbackIn(local, "Microsoft/Windows/Fonts") ||
+        iconFallbackIn(windir, "Fonts") || iconFallbackIn(home, "Library/Fonts") ||
+        iconFallbackIn(home, ".local/share/fonts") || iconFallbackIn(home, ".fonts"))
+    {
+        gfree(home);
+        return;
+    }
+    gfree(home);
+    for (i = 0; i < sizeof(system_dirs) / sizeof(system_dirs[0]); i++)
+        if (iconFallbackIn(system_dirs[i], NULL))
+            return;
 }
 
 /**
@@ -607,32 +681,49 @@ static void fallbacksOpen(void)
     size_t i;
 
     G.fallbacks_tried = 1;
+    iconFallbackOpen();
     for (i = 0; i < sizeof(system_fonts) / sizeof(system_fonts[0]); i++)
-        fallbackAdd(system_fonts[i] + (system_fonts[i][0] == '*'), system_fonts[i][0] == '*');
+        fallbackAdd(system_fonts[i] + (system_fonts[i][0] == '*'),
+                    system_fonts[i][0] == '*' ? FALLBACK_EMOJI : FALLBACK_TEXT);
     for (i = 0; windir && i < sizeof(windows_fonts) / sizeof(windows_fonts[0]); i++)
     {
         snprintf(path, sizeof(path), "%s/Fonts/%s", windir, windows_fonts[i] + (windows_fonts[i][0] == '*'));
-        fallbackAdd(path, windows_fonts[i][0] == '*');
+        fallbackAdd(path, windows_fonts[i][0] == '*' ? FALLBACK_EMOJI : FALLBACK_TEXT);
     }
 }
 
 // The font that draws `codepoint` in `style`: fonts[]'s, else the first
 // fallback that has it (an emoji font first for the pictographs from
 // U+1F000, which symbol fonts have in black and white), else fonts[]'s
-// anyway (its box for "missing").
+// anyway (its box for "missing"). A private-use character (an icon) comes
+// from a Nerd Font only: the system's symbol and CJK fonts have unrelated
+// shapes at those codes.
 static TTF_Font *glyphFont(const Uint32 codepoint, const int style)
 {
+    const int icon = isPrivateUse(codepoint);
     int i;
 
     if (TTF_FontHasGlyph(G.fonts[style], codepoint))
         return G.fonts[style];
     if (!G.fallbacks_tried)
         fallbacksOpen();
+    for (i = 0; i < G.n_fallbacks; i++)
+        if (icon && G.fallback_kind[i] == FALLBACK_ICONS && TTF_FontHasGlyph(G.fallbacks[i], codepoint))
+            return G.fallbacks[i];
+    if (icon)
+    {
+        if (!G.icons_noted)
+            logInfo("narval-gui: no font has the private-use characters (icons of Nerd Font prompts, "
+                    "U+%04X ...): install \"Symbols Nerd Font Mono\" or set GUI-FONT to a Nerd Font",
+                    (unsigned) codepoint);
+        G.icons_noted = 1;
+        return G.fonts[style];
+    }
     for (i = 0; codepoint >= 0x1F000 && i < G.n_fallbacks; i++)
-        if (G.fallback_emoji[i] && TTF_FontHasGlyph(G.fallbacks[i], codepoint))
+        if (G.fallback_kind[i] == FALLBACK_EMOJI && TTF_FontHasGlyph(G.fallbacks[i], codepoint))
             return G.fallbacks[i];
     for (i = 0; i < G.n_fallbacks; i++)
-        if (TTF_FontHasGlyph(G.fallbacks[i], codepoint))
+        if (G.fallback_kind[i] != FALLBACK_ICONS && TTF_FontHasGlyph(G.fallbacks[i], codepoint))
             return G.fallbacks[i];
     return G.fonts[style];
 }
@@ -1887,6 +1978,7 @@ void guiConfigure(void)
         return;
     }
     G.font_size = size;
+    SDL_ClearError();
     if (wanted && fontsOpen(wanted) == 0)
     {
         G.font_configured = 1;
@@ -1895,7 +1987,13 @@ void guiConfigure(void)
         return;
     }
     if (wanted)
+    {
+        // The status line is replaced by the next key; the log keeps it.
+        logWarn("narval-gui: GUI-FONT %s can't be opened (%s). On Windows write the path with \"/\" "
+                "(\"C:/Users/me/...\") or doubled backslashes.",
+                wanted, SDL_GetError());
         editorSetStatusMessage("GUI-FONT: can't open %s", wanted);
+    }
     gfree(wanted);
     // The font in use, at the new size; or, when it was GUI-FONT's and
     // GUI-FONT is gone, the default search's.

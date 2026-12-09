@@ -304,7 +304,8 @@ if gui_found
     dependencies : gui_deps,
     link_args : is_windows ? [] : link_args),
     args : [meson.current_source_dir() / 'assets/fonts/DejaVuSansMono.ttf'],
-    env : ['SDL_VIDEO_DRIVER=dummy'])
+    env : ['SDL_VIDEO_DRIVER=dummy',
+           'NARVAL_DATA_DIR=' + meson.current_source_dir() / 'test/fixtures/data'])
   # Linux and the BSDs: in the desktop's app launcher and search, with its
   # icon. macOS gets Narval.app instead (packaging/macos/make-app.sh, run
   # by install.sh), Windows a Start menu shortcut (install.ps1).

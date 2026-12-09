@@ -18,6 +18,8 @@
 // a path to a .ttf/.ttc/.otf file; its family's bold and italic faces are
 // found beside it (gui_font.c). Without GUI-FONT the bundled DejaVu
 // Sans Mono (assets/fonts/) is used, else the system's monospace font.
+// Private-use characters (Nerd Font icons) come from GUI-FONT or a
+// "Symbols Nerd Font Mono" file, never from the system's other fonts.
 
 // Opens the window and makes it the screen. `font_path`: a font to try
 // first (NULL for the usual search). @return 0, or -1 with the reason on

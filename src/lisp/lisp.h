@@ -1729,6 +1729,11 @@ static char *string_unescape_(const char *first, const char *last, char *out) {
         *out = '"';
         break;
       default:
+        // Not an escape: the backslash stays, as in a Windows path
+        // ("C:\Users\me"). Both characters are kept, and `out` stays
+        // behind `first` as it advances by as much as `first` does.
+        *out++ = '\\';
+        *out = *first;
         break;
       }
     } else {

@@ -1,9 +1,9 @@
 /**
  * @file os_posix.c
- * @brief libnarval-os-posix: include/os.h for Linux, macOS and the BSDs.
+ * @brief libnarval-os-posix: src/os/os.h for Linux, macOS and the BSDs.
  * @details Most of this is code that used to live in the editor itself —
  * raw mode from terminal.c, forkpty from pty_session.c, fork/exec/poll
- * from subprocess.c, async_process.c and completion.c, the clipboard from
+ * from subprocess.c, async_process.c and lsp_client.c, the clipboard from
  * editor_op.c — gathered behind os.h. The file operations are new: dired
  * used to run rm, mv, cp and mkdir; it now calls os_delete_tree() & co.
  */
@@ -14,8 +14,8 @@
 #include <stddef.h>
 #endif
 
-#include "../../include/galloc.h"
-#include "../../include/os.h"
+#include "base/galloc.h"
+#include "os/os.h"
 
 #include <dirent.h>
 #include <errno.h>

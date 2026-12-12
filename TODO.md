@@ -12,7 +12,7 @@ incomplete · **[feature]** new capability.
 
 ## Daemon mode
 
-`narval --daemon` / `narval -c` (src/daemon.c, src/daemon_client.c). What's
+`narval --daemon` / `narval -c` (src/daemon/daemon.c, src/daemon/daemon_client.c). What's
 left after the first step:
 
 - [ ] **[debt]** Prompts still nest on one stack: the other windows are
@@ -25,9 +25,31 @@ left after the first step:
 
 ## Debugger
 
-The Debug Adapter Protocol client (src/dap.c, src/debug_ui.c,
-src/breakpoints.c). What's left after the first step:
+The Debug Adapter Protocol client (src/dap/dap.c, src/dap/debug_ui.c,
+src/dap/breakpoints.c). What's left after the first step:
 
 - [ ] **[debt]** Not tried yet with lldb-dap on Windows. gdb 15 on Linux,
   lldb-dap on macOS and debugpy (`runInTerminal` included) are covered by
   `tools/pty_tests.py`.
+
+---
+
+## Code structure
+
+The split into libraries (docs/SPLIT-PLAN.md): phases 0 to 3 are done
+(narval-base, narval-lisp, narval-term, the type headers, the big files cut
+up). What's left:
+
+- [ ] **[debt]** Phases 4 and 5 (the text model, the LSP client and the
+  debugger client as libraries, and replacing the global `E`) are proposed,
+  not started. The reason to do phase 4 first is measured: touching any
+  type header still recompiles about 100 of 127 compile units, because
+  `buffer.h` and `data.h` reach almost everything.
+- [ ] **[debt]** meson.build lists the files of `base_lib`, `lisp_lib` and
+  `term_lib` by hand, besides the folders they are in. A file added to
+  src/base/ is checked by check_layers.sh at once, but is built only once
+  it is listed there too.
+- [ ] **[debt]** `utf8ReadFile()` is declared in src/core/file_io.h and
+  defined in src/core/file_io.c (it ends the program through `die()` when memory
+  runs out, so it cannot be in the base layer) but keeps its `utf8` name.
+  Rename it to match where it lives.

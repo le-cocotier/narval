@@ -5,11 +5,11 @@
  */
 
 #include "test.h"
-#include "../include/breakpoints.h"
-#include "../include/buffer.h"
-#include "../include/galloc.h"
-#include "../include/os.h"
-#include "../include/utf8.h"
+#include "dap/breakpoints.h"
+#include "buffer/buffer.h"
+#include "base/galloc.h"
+#include "os/os.h"
+#include "base/utf8.h"
 
 static int s_notified;
 static char s_notified_path[64];

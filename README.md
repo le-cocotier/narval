@@ -198,7 +198,7 @@ of a `.ttc`, a variable font's weights), and are drawn from the regular face oth
 Chinese, Japanese, Korean, symbols) come from the system's fonts, as in a terminal, emoji in
 colour. HiDPI screens get it all at their full resolution.
 
-How it works: the window is one more screen driver (`include/terminal.h`), like a daemon
+How it works: the window is one more screen driver (`src/core/terminal.h`), like a daemon
 client's. Frames go through the same ANSI parser terminal panes use into a grid of cells, which
 `src/gui/gui_sdl.c` draws; keys go the other way as the bytes a terminal would send. There is
 no second editor to keep in step. Checking it for leaks:
@@ -362,7 +362,7 @@ Things that work differently on Windows:
 
 Everything narval needs from the OS — the terminal, waiting for input, running programs,
 terminal panes, files and directories, the clipboard, time — is declared in
-[`include/os.h`](include/os.h) and implemented by one of two small libraries:
+[`src/os/os.h`](src/os/os.h) and implemented by one of two small libraries:
 
 | Library               | Source                 | For                       |
 |-----------------------|------------------------|---------------------------|
@@ -426,4 +426,4 @@ and, in narval-gui, the window's textures. That one is always the largest.
 
 ## License
 
-MIT, see [LICENSE](LICENSE). `include/lisp.h` and `src/cJSON.c` are vendored, also under MIT.
+MIT, see [LICENSE](LICENSE). `src/lisp/lisp.h` and `src/base/cJSON.c` are vendored, also under MIT.

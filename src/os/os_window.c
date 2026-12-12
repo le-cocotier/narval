@@ -1,6 +1,6 @@
 /**
  * @file os_window.c
- * @brief libnarval-os-window: include/os.h's narval-gui part, the window
+ * @brief libnarval-os-window: src/os/os.h's narval-gui part, the window
  * as the system draws it around narval-gui's own drawing.
  * @details The title bar takes the theme's background, so the window reads
  * as one surface: on macOS a transparent title bar over the window's
@@ -8,7 +8,7 @@
  * the colour's lightness (dark or light appearance, dark mode).
  */
 
-#include "../../include/os.h"
+#include "os/os.h"
 
 // Whether white text reads better than black on `rgb`.
 static int isDark(const unsigned int rgb)

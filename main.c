@@ -9,26 +9,26 @@
 #include <stdlib.h>
 #include <string.h>
 
-#include "include/buffer.h"
-#include "include/builtins.h"
-#include "include/config_load.h"
-#include "include/daemon.h"
-#include "include/data.h"
-#include "include/define.h"
-#include "include/editor_op.h"
-#include "include/galloc.h"
-#include "include/init.h"
-#include "include/os.h"
-#include "include/settings.h"
-#include "include/split_screen.h"
-#include "include/terminal.h"
-#include "include/utf8.h"
-#include "include/utils.h"
+#include "buffer/buffer.h"
+#include "builtins/builtins.h"
+#include "core/config_load.h"
+#include "daemon/daemon.h"
+#include "core/data.h"
+#include "base/define.h"
+#include "core/editor_op.h"
+#include "base/galloc.h"
+#include "core/init.h"
+#include "os/os.h"
+#include "core/settings.h"
+#include "ui/split_screen.h"
+#include "core/terminal.h"
+#include "base/utf8.h"
+#include "base/utils.h"
 
 // narval-gui is this file built with NARVAL_GUI: the same editor, in a
-// window (include/gui.h). SDL_main.h gives Windows its WinMain.
+// window (src/gui/gui.h). SDL_main.h gives Windows its WinMain.
 #ifdef NARVAL_GUI
-#include "include/gui.h"
+#include "gui/gui.h"
 #include <SDL3/SDL_main.h>
 #endif
 

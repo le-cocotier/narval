@@ -6,9 +6,10 @@
  */
 
 #include "test.h"
-#include "../include/galloc.h"
-#include "../include/macro.h"
-#include "../include/utf8.h"
+#include "base/galloc.h"
+#include "core/macro.h"
+#include "base/utf8.h"
+#include "core/data.h"
 
 static Utf8Char key(const char *s) {
   Utf8Char k;

@@ -5,7 +5,7 @@
  */
 
 #include "test.h"
-#include "../include/lsp_ui.h"
+#include "lsp/lsp_ui.h"
 
 static CompletionPopup popup;
 

@@ -1,14 +1,15 @@
 /**
  * @file test_lsp_start.c
  * @brief Unit tests for starting a language server (lspStart in
- * completion.c): a server that answers `initialize` with an error.
+ * lsp_client.c): a server that answers `initialize` with an error.
  */
 
 #include "test.h"
-#include "../include/completion.h"
-#include "../include/galloc.h"
-#include "../include/os.h"
-#include "../include/utf8.h"
+#include "lsp/completion.h"
+#include "base/galloc.h"
+#include "os/os.h"
+#include "base/utf8.h"
+#include "core/data.h"
 
 // What typescript-language-server answers when the only TypeScript it can
 // find is one it doesn't accept.

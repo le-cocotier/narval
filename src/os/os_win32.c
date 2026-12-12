@@ -1,6 +1,6 @@
 /**
  * @file os_win32.c
- * @brief libnarval-os-win32: include/os.h for Windows 10 (1809+) and 11.
+ * @brief libnarval-os-win32: src/os/os.h for Windows 10 (1809+) and 11.
  * @details How the os.h model maps onto Windows:
  * - Terminal: the console in VT mode. Output escape sequences are
  *   interpreted natively (ENABLE_VIRTUAL_TERMINAL_PROCESSING); keys are
@@ -29,8 +29,8 @@
 #define NTDDI_VERSION 0x0A000006 // Windows 10 1809: ConPTY
 #endif
 
-#include "../../include/galloc.h"
-#include "../../include/os.h"
+#include "base/galloc.h"
+#include "os/os.h"
 
 // Before windows.h, which would otherwise bring in the old winsock.h.
 #include <winsock2.h>

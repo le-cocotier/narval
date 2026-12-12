@@ -1,11 +1,11 @@
 /**
  * @file test_lsp_symbols.c
  * @brief Unit tests for parsing documentSymbol / workspace/symbol answers
- * (completion.c), which the outline and symbol search are built on
+ * (lsp_symbols.c), which the outline and symbol search are built on
  */
 
 #include "test.h"
-#include "../include/completion.h"
+#include "lsp/completion.h"
 
 // What clangd sends for documentSymbol: a tree, landing on the name
 // (selectionRange) rather than on the doc comment (range).

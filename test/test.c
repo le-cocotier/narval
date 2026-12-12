@@ -6,9 +6,10 @@
  */
 
 #include "test.h"
-#include "../include/buffer.h"
-#include "../include/galloc.h"
-#include "../include/utf8.h"
+#include "buffer/buffer.h"
+#include "base/galloc.h"
+#include "base/utf8.h"
+#include "core/data.h"
 
 #include <stdlib.h>
 

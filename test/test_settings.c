@@ -6,10 +6,11 @@
  */
 
 #include "test.h"
-#include "../include/galloc.h"
-#include "../include/lisp.h"
-#include "../include/lisp_lib.h"
-#include "../include/settings.h"
+#include "base/galloc.h"
+#include "lisp/lisp.h"
+#include "lisp/lisp_lib.h"
+#include "core/settings.h"
+#include "core/data.h"
 
 static void define(const char *code) {
   LispError error = LISP_ERROR_NONE;

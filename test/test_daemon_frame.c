@@ -6,9 +6,9 @@
  */
 
 #include "test.h"
-#include "../include/daemon_frame.h"
-#include "../include/galloc.h"
-#include "../include/os.h"
+#include "daemon/daemon_frame.h"
+#include "base/galloc.h"
+#include "os/os.h"
 
 #include <time.h>
 

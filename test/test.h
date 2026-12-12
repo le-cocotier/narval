@@ -4,7 +4,7 @@
 // A minimal test harness: CHECK* record a failure and keep going, and
 // testDone() turns the count into the exit status meson test reads.
 
-#include "../include/data.h"
+#include "core/data.h"
 
 #include <stdio.h>
 #include <string.h>

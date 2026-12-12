@@ -3,36 +3,36 @@
  * @brief narval-gui's window: a ScreenDriver (terminal.h) on SDL3.
  * @details The editor doesn't know it is in a window. editorRefreshScreen()
  * writes its frames as it would to a terminal; they go through the
- * terminal panes' ANSI parser (ansi_parser.c) into s_screen, a buffer
+ * terminal panes' ANSI parser (ansi_parser.c) into G.screen, a TermScreen
  * whose rows are the window's grid, and the grid is drawn when the run
  * loop next waits. Keys and mouse clicks go the other way, as the bytes a
  * terminal sends (keyEscapeSequence(), SGR mouse reports), into a queue
- * the editor's key reader (utf8.c) reads through read_keys(). So every
+ * the editor's key reader (key_reader.c) reads through read_keys(). So every
  * command, key binding, prompt and theme is the terminal narval's.
  *
  * Text is drawn with SDL3_ttf, one texture per glyph and style, tinted to
  * each cell's colour; HiDPI screens get the font at their pixel scale.
  */
 
-#include "../../include/gui.h"
-#include "gui_draw.h"
-#include "gui_font.h"
+#include "gui/gui.h"
+#include "gui/gui_draw.h"
+#include "gui/gui_font.h"
 
-#include "../../include/ansi_parser.h"
-#include "../../include/buffer.h"
-#include "../../include/builtins.h"
-#include "../../include/data.h"
-#include "../../include/debug_log.h"
-#include "../../include/define.h"
-#include "../../include/editor_op.h"
-#include "../../include/galloc.h"
-#include "../../include/lisp.h"
-#include "../../include/os.h"
-#include "../../include/split_screen.h"
-#include "../../include/subprocess.h"
-#include "../../include/terminal.h"
-#include "../../include/utf8.h"
-#include "../../include/utils.h"
+#include "term/ansi_parser.h"
+#include "buffer/buffer.h"
+#include "builtins/builtins.h"
+#include "core/data.h"
+#include "base/debug_log.h"
+#include "base/define.h"
+#include "core/editor_op.h"
+#include "base/galloc.h"
+#include "lisp/lisp.h"
+#include "os/os.h"
+#include "ui/split_screen.h"
+#include "base/subprocess.h"
+#include "core/terminal.h"
+#include "base/utf8.h"
+#include "base/utils.h"
 
 #include <SDL3/SDL.h>
 #include <SDL3_ttf/SDL_ttf.h>
@@ -95,7 +95,12 @@ typedef struct
     int rows;
     int cols;
 
-    struct buffer_t screen;  // the grid: rows written by ansi_parser.c
+    // The grid: rows written by ansi_parser.c, which draws on it through
+    // `screen` (see screenView()): no buffer of the editor's.
+    Row *grid;
+    int grid_rows;
+    TermParserState grid_state;
+    TermScreen screen;
     int dirty;
     Uint64 last_present;
 
@@ -666,6 +671,17 @@ static SDL_Surface *glyphFit(SDL_Surface *surface, TTF_Font *font, const int spa
     return small;
 }
 
+// The grid as the parser sees it: its rows and state, and no owner to tell
+// (the editor's buffers have breakpoints and panes to keep in step; the
+// window's grid has none).
+static TermScreen *screenView(void)
+{
+    G.screen.rows = &G.grid;
+    G.screen.numrows = &G.grid_rows;
+    G.screen.state = &G.grid_state;
+    return &G.screen;
+}
+
 // Rows and columns that fit the window now; the parser wraps and clamps
 // to them, as a terminal of that size would.
 static void gridMeasure(void)
@@ -680,11 +696,11 @@ static void gridMeasure(void)
     G.rows = (h - 2 * G.pad) / G.cell_h;
     if (G.cols < 10) G.cols = 10;
     if (G.rows < 4) G.rows = 4;
-    G.screen.term_state.pane_width = G.cols;
-    G.screen.term_state.pane_height = G.rows;
+    G.grid_state.pane_width = G.cols;
+    G.grid_state.pane_height = G.rows;
     // Only the screen is ever drawn: a line narval's output scrolls off
     // its top isn't kept.
-    G.screen.term_state.scrollback_max = 1;
+    G.grid_state.scrollback_max = 1;
 }
 
 // The window's scale changed (moved to another screen): same font, its
@@ -964,8 +980,8 @@ static int charAtColumn(const Row *line, const int col, int *start)
 // The screen's row `row` (0: the top one shown), NULL below the last.
 static const Row *screenRow(const int row)
 {
-    const int at = G.screen.term_state.screen_top_row + row;
-    return row >= 0 && row < G.rows && at < G.screen.numrows ? &G.screen.row[at] : NULL;
+    const int at = G.grid_state.screen_top_row + row;
+    return row >= 0 && row < G.rows && at < G.grid_rows ? &G.grid[at] : NULL;
 }
 
 // The character starting at (`row`, `col`), 0 if none does.
@@ -1292,7 +1308,7 @@ static void cursorPlace(const float x, const float y, const float w)
 // colour over it; an outline while the window isn't focused.
 static void drawCursor(const Uint32 fg0, const Uint32 bg0)
 {
-    const TermParserState *ts = &G.screen.term_state;
+    const TermParserState *ts = &G.grid_state;
     const int row = ts->cursor_y - ts->screen_top_row;
     const Row *line = screenRow(row);
     TermCellAttr attr = {0};
@@ -1472,7 +1488,7 @@ static void guiWrite(const void *buf, const size_t n)
 {
     if (!G.open || n == 0)
         return;
-    ansiParserFeed(&G.screen, (const unsigned char *) buf, n);
+    ansiParserFeed(screenView(), (const unsigned char *) buf, n);
     G.dirty = 1;
 }
 
@@ -1591,15 +1607,15 @@ static int guiWait(OsStream *const *streams, const int n, const int timeout_ms, 
 static void freeScreenRows(void)
 {
     int i;
-    ansiParserRelease(&G.screen);
-    for (i = 0; i < G.screen.numrows; i++)
+    ansiParserRelease(screenView());
+    for (i = 0; i < G.grid_rows; i++)
     {
-        gfree(G.screen.row[i].characters);
-        gfree(G.screen.row[i].attrs);
+        gfree(G.grid[i].characters);
+        gfree(G.grid[i].attrs);
     }
-    gfree(G.screen.row);
-    G.screen.row = NULL;
-    G.screen.numrows = 0;
+    gfree(G.grid);
+    G.grid = NULL;
+    G.grid_rows = 0;
 }
 
 // terminalRestore(): the window closes, and everything it held is freed.

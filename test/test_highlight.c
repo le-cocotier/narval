@@ -5,9 +5,10 @@
  */
 
 #include "test.h"
-#include "../include/buffer.h"
-#include "../include/galloc.h"
-#include "../include/syntax_highlighter.h"
+#include "buffer/buffer.h"
+#include "base/galloc.h"
+#include "buffer/syntax_highlighter.h"
+#include "core/data.h"
 
 // Distinct, readable stand-ins for the theme's escape sequences.
 #define KW "<kw>"

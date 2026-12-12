@@ -1,0 +1,16 @@
+# Commits that only move code between files or folders, with no change of behaviour.
+# Use with:  git config blame.ignoreRevsFile .git-blame-ignore-revs
+# (GitHub reads this file by itself.)
+4825ad3d60ded43de1737639ccdbf63092b7a170 # every source and header moves into a folder of src/
+a6db2727dc5fa4f13647923b6d45d9b6a1eb5c51 # data.h: text types move to text_types.h
+8be53c8a42f18093929dfbf6e45a38c8c560b488 # data.h: terminal parser state moves to term_types.h
+7dd6bbbebffeca1cf9735f88432e123f166678f3 # data.h: pane layout types move to layout_types.h
+a9643024fd1188261988be3ecc2f5dca3722f8eb # data.h: syntax rule types move to syntax_types.h
+e3ac285a71ce30cb8a094af04fb50783e7717d0a # data.h: config types move to config_types.h
+0917e02b0fa5c955700a97ea7ab2cd8fd3d81e4e # data.h: Project moves to project_types.h
+c40d30acfaead53f98610807157a3426ad253e7c # data.h: LSP types move to lsp_types.h
+9aba5f87d7ca8131129c95215d869f99b1b83d53 # data.h: popup types move to popup_types.h
+dd7c203df2a9713e22e3f8c087b91470594204a2 # data.h: Buffer types move to buffer_types.h
+e4f6c486b9797484c87dbaacbfc47dd58fdd8307 # builtins.c splits into one file per topic
+9aeae377b9e5430fb142f2d0cc9a5dc70dd1491f # completion.c splits into the lsp_*.c files
+84aa370bdbce6c974fa16d5c37b6575b591083a0 # buffer.c splits into buffer*.c

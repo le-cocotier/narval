@@ -11,6 +11,10 @@ is_windows = host_machine.system() == 'windows'
 
 add_project_arguments('-g', language : 'c')
 
+# Headers are included from the source root: #include "base/utf8.h", wherever
+# the including file is (src/<folder>/, test/, main.c).
+add_project_arguments('-I' + meson.current_source_dir() / 'src', language : 'c')
+
 # House rule: every variable is declared at the top of its function. The
 # compiler can only enforce part of it (a declaration after a statement in
 # the same block) — declarations opening a nested block or a for-loop
@@ -24,7 +28,7 @@ endif
 
 # ─── The OS layer ─────────────────────────────────────────────────────────────
 # Everything narval needs from the operating system is declared in
-# include/os.h and implemented by exactly one of two libraries:
+# src/os/os.h and implemented by exactly one of two libraries:
 #   libnarval-os-posix  src/os/os_posix.c  Linux, macOS, BSD
 #   libnarval-os-win32  src/os/os_win32.c  Windows 10 1809+ / 11
 # They're the only code allowed OS headers or POSIX/Win32 calls
@@ -85,65 +89,126 @@ if is_windows
 endif
 
 src_files = files(
-  'src/append_buffer.c',
-  'src/editor_op.c',
-  'src/syntax_highlighter.c',
-  'src/file_io.c',
-  'src/autosave.c',
-  'src/init.c',
-  'src/config_load.c',
-  'src/debug_log.c',
-  'src/input.c',
-  'src/output.c',
-  'src/status_bar.c',
-  'src/terminal.c',
-  'src/builtins.c',
-  'src/builtins_edit.c',
-  'src/builtins_debug.c',
-  'src/buffer.c',
-  'src/split_screen.c',
-  'src/utf8.c',
-  'src/completion.c',
-  'src/jsonrpc_stream.c',
-  'src/breakpoints.c',
-  'src/dap.c',
-  'src/debug_ui.c',
-  'src/lsp_ui.c',
-  'src/buffer_switcher.c',
-  'src/list_popup.c',
-  'src/cJSON.c',
-  'src/utils.c',
-  'src/gutils.c',
-  'src/memory_inspector.c',
-  'src/pty_session.c',
-  'src/term_render.c',
-  'src/ansi_parser.c',
-  'src/which_key.c',
-  'src/popup_ui.c',
-  'src/subprocess.c',
-  'src/async_process.c',
-  'src/lsp_install.c',
-  'src/project.c',
-  'src/project_files.c',
-  'src/project_search.c',
-  'src/file_finder.c',
-  'src/packages.c',
-  'src/replace.c',
-  'src/macro.c',
-  'src/screen_diff.c',
-  'src/describe.c',
-  'src/settings.c',
-  'src/lisp_gc.c',
-  'src/daemon.c',
-  'src/daemon_client.c',
-  'src/daemon_frame.c'
+  'src/core/editor_op.c',
+  'src/buffer/syntax_highlighter.c',
+  'src/core/file_io.c',
+  'src/core/autosave.c',
+  'src/core/init.c',
+  'src/core/config_load.c',
+  'src/diagnostics/debug_view.c',
+  'src/core/input.c',
+  'src/core/output.c',
+  'src/ui/status_bar.c',
+  'src/core/terminal.c',
+  'src/builtins/builtins_core.c',
+  'src/builtins/builtins_move.c',
+  'src/builtins/builtins_edit.c',
+  'src/builtins/builtins_buffers.c',
+  'src/builtins/builtins_lsp.c',
+  'src/builtins/builtins_system.c',
+  'src/builtins/builtins_syntax.c',
+  'src/builtins/builtins_debug.c',
+  'src/buffer/buffer.c',
+  'src/buffer/buffer_undo.c',
+  'src/buffer/buffer_edit.c',
+  'src/buffer/buffer_find.c',
+  'src/buffer/buffer_git.c',
+  'src/lsp/buffer_lsp.c',
+  'src/ui/split_screen.c',
+  'src/core/key_reader.c',
+  'src/lsp/lsp_client.c',
+  'src/lsp/lsp_sync.c',
+  'src/lsp/lsp_requests.c',
+  'src/lsp/lsp_symbols.c',
+  'src/dap/breakpoints.c',
+  'src/dap/dap.c',
+  'src/dap/debug_ui.c',
+  'src/lsp/lsp_ui.c',
+  'src/ui/buffer_switcher.c',
+  'src/ui/list_popup.c',
+  'src/diagnostics/memory_inspector.c',
+  'src/process/pty_session.c',
+  'src/ui/which_key.c',
+  'src/ui/popup_ui.c',
+  'src/process/async_process.c',
+  'src/lsp/lsp_install.c',
+  'src/project/project.c',
+  'src/project/project_search.c',
+  'src/ui/file_finder.c',
+  'src/project/packages.c',
+  'src/buffer/replace.c',
+  'src/core/macro.c',
+  'src/core/describe.c',
+  'src/core/settings.c',
+  'src/core/lisp_gc.c',
+  'src/daemon/daemon.c',
+  'src/daemon/daemon_client.c',
+  'src/daemon/daemon_frame.c'
 )
+
+# The libraries below the editor (docs/SPLIT-PLAN.md; tools/check_layers.sh
+# checks that none of them includes anything above it or uses the editor's
+# state E). Each knows only itself and the layers under it:
+#   narval-os    the operating system (above)
+#   narval-base  allocation, strings, UTF-8, JSON, the JSON-RPC stream,
+#                subprocesses, the debug log: nothing of the editor
+#   narval-lisp  the Lisp interpreter
+#   narval-term  the terminal: the screen driver, the ANSI parser and the
+#                screen diff, on rows of text, with no Buffer
+base_lib = static_library('narval-base',
+  files(
+    'src/base/gutils.c',
+    'src/base/utils.c',
+    'src/base/append_buffer.c',
+    'src/base/cJSON.c',
+    'src/base/jsonrpc_stream.c',
+    'src/base/subprocess.c',
+    'src/base/project_files.c',
+    'src/base/utf8.c',
+    'src/base/debug_log.c',
+    'src/base/text_rows.c'
+  ),
+  c_args : core_args,
+  link_with : os_lib,
+  dependencies : [m]
+)
+
+term_lib = static_library('narval-term',
+  files(
+    'src/term/ansi_parser.c',
+    'src/term/term_render.c',
+    'src/term/screen_diff.c',
+    'src/term/screen_driver.c'
+  ),
+  c_args : core_args,
+  link_with : [base_lib, os_lib]
+)
+
+# The Lisp interpreter. lisp.h and lisp_lib.h are single-header libraries;
+# src/lisp/lisp_impl.c compiles their implementation, alone, so it can do without
+# the declaration-after-statement warning that is house rule everywhere else
+# (the vendored code mixes the two).
+lisp_lib = static_library('narval-lisp',
+  'src/lisp/lisp_impl.c',
+  c_args : core_args + ['-Wno-declaration-after-statement'],
+  link_with : [base_lib, os_lib]
+)
+
+# Each library linked by itself with the ones below it (test/layer_link.c):
+# a function or global it takes from a layer above is an undefined reference.
+layer_main = files('test/layer_link.c')
+test('link-base', executable('layer_base', layer_main,
+  link_whole : base_lib, dependencies : [m]))
+test('link-lisp', executable('layer_lisp', layer_main,
+  link_whole : [lisp_lib, base_lib], dependencies : [m]))
+test('link-term', executable('layer_term', layer_main,
+  link_whole : [term_lib, base_lib], dependencies : [m]))
 
 # Everything but main(), so the unit tests link the same code.
 core_lib = static_library('narval-core',
   src_files,
   c_args : core_args,
-  link_with : os_lib,
+  link_with : [term_lib, base_lib, lisp_lib, os_lib],
   dependencies : [m]
 )
 
@@ -177,6 +242,11 @@ test('os-boundary', find_program('tools/check_os_boundary.sh'),
 # Every allocation goes through galloc, so the memory inspector sees it.
 test('galloc', find_program('tools/check_galloc.sh'),
   args : [meson.current_source_dir()])
+
+# The layering of the libraries: base, lisp and term include nothing above
+# them and use no `E`. (That each links by itself is checked above.)
+test('layers', find_program('tools/check_layers.sh'),
+  args : [meson.current_source_dir(), '--strict'])
 
 # ─── narval-gui ───────────────────────────────────────────────────────────────
 # The same editor in a window of its own (src/gui/gui_sdl.c): main.c built

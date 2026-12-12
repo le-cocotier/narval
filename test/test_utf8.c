@@ -4,8 +4,8 @@
  */
 
 #include "test.h"
-#include "../include/galloc.h"
-#include "../include/utf8.h"
+#include "base/galloc.h"
+#include "base/utf8.h"
 
 static void testCreateChar(void) {
   Utf8Char c;

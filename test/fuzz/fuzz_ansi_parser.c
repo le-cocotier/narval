@@ -6,9 +6,9 @@
  * so sequences cut across two reads are covered too.
  */
 
-#include "../../include/ansi_parser.h"
-#include "../../include/buffer.h"
-#include "../../include/galloc.h"
+#include "term/ansi_parser.h"
+#include "buffer/buffer.h"
+#include "base/galloc.h"
 #include "../test.h"
 
 #include <stddef.h>
@@ -19,6 +19,7 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size);
 
 int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size) {
   Buffer *buf;
+  TermScreen screen;
   size_t split;
   static int initialized = 0;
   if (!initialized) {
@@ -34,8 +35,9 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size) {
   // Most inputs also get a width, so the wrapping is fuzzed too.
   buf->term_state.pane_width = data[0] % 4 ? 1 + (data[0] * 7) % 80 : 0;
   split = size > 1 ? (size_t)data[0] % size : 0;
-  ansiParserFeed(buf, data + 1, split > 0 ? split - 1 : 0);
-  ansiParserFeed(buf, data + (split > 0 ? split : 1), size - (split > 0 ? split : 1));
+  bufferTermScreen(buf, &screen);
+  ansiParserFeed(&screen, data + 1, split > 0 ? split - 1 : 0);
+  ansiParserFeed(&screen, data + (split > 0 ? split : 1), size - (split > 0 ? split : 1));
   bufferFree(buf);
   return 0;
 }

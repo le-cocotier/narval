@@ -8,8 +8,8 @@
  */
 
 #include "test.h"
-#include "../include/galloc.h"
-#include "../include/os.h"
+#include "base/galloc.h"
+#include "os/os.h"
 
 #include <stdlib.h>
 

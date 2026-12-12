@@ -9,14 +9,15 @@
  */
 
 #include "test.h"
-#include "../include/builtins.h"
-#include "../include/config_load.h"
-#include "../include/galloc.h"
-#include "../include/init.h"
-#include "../include/lisp.h"
-#include "../include/lisp_gc.h"
-#include "../include/os.h"
-#include "../include/utils.h"
+#include "builtins/builtins.h"
+#include "core/config_load.h"
+#include "base/galloc.h"
+#include "core/init.h"
+#include "lisp/lisp.h"
+#include "core/lisp_gc.h"
+#include "os/os.h"
+#include "base/utils.h"
+#include "core/data.h"
 
 #include <stdio.h>
 #include <stdlib.h>

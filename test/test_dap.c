@@ -5,11 +5,11 @@
  */
 
 #include "test.h"
-#include "../include/dap.h"
-#include "../include/galloc.h"
-#include "../include/os.h"
-#include "../include/split_screen.h"
-#include "../include/utils.h"
+#include "dap/dap.h"
+#include "base/galloc.h"
+#include "os/os.h"
+#include "ui/split_screen.h"
+#include "base/utils.h"
 
 #include <stdio.h>
 

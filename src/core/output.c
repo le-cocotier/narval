@@ -208,14 +208,24 @@ static int rowInlayHints(const struct buffer_t *buf, const int file_row, const U
   const int visible = span->end - span->start + span->lead_pad;
   int n = 0;
   int i;
+  int lo = 0;
+  int hi;
   int col;
   if (!E.constantes.INLAY_HINTS || !buf->lsp_hints)
     return 0;
-  for (i = 0; i < buf->lsp_hints_count && n < max; i++) {
+  // Sorted by line: the first hint at or after file_row, by bisection
+  // (every row drawn used to walk the hints from the top of the file).
+  hi = buf->lsp_hints_count;
+  while (lo < hi) {
+    i = lo + (hi - lo) / 2;
     if (buf->lsp_hints[i].line < file_row)
-      continue;
+      lo = i + 1;
+    else
+      hi = i;
+  }
+  for (i = lo; i < buf->lsp_hints_count && n < max; i++) {
     if (buf->lsp_hints[i].line > file_row)
-      break; // sorted by line
+      break;
     col = buf->lsp_hints[i].col > row->size ? row->size : buf->lsp_hints[i].col;
     if (col < span->start || col - span->start + span->lead_pad > visible)
       continue;

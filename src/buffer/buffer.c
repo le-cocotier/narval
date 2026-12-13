@@ -1132,6 +1132,12 @@ char *bufferToText(struct buffer_t *buf) {
   for (i = 0; i < buf->numrows; i++) {
     row = &buf->row[i];
     for (j = 0; j < row->size; j++) {
+      // Most characters are ASCII: a byte store, not a memcpy call (this
+      // runs over the whole file at each LSP sync).
+      if (row->characters[j].length == 1) {
+        *p++ = (char)row->characters[j].character[0];
+        continue;
+      }
       memcpy(p, row->characters[j].character, row->characters[j].length);
       p += row->characters[j].length;
     }

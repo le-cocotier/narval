@@ -135,18 +135,30 @@ int utf8CreateChar(const unsigned char* string, Utf8Char* new_char)
  */
 unsigned char* utf8ToString(const Utf8Char* string)
 {
-    unsigned char* new_string = gcalloc(1, sizeof(unsigned char));
-    int i = 0;
-    while (*string->character != '\0')
+    // Measured first, then copied into one allocation: growing the result
+    // by a realloc per character made saving, autosaving or searching a
+    // big file cost a realloc (and a galloc lookup) per character.
+    const Utf8Char* c;
+    unsigned char* new_string;
+    size_t size = 0;
+    size_t i = 0;
+    for (c = string; *c->character != '\0'; c++)
+        size += (size_t) c->length;
+    new_string = galloc(size + 1);
+    if (!new_string)
+        return NULL;
+    for (c = string; *c->character != '\0'; c++)
     {
-        new_string = (unsigned char*) grealloc(new_string, (i + string->length + 2) * sizeof(unsigned char));
-        memcpy(new_string + i, string->character, string->length);
-        i += string->length;
-        string++;
+        if (c->length == 1)
+            new_string[i++] = c->character[0];
+        else
+        {
+            memcpy(new_string + i, c->character, (size_t) c->length);
+            i += (size_t) c->length;
+        }
     }
     new_string[i] = '\0';
     return new_string;
-
 }
 
 

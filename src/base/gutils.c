@@ -99,11 +99,63 @@ static struct dataBlock_t * findBlock(const void * address) {
   return NULL;
 }
 
+// The records themselves come from slabs, kept on a free list (linked
+// through hashNext): a malloc and a free of a record for every galloc and
+// gfree doubled what an allocation cost, and an LSP reply makes tens of
+// thousands of them. The slabs go back once nothing is tracked, like the
+// index. Lock held, for both.
+#define RECORDS_PER_SLAB 256
+
+struct recordSlab {
+  struct recordSlab * next;
+  struct dataBlock_t records[RECORDS_PER_SLAB];
+};
+
+static struct recordSlab * g_slabs = NULL;
+static struct dataBlock_t * g_free_records = NULL;
+static size_t g_slab_count = 0;
+
+static struct dataBlock_t * recordNew(void) {
+  struct recordSlab * slab;
+  struct dataBlock_t * record;
+  int i;
+  if (!g_free_records) {
+    slab = malloc(sizeof(*slab));
+    if (!slab)
+      return NULL;
+    slab->next = g_slabs;
+    g_slabs = slab;
+    g_slab_count++;
+    for (i = RECORDS_PER_SLAB - 1; i >= 0; i--) {
+      slab->records[i].hashNext = g_free_records;
+      g_free_records = &slab->records[i];
+    }
+  }
+  record = g_free_records;
+  g_free_records = record->hashNext;
+  return record;
+}
+
+static void recordFree(struct dataBlock_t * record) {
+  record->hashNext = g_free_records;
+  g_free_records = record;
+}
+
+static void recordSlabsRelease(void) {
+  struct recordSlab * next;
+  while (g_slabs) {
+    next = g_slabs->next;
+    free(g_slabs);
+    g_slabs = next;
+  }
+  g_free_records = NULL;
+  g_slab_count = 0;
+}
+
 // Links a freshly allocated `data` into the list and the index.
 static void * track(void * data, const size_t size, const char * file, const int line, const char * func) {
-  struct dataBlock_t * new_block = malloc(sizeof(struct dataBlock_t));
-  if (!new_block || !data) { // Allocation failed
-    free(new_block);
+  struct dataBlock_t * new_block = data ? recordNew() : NULL;
+  if (!new_block) { // Allocation failed
     free(data);
     return NULL;
   }
@@ -208,13 +260,15 @@ static void untrack(struct dataBlock_t * pBlock) {
       pBlock->lastBlock->nextBlock = pBlock->nextBlock;
     pBlock->nextBlock->lastBlock = pBlock->lastBlock;
   }
-  free(pBlock);
+  recordFree(pBlock);
   if (blockAmount == 0) {
-    // Nothing left to find: give the index back too, so a clean exit
-    // leaves nothing allocated at all. The next galloc() rebuilds it.
+    // Nothing left to find: give the index and the records back too, so a
+    // clean exit leaves nothing allocated at all. The next galloc()
+    // rebuilds them.
     free(g_index);
     g_index = NULL;
     g_index_size = 0;
+    recordSlabsRelease();
   }
 }
 
@@ -241,7 +295,7 @@ void * gadopt_impl(void * data, const size_t size, const char * file, const int 
   if (!data)
     return NULL;
   gLock();
-  new_block = malloc(sizeof(struct dataBlock_t));
+  new_block = recordNew();
   if (new_block) {
     blockAmount++;
     new_block->address = data;
@@ -273,10 +327,11 @@ void gforget(void * data){
   gUnlock();
 }
 
-// What tracking itself costs, outside every block's own size: one
-// dataBlock_t per block plus the address index. Lock held.
+// What tracking itself costs, outside every block's own size: the record
+// slabs (a dataBlock_t per block, and the free ones) plus the address
+// index. Lock held.
 static size_t trackerOverhead(void) {
-  return (size_t) blockAmount * sizeof(struct dataBlock_t) +
+  return g_slab_count * sizeof(struct recordSlab) +
          g_index_size * sizeof(*g_index);
 }
 

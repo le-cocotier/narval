@@ -28,6 +28,15 @@ void lsp_send(const LspClient *lsp, const char *json);
 void lsp_track_pending(LspClient *lsp, const int id, void (*callback)(LspClient*, const char*));
 // The "id" of a JSON-RPC message, or -1 when it has none.
 int lsp_message_id(const char *message_json);
+// A message's JSON tree. While lspHandleMessage() dispatches a message, its
+// handlers get the string, and this hands them the tree the dispatcher
+// already parsed instead of parsing it again (a clangd reply for a big file
+// is megabytes, and each extra parse was a visible stall). Any other string
+// is parsed. Free it with lspMessageFree(), never cJSON_Delete().
+cJSON *lspMessageParse(const char *json);
+// Frees what lspMessageParse() returned (the dispatched tree is left for the
+// dispatcher). Plain cJSON_Delete() for any other tree.
+void lspMessageFree(cJSON *root);
 // The diagnostics (a JSON array) the server last published for `uri`, or NULL.
 const cJSON *lsp_cached_diagnostics(const char *uri);
 

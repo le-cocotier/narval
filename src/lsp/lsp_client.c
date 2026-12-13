@@ -209,12 +209,12 @@ static void lsp_on_initialize_response(LspClient *lsp, const char *result_json)
     int first_buffer_id;
     struct buffer_t* b;
     cJSON *error;
-    init_root = cJSON_Parse(result_json);
+    init_root = lspMessageParse(result_json);
     error = init_root ? cJSON_GetObjectItem(init_root, "error") : NULL;
     if (error)
     {
         lsp_on_initialize_error(lsp, error);
-        cJSON_Delete(init_root);
+        lspMessageFree(init_root);
         return;
     }
 
@@ -242,7 +242,7 @@ static void lsp_on_initialize_response(LspClient *lsp, const char *result_json)
             }
         }
         lspReadSyncCapabilities(lsp, caps);
-        cJSON_Delete(init_root);
+        lspMessageFree(init_root);
     }
     if (lsp->num_trigger_chars == 0)
     {
@@ -404,13 +404,37 @@ static void lsp_handle_server_request(LspClient *lsp, const cJSON *id, const cha
     }
 }
 
+// The message lspHandleMessage() is dispatching, as a string and as the tree
+// parsed from it: what lspMessageParse() hands the handlers. A handler that
+// waits for another reply (lspAwaitResponse) dispatches that one inside its
+// own, so lspHandleMessage() saves and restores these around each message.
+static const char *g_dispatch_json = NULL;
+static cJSON *g_dispatch_root = NULL;
+
+cJSON *lspMessageParse(const char *json)
+{
+    if (json && json == g_dispatch_json)
+        return g_dispatch_root;
+    return cJSON_Parse(json);
+}
+
+void lspMessageFree(cJSON *root)
+{
+    if (root && root != g_dispatch_root)
+        cJSON_Delete(root);
+}
+
 /**
  * @brief Dispatches one fully-parsed JSON-RPC message: either a response
  * (matched by id to a pending request) or a server-initiated notification.
+ * @details The message is parsed once, here: the handlers it reaches parse
+ * `json` through lspMessageParse(), which gives them this tree.
  */
 void lspHandleMessage(LspClient *lsp, const char *json)
 {
     cJSON *root = cJSON_Parse(json);
+    const char *outer_json = g_dispatch_json;
+    cJSON *outer_root = g_dispatch_root;
     cJSON *id;
     cJSON *method;
     cJSON *params;
@@ -419,6 +443,8 @@ void lspHandleMessage(LspClient *lsp, const char *json)
     cJSON *uri_item;
     int buffer_id;
     if (!root) return;
+    g_dispatch_json = json;
+    g_dispatch_root = root;
 
     id = cJSON_GetObjectItem(root, "id");
     method = cJSON_GetObjectItem(root, "method");
@@ -455,6 +481,8 @@ void lspHandleMessage(LspClient *lsp, const char *json)
         }
     }
 
+    g_dispatch_json = outer_json;
+    g_dispatch_root = outer_root;
     cJSON_Delete(root);
 }
 
@@ -631,10 +659,10 @@ int lspStart(LspClient *lsp, const char *project_root, char *const server_argv[]
 
 int lsp_message_id(const char *message_json)
 {
-    cJSON *root = cJSON_Parse(message_json);
+    cJSON *root = lspMessageParse(message_json);
     const cJSON *id = root ? cJSON_GetObjectItem(root, "id") : NULL;
     const int value = cJSON_IsNumber(id) ? id->valueint : -1;
-    cJSON_Delete(root);
+    lspMessageFree(root);
     return value;
 }
 

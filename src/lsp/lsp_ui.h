@@ -63,6 +63,9 @@ int lspUiDiagnosticCount(const DiagnosticList *diags, int buffer_id, int line);
 // Draws "   // text" in the comment color (a struct layout note), clipped to
 // max_cols. @return the columns drawn.
 int lspUiDrawEolNote(struct abuf *ab, const char *text, int max_cols);
+// Lists which of the buffer's LSP symbols have a body (buf->lsp_scopes), for
+// lspUiEnclosingSymbols(). Call after replacing buf->lsp_symbols.
+void lspUiIndexScopes(struct buffer_t *buf);
 // The functions, structs, enums, ... whose body contains `row`, outermost
 // first, from the buffer's background-refreshed LSP symbols. @return how many.
 int lspUiEnclosingSymbols(const struct buffer_t *buf, int row,

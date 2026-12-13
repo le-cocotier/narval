@@ -18,6 +18,7 @@
 #include "base/define.h"
 #include "ui/file_finder.h"
 #include "base/galloc.h"
+#include "base/json_arena.h"
 #include "core/lisp_gc.h"
 #include "lisp/lisp_lib.h"
 #include "core/macro.h"
@@ -421,20 +422,14 @@ static Lisp l_configReload(Lisp args, LispError *e, LispContext ctx) {
 }
 
 /**
- * @brief cJSON's allocation hooks: route its nodes and printed strings
- * through galloc, so they show up in the memory inspector and the exit
- * report like everything else. galloc is a macro, hence the wrapper.
- * cJSON_InitHooks() with a non-malloc allocator drops realloc, so cJSON's
- * print buffers grow by allocate + copy + free, all through these two.
+ * @brief cJSON's allocation hooks: its nodes and printed strings go through
+ * galloc, so they show up in the memory inspector and the exit report like
+ * everything else (a language server's messages are parsed into an arena
+ * instead, see base/json_arena.h). cJSON_InitHooks() with a non-malloc
+ * allocator drops realloc, so cJSON's print buffers grow by allocate + copy
+ * + free.
  */
-static void *cjsonAlloc(size_t size) { return galloc(size); }
-
-static void initJsonHooks(void) {
-  cJSON_Hooks hooks;
-  hooks.malloc_fn = cjsonAlloc;
-  hooks.free_fn = gfree;
-  cJSON_InitHooks(&hooks);
-}
+static void initJsonHooks(void) { jsonHooksInstall(); }
 
 /**
  * @brief A galloc'd copy of a fallback theme color, so that every color in

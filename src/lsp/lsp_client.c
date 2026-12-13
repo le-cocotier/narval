@@ -21,6 +21,7 @@
 #include "ui/split_screen.h"
 #include "base/utils.h"
 #include "base/cJSON.h"
+#include "base/json_arena.h"
 #include "core/data.h"
 
 #include <string.h>
@@ -68,45 +69,68 @@ static void lsp_send_response(const LspClient *lsp, const cJSON *id, cJSON *resu
 // The server's own diagnostics, verbatim, per document. A code-action
 // request has to hand back the exact diagnostic objects the server
 // published (clangd looks its fixes up by range + full message), which
-// DiagnosticList's one-line, display-only copy can't reproduce.
+// DiagnosticList's one-line, display-only copy can't reproduce. Kept as the
+// message's text, parsed only when a code action asks: a big header's are
+// megabytes, published after every pause in typing, and its tree lives in
+// the message arena (base/json_arena.h), gone once the message is handled.
 
 typedef struct
 {
     char *uri;
-    cJSON *diagnostics; // array, owned
+    char *message; // the publishDiagnostics message, owned
+    cJSON *root;   // `message` parsed, once asked for; owned
 } LspDiagCache;
 
 static LspDiagCache *g_diag_cache = NULL;
 
 static int g_diag_cache_count = 0;
 
-static void lsp_cache_diagnostics(const char *uri, const cJSON *diagnostics)
+static void lsp_cache_diagnostics(const char *uri, const char *message)
 {
     int i;
     LspDiagCache *grown;
+    char *copy = utilStrdup(message);
+    if (!copy)
+        return;
     for (i = 0; i < g_diag_cache_count; i++)
     {
         if (strcmp(g_diag_cache[i].uri, uri) == 0)
         {
-            cJSON_Delete(g_diag_cache[i].diagnostics);
-            g_diag_cache[i].diagnostics = cJSON_Duplicate(diagnostics, 1);
+            gfree(g_diag_cache[i].message);
+            cJSON_Delete(g_diag_cache[i].root);
+            g_diag_cache[i].message = copy;
+            g_diag_cache[i].root = NULL;
             return;
         }
     }
     grown = grealloc(g_diag_cache, sizeof(LspDiagCache) * (size_t) (g_diag_cache_count + 1));
-    if (!grown) return;
+    if (!grown)
+    {
+        gfree(copy);
+        return;
+    }
     g_diag_cache = grown;
     g_diag_cache[g_diag_cache_count].uri = utilStrdup(uri);
-    g_diag_cache[g_diag_cache_count].diagnostics = cJSON_Duplicate(diagnostics, 1);
+    g_diag_cache[g_diag_cache_count].message = copy;
+    g_diag_cache[g_diag_cache_count].root = NULL;
     g_diag_cache_count++;
 }
 
 const cJSON *lsp_cached_diagnostics(const char *uri)
 {
     int i;
+    LspDiagCache *c;
     for (i = 0; i < g_diag_cache_count; i++)
-        if (strcmp(g_diag_cache[i].uri, uri) == 0)
-            return g_diag_cache[i].diagnostics;
+    {
+        c = &g_diag_cache[i];
+        if (strcmp(c->uri, uri) != 0)
+            continue;
+        // Parsed with the ordinary allocator: it outlives any message.
+        if (!c->root)
+            c->root = cJSON_Parse(c->message);
+        return c->root ? cJSON_GetObjectItem(cJSON_GetObjectItem(c->root, "params"), "diagnostics")
+                       : NULL;
+    }
     return NULL;
 }
 
@@ -116,7 +140,8 @@ static void lsp_free_diag_cache(void)
     for (i = 0; i < g_diag_cache_count; i++)
     {
         gfree(g_diag_cache[i].uri);
-        cJSON_Delete(g_diag_cache[i].diagnostics);
+        gfree(g_diag_cache[i].message);
+        cJSON_Delete(g_diag_cache[i].root);
     }
     gfree(g_diag_cache);
     g_diag_cache = NULL;
@@ -432,7 +457,7 @@ void lspMessageFree(cJSON *root)
  */
 void lspHandleMessage(LspClient *lsp, const char *json)
 {
-    cJSON *root = cJSON_Parse(json);
+    cJSON *root;
     const char *outer_json = g_dispatch_json;
     cJSON *outer_root = g_dispatch_root;
     cJSON *id;
@@ -442,7 +467,16 @@ void lspHandleMessage(LspClient *lsp, const char *json)
     const char *method_str;
     cJSON *uri_item;
     int buffer_id;
-    if (!root) return;
+    // The tree goes into the message arena: nothing of it may outlive this
+    // call (a handler keeps a cJSON_Duplicate() or a copy of the text).
+    jsonArenaBegin();
+    root = cJSON_Parse(json);
+    jsonArenaPause();
+    if (!root)
+    {
+        jsonArenaEnd();
+        return;
+    }
     g_dispatch_json = json;
     g_dispatch_root = root;
 
@@ -472,18 +506,18 @@ void lspHandleMessage(LspClient *lsp, const char *json)
             uri_item = cJSON_GetObjectItem(params, "uri");
             if (uri_item && cJSON_IsString(uri_item))
             {
-                lsp_cache_diagnostics(uri_item->valuestring,
-                                      cJSON_GetObjectItem(params, "diagnostics"));
                 buffer_id = lsp_find_buffer_id_by_uri(uri_item->valuestring);
                 if (buffer_id >= 0)
                     lspParseDiagnostics(json, &E.lsp_diagnostics, buffer_id);
+                lsp_cache_diagnostics(uri_item->valuestring, json);
             }
         }
     }
 
     g_dispatch_json = outer_json;
     g_dispatch_root = outer_root;
-    cJSON_Delete(root);
+    cJSON_Delete(root); // what handlers added to it was galloc'd
+    jsonArenaEnd();
 }
 
 int lspStart(LspClient *lsp, const char *project_root, char *const server_argv[])

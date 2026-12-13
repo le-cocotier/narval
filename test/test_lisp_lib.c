@@ -142,6 +142,17 @@ static void testCollect(void) {
   checkEval("(map (lambda (x) (* x x)) '(1 2 3))", "(1 4 9)");
 }
 
+// A backslash that isn't an escape stays in the string (a Windows path in
+// GUI-FONT), the escapes (\\ \" \n \t \f) still work.
+static void testStringEscapes(void) {
+  checkEval("(string-length \"C:\\Users\\me\\Fonts\")", "17");
+  checkEval("(string-ref \"C:\\Users\" 3)", "#\\U");
+  checkEval("(string-length \"a\\\\b\")", "3");
+  checkEval("(string-length \"a\\\"b\")", "3");
+  checkEval("(string-length \"a\\tb\\nc\\fd\")", "7");
+  checkEval("(string-length \"x\\\\\")", "2");
+}
+
 int main(void) {
   testInit();
   ctx = lisp_init();
@@ -154,6 +165,7 @@ int main(void) {
   testSort();
   testFrames();
   testCollect();
+  testStringEscapes();
   lisp_shutdown(ctx);
   return testDone();
 }

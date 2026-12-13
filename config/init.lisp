@@ -65,8 +65,12 @@
 ;; and (GUI-FONT) the font itself, a .ttf, .otf or .ttc file. Without
 ;; GUI-FONT it uses the bundled DejaVu Sans Mono, else the system's
 ;; monospace font (Menlo, Consolas, ...). The terminal narval ignores both.
+;; Prompt icons (Nerd Font, Powerline) need a Nerd Font as GUI-FONT, or
+;; "Symbols Nerd Font Mono" installed or beside it. On Windows write paths
+;; with "/", as below, or double the backslashes ("C:\\Fonts\\x.ttf").
 (define GUI-FONT-SIZE 14)
 ;; (define GUI-FONT "/System/Library/Fonts/Menlo.ttc")
+;; (define GUI-FONT "C:/Users/me/AppData/Local/Microsoft/Windows/Fonts/VictorMono-Regular.ttf")
 
 ;; Lines of output a terminal pane keeps above its screen: older ones are
 ;; dropped, so a long build or a chatty server doesn't grow narval's memory

@@ -374,6 +374,22 @@ static void testFontFaces(void) {
   TTF_CloseFont(first);
 }
 
+// Icons (Nerd Font and Powerline characters in a private-use area) come
+// from a "Symbols Nerd Font Mono" where one is installed, here the 760-byte
+// stand-in in test/fixtures/data/assets/fonts (NARVAL_DATA_DIR: solid
+// blocks at U+E0B0 and U+F015, made with fontTools, no licence to carry).
+// The default font hasn't got them: without such a font they stay its box
+// for "missing", the system's symbol and CJK fonts are never asked.
+static void testIconFont(void) {
+  const char frame[] = "\x1b[?25l\x1b[2J\x1b[H"
+                       "\x1b[38;2;255;0;0m\xee\x82\xb0\x1b[0m"    // U+E0B0 in red at (0, 0)
+                       "\x1b[38;2;0;255;0m\xef\x80\x95\x1b[0m";   // U+F015 in green at (0, 1)
+
+  screenWrite(frame, sizeof(frame) - 1);
+  CHECK_INT(guiCellPixel(0, 0), 0xff0000);
+  CHECK_INT(guiCellPixel(0, 1), 0x00ff00);
+}
+
 static void writeStr(const char *s) {
   screenWrite(s, strlen(s));
 }
@@ -422,6 +438,7 @@ int main(const int argc, char **argv) {
   testCellGlyphs();
   testImages();
   testFontFaces();
+  testIconFont();
   testShapes();
   terminalRestore();  // closes the window
   CHECK_INT(guiCellPixel(0, 0), -1);

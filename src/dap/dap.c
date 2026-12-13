@@ -408,7 +408,20 @@ static void forgetStoppedState(void) {
 // buffers hold real paths ("/private/tmp/t.py" on macOS), and the two are
 // compared as strings. Takes `path`; the real one when it resolves.
 static char *realFramePath(char *path) {
-  char *real = path ? os_realpath(path) : NULL;
+  char *real;
+  if (!path)
+    return NULL;
+  // An adapter on Windows answers "C:\src\main.c" or "c:/src/main.c" where the
+  // buffer is "C:/src/main.c"; a relative path is relative to the session's root.
+  if (!os_path_is_absolute(path) && s->root) {
+    char *joined = utilFormat("%s/%s", s->root, path);
+    if (joined) {
+      gfree(path);
+      path = joined;
+    }
+  }
+  os_path_to_slashes(path);
+  real = os_realpath(path);
   if (!real)
     return path;
   gfree(path);

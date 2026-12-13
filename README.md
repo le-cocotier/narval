@@ -191,12 +191,17 @@ on a Mac). Cmd+V (Super+V) pastes the clipboard as typed text, and
 Cmd+Q or the close button do what `CTRL-x CTRL-c` does, unsaved-changes warning included. The
 mouse wheel and clicks work as in a terminal with `MOUSE` on, and the wheel scrolls the way the
 system is set to (macOS's natural scrolling included; `MOUSE-REVERSE-SCROLL` turns it around). `GUI-FONT-SIZE` and `GUI-FONT` in
-`init.lisp` set the font (a path to a .ttf, .otf or .ttc file; `~/` is your home folder); the
-default is the bundled DejaVu Sans Mono (`assets/fonts/`). Bold and italic use the family's own
+`init.lisp` set the font (a path to a .ttf, .otf or .ttc file; `~/` is your home folder; on
+Windows write `"C:/Users/me/..."` with `/`, or double the backslashes: `"C:\\Users\\me\\..."`); the
+default is the bundled DejaVu Sans Mono (`assets/fonts/`). A font that can't be opened is named
+in the log (`CTRL-x h l`). Bold and italic use the family's own
 faces when they're beside it (`VictorMono-Italic.ttf` next to `VictorMono-Regular.ttf`, the faces
 of a `.ttc`, a variable font's weights), and are drawn from the regular face otherwise. Characters the font hasn't got (emoji,
 Chinese, Japanese, Korean, symbols) come from the system's fonts, as in a terminal, emoji in
-colour. HiDPI screens get it all at their full resolution.
+colour. The icons of Nerd Font and Powerline prompts (private-use characters) don't: they need a
+Nerd Font, either `GUI-FONT` itself or "Symbols Nerd Font Mono"
+(`SymbolsNerdFontMono-Regular.ttf`) installed, beside `GUI-FONT`, or in `assets/fonts/`;
+without one they show as the font's box. HiDPI screens get it all at their full resolution.
 
 How it works: the window is one more screen driver (`src/core/terminal.h`), like a daemon
 client's. Frames go through the same ANSI parser terminal panes use into a grid of cells, which

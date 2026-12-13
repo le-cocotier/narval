@@ -31,6 +31,7 @@
 #include "base/subprocess.h"
 #include "base/utf8.h"
 #include "base/utils.h"
+#include "os/os.h"
 
 #include <ctype.h>
 #include <limits.h>
@@ -584,7 +585,7 @@ static int findOpenBufferByPath(const char *abs_path) {
     if (b->type == FILE_BUFF && b->fullname) {
       full = (char *)utf8ToString(b->fullname);
       if (full) {
-        same = (strcmp(full, abs_path) == 0);
+        same = os_path_equal(full, abs_path);
         gfree(full);
         if (same)
           return b->buffer_id;

@@ -142,7 +142,7 @@ int lspParseSymbols(const char *message_json, LspSymbol **out)
     int line;
     int col;
     *out = NULL;
-    root = cJSON_Parse(message_json);
+    root = lspMessageParse(message_json);
     if (!root)
         return -1;
     result = cJSON_GetObjectItem(root, "result");
@@ -150,7 +150,7 @@ int lspParseSymbols(const char *message_json, LspSymbol **out)
     {
         // An error, or a server without the request: not "no symbols".
         count = cJSON_IsNull(result) ? 0 : -1;
-        cJSON_Delete(root);
+        lspMessageFree(root);
         return count;
     }
 
@@ -181,7 +181,7 @@ int lspParseSymbols(const char *message_json, LspSymbol **out)
                 break;
         }
     }
-    cJSON_Delete(root);
+    lspMessageFree(root);
     if (!ok)
     {
         lspFreeSymbols(*out, count);
@@ -363,6 +363,7 @@ typedef struct {
     const LspClient *lsp;
     int request_id;
     int buffer_id;
+    int first, last; // an inlay hints request's rows
 } DecorRequest;
 
 // In flight: at most a symbols and a hints request per shown buffer.
@@ -374,7 +375,8 @@ static DecorRequest g_decor_requests[DECOR_MAX_REQUESTS];
  * @brief The buffer a decorations answer is for, taking its request off
  * the in-flight list. NULL when the buffer has been killed meanwhile.
  */
-static struct buffer_t *lsp_decor_take(const LspClient *lsp, const char *message_json)
+static struct buffer_t *lsp_decor_take(const LspClient *lsp, const char *message_json,
+                                       int *first, int *last)
 {
     const int id = lsp_message_id(message_json);
     int i;
@@ -384,6 +386,10 @@ static struct buffer_t *lsp_decor_take(const LspClient *lsp, const char *message
         if (g_decor_requests[i].lsp == lsp && g_decor_requests[i].request_id == id)
         {
             buffer_id = g_decor_requests[i].buffer_id;
+            if (first)
+                *first = g_decor_requests[i].first;
+            if (last)
+                *last = g_decor_requests[i].last;
             g_decor_requests[i].lsp = NULL;
             return bufferFindById(buffer_id);
         }
@@ -401,6 +407,7 @@ static int lsp_decor_in_flight(const LspClient *lsp, const int buffer_id)
 }
 
 static void lsp_decor_track(LspClient *lsp, const int request_id, const int buffer_id,
+                            const int first, const int last,
                             void (*callback)(LspClient *, const char *))
 {
     int i;
@@ -411,6 +418,8 @@ static void lsp_decor_track(LspClient *lsp, const int request_id, const int buff
             g_decor_requests[i].lsp = lsp;
             g_decor_requests[i].request_id = request_id;
             g_decor_requests[i].buffer_id = buffer_id;
+            g_decor_requests[i].first = first;
+            g_decor_requests[i].last = last;
             lsp_track_pending(lsp, request_id, callback);
             return;
         }
@@ -422,7 +431,7 @@ static void lsp_decor_track(LspClient *lsp, const int request_id, const int buff
 
 static void lsp_on_decor_symbols_response(LspClient *lsp, const char *result_json)
 {
-    struct buffer_t *buf = lsp_decor_take(lsp, result_json);
+    struct buffer_t *buf = lsp_decor_take(lsp, result_json, NULL, NULL);
     LspSymbol *symbols;
     int n;
     if (!buf)
@@ -459,20 +468,20 @@ int lspParseInlayHints(const char *message_json, LspInlayHint **out)
     int line;
     int col;
     *out = NULL;
-    root = cJSON_Parse(message_json);
+    root = lspMessageParse(message_json);
     if (!root)
         return -1;
     result = cJSON_GetObjectItem(root, "result");
     if (!cJSON_IsArray(result))
     {
         count = cJSON_IsNull(result) ? 0 : -1;
-        cJSON_Delete(root);
+        lspMessageFree(root);
         return count;
     }
     hints = gcalloc((size_t) cJSON_GetArraySize(result) + 1, sizeof(LspInlayHint));
     if (!hints)
     {
-        cJSON_Delete(root);
+        lspMessageFree(root);
         return -1;
     }
     cJSON_ArrayForEach(hint, result)
@@ -507,7 +516,7 @@ int lspParseInlayHints(const char *message_json, LspInlayHint **out)
         if (hints[count].label)
             count++;
     }
-    cJSON_Delete(root);
+    lspMessageFree(root);
     qsort(hints, (size_t) count, sizeof(LspInlayHint), lsp_hint_cmp);
     *out = hints;
     return count;
@@ -523,7 +532,9 @@ void lspFreeInlayHints(LspInlayHint *hints, const int count)
 
 static void lsp_on_inlay_hint_response(LspClient *lsp, const char *result_json)
 {
-    struct buffer_t *buf = lsp_decor_take(lsp, result_json);
+    int first = 0;
+    int last = 0;
+    struct buffer_t *buf = lsp_decor_take(lsp, result_json, &first, &last);
     LspInlayHint *hints;
     int n;
     if (!buf)
@@ -534,14 +545,17 @@ static void lsp_on_inlay_hint_response(LspClient *lsp, const char *result_json)
     lspFreeInlayHints(buf->lsp_hints, buf->lsp_hints_count);
     buf->lsp_hints = hints;
     buf->lsp_hints_count = n;
+    buf->lsp_hints_first = first;
+    buf->lsp_hints_last = last;
 }
 
 /**
  * @brief Sends `method` for `buf` with just its textDocument (plus, for
- * inlay hints, the range: the whole buffer).
+ * inlay hints, the range: the rows [first, last)).
  */
 static void lsp_send_decor_request(LspClient *lsp, struct buffer_t *buf, const char *uri,
-                                   const char *method, void (*callback)(LspClient *, const char *))
+                                   const char *method, const int first, const int last,
+                                   void (*callback)(LspClient *, const char *))
 {
     const int req_id = lsp->next_id++;
     cJSON *req = cJSON_CreateObject();
@@ -560,11 +574,11 @@ static void lsp_send_decor_request(LspClient *lsp, struct buffer_t *buf, const c
     {
         range = cJSON_CreateObject();
         pos = cJSON_CreateObject();
-        cJSON_AddNumberToObject(pos, "line", 0);
+        cJSON_AddNumberToObject(pos, "line", first);
         cJSON_AddNumberToObject(pos, "character", 0);
         cJSON_AddItemToObject(range, "start", pos);
         pos = cJSON_CreateObject();
-        cJSON_AddNumberToObject(pos, "line", buf->numrows);
+        cJSON_AddNumberToObject(pos, "line", last);
         cJSON_AddNumberToObject(pos, "character", 0);
         cJSON_AddItemToObject(range, "end", pos);
         cJSON_AddItemToObject(params, "range", range);
@@ -573,20 +587,90 @@ static void lsp_send_decor_request(LspClient *lsp, struct buffer_t *buf, const c
 
     msg = cJSON_PrintUnformatted(req);
     lsp_send(lsp, msg);
-    lsp_decor_track(lsp, req_id, buf->buffer_id, callback);
+    lsp_decor_track(lsp, req_id, buf->buffer_id, first, last, callback);
     gfree(msg);
     cJSON_Delete(req);
+}
+
+/**
+ * @brief The rows inlay hints are wanted for in `buf`: what the panes
+ * showing it show, and a margin of two screens each way, so that scrolling
+ * a page doesn't wait for the server. 0 when no pane shows it.
+ */
+static int lsp_hint_rows(const struct buffer_t *buf, int *first, int *last)
+{
+    const ScreenLayout *layout = splitScreenGetLayout();
+    const EditorPane *pane;
+    int margin;
+    int found = 0;
+    int i;
+    for (i = 0; i < layout->num_panes; i++)
+    {
+        pane = &layout->panes[i];
+        if (pane->buffer_id != buf->buffer_id)
+            continue;
+        margin = pane->height * 2 > 50 ? pane->height * 2 : 50;
+        if (!found || pane->y_offset - margin < *first)
+            *first = pane->y_offset - margin;
+        if (!found || pane->y_offset + pane->height + margin > *last)
+            *last = pane->y_offset + pane->height + margin;
+        found = 1;
+    }
+    if (!found)
+        return 0;
+    if (*first < 0)
+        *first = 0;
+    if (*last > buf->numrows)
+        *last = buf->numrows;
+    return 1;
+}
+
+/**
+ * @brief Whether the hints `buf` has cover what its panes show now.
+ */
+static int lsp_hints_cover_view(const struct buffer_t *buf)
+{
+    const ScreenLayout *layout = splitScreenGetLayout();
+    const EditorPane *pane;
+    int bottom;
+    int i;
+    for (i = 0; i < layout->num_panes; i++)
+    {
+        pane = &layout->panes[i];
+        if (pane->buffer_id != buf->buffer_id)
+            continue;
+        bottom = pane->y_offset + pane->height;
+        if (bottom > buf->numrows)
+            bottom = buf->numrows;
+        if (pane->y_offset < buf->lsp_hints_first || bottom > buf->lsp_hints_last)
+            return 0;
+    }
+    return 1;
 }
 
 static void lsp_refresh_decorations(struct buffer_t *buf)
 {
     LspClient *lsp;
     char uri[PATH_MAX + 8];
+    int symbols;
+    int hints;
+    int first = 0;
+    int last = 0;
     if (!buf || buf->type != FILE_BUFF || !buf->b_lsp_open)
         return;
     // Only once the server has the latest text: asking earlier would get
     // positions for an older version of the rows.
-    if (buf->edit_seq != buf->lsp_synced_seq || buf->lsp_decor_seq == buf->edit_seq + 1)
+    if (buf->edit_seq != buf->lsp_synced_seq)
+        return;
+    // Symbols are the whole file's, asked again after an edit. Hints are
+    // the shown rows', asked again after an edit or once the view leaves
+    // the rows they cover.
+    symbols = (E.constantes.STICKY_SCROLL || E.constantes.BREADCRUMBS) &&
+              buf->lsp_decor_seq != buf->edit_seq + 1;
+    hints = E.constantes.INLAY_HINTS &&
+            (buf->lsp_hints_seq != buf->edit_seq + 1 || !lsp_hints_cover_view(buf)) &&
+            lsp_hint_rows(buf, &first, &last);
+    if (!symbols && !hints)
         return;
     lsp = lspClientForBuffer(buf);
     if (!lsp || lsp->state != LSP_READY || lsp_decor_in_flight(lsp, buf->buffer_id))
@@ -594,13 +678,22 @@ static void lsp_refresh_decorations(struct buffer_t *buf)
     if (!lspBufferUri(buf, uri, sizeof(uri)))
         return;
 
-    buf->lsp_decor_seq = buf->edit_seq + 1;
-    if (E.constantes.STICKY_SCROLL || E.constantes.BREADCRUMBS)
-        lsp_send_decor_request(lsp, buf, uri, "textDocument/documentSymbol",
+    if (symbols)
+    {
+        buf->lsp_decor_seq = buf->edit_seq + 1;
+        lsp_send_decor_request(lsp, buf, uri, "textDocument/documentSymbol", 0, 0,
                                lsp_on_decor_symbols_response);
-    if (E.constantes.INLAY_HINTS && lsp->inlay_hints)
-        lsp_send_decor_request(lsp, buf, uri, "textDocument/inlayHint",
+    }
+    if (hints && lsp->inlay_hints)
+    {
+        buf->lsp_hints_seq = buf->edit_seq + 1;
+        // Until the answer comes, the view counts as covered: a scroll
+        // meanwhile doesn't send another request for nearly the same rows.
+        buf->lsp_hints_first = first;
+        buf->lsp_hints_last = last;
+        lsp_send_decor_request(lsp, buf, uri, "textDocument/inlayHint", first, last,
                                lsp_on_inlay_hint_response);
+    }
 }
 
 void lspDecorationsTick(void)
@@ -671,7 +764,7 @@ static cJSON *lsp_request_sync(LspClient *lsp, const char *method, cJSON *params
             cJSON_Delete(result);
             result = NULL;
         }
-        cJSON_Delete(root);
+        lspMessageFree(root);
         gfree(g_sync_reply);
         g_sync_reply = NULL;
     }

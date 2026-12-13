@@ -179,7 +179,12 @@ typedef struct buffer_t
     int lsp_symbols_count;
     LspInlayHint* lsp_hints; // sorted by (line, col)
     int lsp_hints_count;
-    int lsp_decor_seq; // edit_seq + 1 they were asked for at; 0 = never
+    // Hints are asked for around what the panes show, not the whole file
+    // (a big file's are megabytes): the rows [first, last) they cover, and
+    // the edit_seq + 1 they were asked for at.
+    int lsp_hints_first, lsp_hints_last;
+    int lsp_hints_seq;
+    int lsp_decor_seq; // edit_seq + 1 the symbols were asked for at; 0 = never
     // Struct layout notes (lspToggleStructLayout()), one per line, drawn
     // after it while lsp_layout_seq is still edit_seq + 1.
     LspInlayHint* lsp_layout;

@@ -3,6 +3,7 @@
 //
 
 #include "lsp/lsp_ui.h"
+#include "lsp/lsp_internal.h"
 #include "core/data.h"
 #include <stdio.h>
 #include <string.h>
@@ -590,15 +591,15 @@ void lspParseCompletion(const char *json, CompletionPopup *popup,
     popup->origin_y = screen_y + 2;  // one row below cursor
     snprintf(popup->typed, sizeof(popup->typed), "%s", typed);
 
-    root = cJSON_Parse(json);
+    root = lspMessageParse(json);
     if (!root) return;
     result = cJSON_GetObjectItem(root, "result");
-    if (!result) { cJSON_Delete(root); return; }
+    if (!result) { lspMessageFree(root); return; }
     // result can be a list or {isIncomplete, items:[…]}
     items = cJSON_IsArray(result)
                  ? result
                  : cJSON_GetObjectItem(result, "items");
-    if (!items) { cJSON_Delete(root); return; }
+    if (!items) { lspMessageFree(root); return; }
 
     // The popup holds COMPLETION_MAX_ITEMS, and which ones make it matters.
     // clangd filters and ranks on its side, so its list is already the
@@ -608,9 +609,9 @@ void lspParseCompletion(const char *json, CompletionPopup *popup,
     // showed `_construct`, `_destroy`, ... for `res.st`. So: keep the items
     // that match the word before the cursor, rank them, then take the top.
     capacity = cJSON_GetArraySize(items);
-    if (capacity <= 0) { cJSON_Delete(root); return; }
+    if (capacity <= 0) { lspMessageFree(root); return; }
     ranked = (RankedCompletion *) galloc((size_t) capacity * sizeof(RankedCompletion));
-    if (!ranked) { cJSON_Delete(root); return; }
+    if (!ranked) { lspMessageFree(root); return; }
 
     cJSON_ArrayForEach(item, items) {
         if (count >= capacity) break;
@@ -695,12 +696,12 @@ void lspParseCompletion(const char *json, CompletionPopup *popup,
     gfree(ranked);
 
     popup->visible = (popup->count > 0);
-    cJSON_Delete(root);
+    lspMessageFree(root);
 }
 
 void lspParseDiagnostics(const char *json, DiagnosticList *diags,
                          const int buffer_id) {
-    cJSON *root = cJSON_Parse(json);
+    cJSON *root = lspMessageParse(json);
     cJSON *params;
     cJSON *diag_arr;
     int w;
@@ -719,9 +720,9 @@ void lspParseDiagnostics(const char *json, DiagnosticList *diags,
     if (!root) return;
 
     params = cJSON_GetObjectItem(root, "params");
-    if (!params) { cJSON_Delete(root); return; }
+    if (!params) { lspMessageFree(root); return; }
     diag_arr = cJSON_GetObjectItem(params, "diagnostics");
-    if (!diag_arr) { cJSON_Delete(root); return; }
+    if (!diag_arr) { lspMessageFree(root); return; }
 
     // Remove old entries for this buffer
     w = 0;
@@ -767,7 +768,7 @@ void lspParseDiagnostics(const char *json, DiagnosticList *diags,
         diag->message[i] = '\0';
     }
 
-    cJSON_Delete(root);
+    lspMessageFree(root);
 }
 
 // ─── Inline decorations: diagnostics after the line, symbols around it ──────

@@ -72,7 +72,7 @@ static void lsp_on_completion_response(LspClient *lsp, const char *result_json)
     // while this response was in flight — e.g. the user kept typing. Drop
     // anything that isn't the response to the most recently sent request so
     // a slow/out-of-order reply can never clobber a fresher, still-pending one.
-    cJSON *root = cJSON_Parse(result_json);
+    cJSON *root = lspMessageParse(result_json);
     int id = -1;
     cJSON *id_item;
     if (root)
@@ -80,7 +80,7 @@ static void lsp_on_completion_response(LspClient *lsp, const char *result_json)
         id_item = cJSON_GetObjectItem(root, "id");
         if (id_item && cJSON_IsNumber(id_item))
             id = id_item->valueint;
-        cJSON_Delete(root);
+        lspMessageFree(root);
     }
     if (id != lsp->completion_latest_request_id)
     {
@@ -155,7 +155,7 @@ static void lsp_on_definition_response(LspClient *lsp, const char *result_json)
     cJSON *line_item;
     cJSON *char_item;
     (void) lsp;
-    root = cJSON_Parse(result_json);
+    root = lspMessageParse(result_json);
     if (!root) return;
 
     result = cJSON_GetObjectItem(root, "result");
@@ -187,7 +187,7 @@ static void lsp_on_definition_response(LspClient *lsp, const char *result_json)
     if (!jumped)
         editorSetStatusMessage("No definition found");
 
-    cJSON_Delete(root);
+    lspMessageFree(root);
 }
 
 // ─── References and the diagnostics list ───────────────────────────────────
@@ -254,7 +254,7 @@ static void lsp_on_references_response(LspClient *lsp, const char *result_json)
     int count = 0;
     int i;
     (void) lsp;
-    root = cJSON_Parse(result_json);
+    root = lspMessageParse(result_json);
     if (!root) return;
 
     result = cJSON_GetObjectItem(root, "result");
@@ -262,7 +262,7 @@ static void lsp_on_references_response(LspClient *lsp, const char *result_json)
     if (n == 0)
     {
         editorSetStatusMessage("No references found");
-        cJSON_Delete(root);
+        lspMessageFree(root);
         return;
     }
 
@@ -274,7 +274,7 @@ static void lsp_on_references_response(LspClient *lsp, const char *result_json)
         gfree(locs);
         gfree(paths);
         gfree(texts);
-        cJSON_Delete(root);
+        lspMessageFree(root);
         return;
     }
 
@@ -310,7 +310,7 @@ static void lsp_on_references_response(LspClient *lsp, const char *result_json)
     gfree(texts);
     gfree(paths);
     gfree(locs);
-    cJSON_Delete(root);
+    lspMessageFree(root);
 }
 
 void lspShowDiagnosticsList(void)
@@ -421,7 +421,7 @@ static void lsp_on_hover_response(LspClient *lsp, const char *result_json)
     int x;
     int y;
     (void) lsp;
-    root = cJSON_Parse(result_json);
+    root = lspMessageParse(result_json);
     if (!root) return;
 
     result = cJSON_GetObjectItem(root, "result");
@@ -435,7 +435,7 @@ static void lsp_on_hover_response(LspClient *lsp, const char *result_json)
     }
     if (!text || !text[0] || !E.lsp_info.visible)
         editorSetStatusMessage("No hover info");
-    cJSON_Delete(root);
+    lspMessageFree(root);
 }
 
 /**
@@ -466,7 +466,7 @@ static void lsp_on_signature_help_response(LspClient *lsp, const char *result_js
     int x;
     int y;
     (void) lsp;
-    root = cJSON_Parse(result_json);
+    root = lspMessageParse(result_json);
     if (!root) return;
 
     result = cJSON_GetObjectItem(root, "result");
@@ -475,7 +475,7 @@ static void lsp_on_signature_help_response(LspClient *lsp, const char *result_js
     {
         if (E.lsp_info.kind == LSP_INFO_SIGNATURE)
             E.lsp_info.visible = 0;
-        cJSON_Delete(root);
+        lspMessageFree(root);
         return;
     }
 
@@ -486,7 +486,7 @@ static void lsp_on_signature_help_response(LspClient *lsp, const char *result_js
     label = cJSON_GetObjectItem(sig, "label");
     if (!label || !cJSON_IsString(label))
     {
-        cJSON_Delete(root);
+        lspMessageFree(root);
         return;
     }
 
@@ -522,7 +522,7 @@ static void lsp_on_signature_help_response(LspClient *lsp, const char *result_js
     text = galloc(text_len);
     if (!text)
     {
-        cJSON_Delete(root);
+        lspMessageFree(root);
         return;
     }
     snprintf(text, text_len, "%s%s%s", label->valuestring,
@@ -539,7 +539,7 @@ static void lsp_on_signature_help_response(LspClient *lsp, const char *result_js
     }
 
     gfree(text);
-    cJSON_Delete(root);
+    lspMessageFree(root);
 }
 
 // One flattened, sortable TextEdit — see applyTextEditsToUri().
@@ -678,14 +678,14 @@ static void lsp_on_rename_response(LspClient *lsp, const char *result_json)
     cJSON *result;
     int files_touched;
     (void) lsp;
-    root = cJSON_Parse(result_json);
+    root = lspMessageParse(result_json);
     if (!root) return;
 
     result = cJSON_GetObjectItem(root, "result");
     if (!result)
     {
         editorSetStatusMessage("Rename failed (no response from server)");
-        cJSON_Delete(root);
+        lspMessageFree(root);
         return;
     }
 
@@ -696,7 +696,7 @@ static void lsp_on_rename_response(LspClient *lsp, const char *result_json)
     else
         editorSetStatusMessage("Rename: nothing to change");
 
-    cJSON_Delete(root);
+    lspMessageFree(root);
 }
 
 // ─── Code actions ──────────────────────────────────────────────────────────
@@ -715,13 +715,13 @@ static void lsp_on_execute_command_response(LspClient *lsp, const char *result_j
     cJSON *error;
     cJSON *message;
     (void) lsp;
-    root = cJSON_Parse(result_json);
+    root = lspMessageParse(result_json);
     if (!root) return;
     error = cJSON_GetObjectItem(root, "error");
     message = error ? cJSON_GetObjectItem(error, "message") : NULL;
     if (message && cJSON_IsString(message))
         editorSetStatusMessage("Code action failed: %s", message->valuestring);
-    cJSON_Delete(root);
+    lspMessageFree(root);
 }
 
 /**
@@ -800,14 +800,14 @@ static void lsp_on_code_action_response(LspClient *lsp, const char *result_json)
     cJSON *title;
     Lisp items;
     int i;
-    root = cJSON_Parse(result_json);
+    root = lspMessageParse(result_json);
     if (!root) return;
 
     result = cJSON_GetObjectItem(root, "result");
     if (!result || !cJSON_IsArray(result) || cJSON_GetArraySize(result) == 0)
     {
         editorSetStatusMessage("No code actions here");
-        cJSON_Delete(root);
+        lspMessageFree(root);
         return;
     }
 
@@ -828,7 +828,7 @@ static void lsp_on_code_action_response(LspClient *lsp, const char *result_json)
                           items, E.ctx);
     }
     listPopupOpen("Code actions", items, lisp_make_func(lspApplyCodeAction_L), lisp_null(), 0);
-    cJSON_Delete(root);
+    lspMessageFree(root);
 }
 
 static struct buffer_t *g_format_target_buf = NULL;
@@ -847,7 +847,7 @@ static void lsp_on_formatting_response(LspClient *lsp, const char *result_json)
     cJSON *start;
     cJSON *end;
     (void) lsp;
-    root = cJSON_Parse(result_json);
+    root = lspMessageParse(result_json);
     if (!root) return;
 
     result = cJSON_GetObjectItem(root, "result");
@@ -881,7 +881,7 @@ static void lsp_on_formatting_response(LspClient *lsp, const char *result_json)
         }
     }
     g_format_target_buf = NULL;
-    cJSON_Delete(root);
+    lspMessageFree(root);
 }
 
 void lspRequestCompletion(LspClient *lsp, const struct buffer_t *buf,

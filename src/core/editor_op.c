@@ -321,6 +321,7 @@ void editorRunLoop(void) {
   int ready[RUN_LOOP_MAX_STREAMS];
   RunLoopWatch watch;
   int n_streams;
+  int drawn = 0;
   // The size the editor was laid out for, not the screen's size now: a
   // resize while a prompt held the screen before this loop first ran
   // (clangd's install question, at startup) is still a resize.
@@ -342,6 +343,14 @@ void editorRunLoop(void) {
 
     // The active pane may have moved to another project's buffer.
     projectSyncActive();
+
+    // The first frame comes before the first wait: drawn only after it,
+    // the screen stayed blank for a whole tick (50 ms, most of the time
+    // narval took to start).
+    if (!drawn) {
+      drawn = 1;
+      editorRefreshScreen();
+    }
 
     // Everything there is to wait for: keys first (index 0), then each
     // terminal pane's shell, the language server, background processes.

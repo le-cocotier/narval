@@ -200,13 +200,17 @@ def terminal_wrap(binary, repo):
     with Narval(binary, repo) as ed:
         ed.start()
         open_terminal(ed)
+        # The marker is computed by the shell: the echo of the typed command
+        # (which shows long before its output, on a slow machine) spells
+        # "end$((1+1))", not "end2".
         shell(ed, "printf 'W%.0s' $(seq 1 130); echo; "
-                  "printf 'F%.0s' $(seq 1 100); echo; echo end")
-        ed.wait_for('end')
+                  "printf 'F%.0s' $(seq 1 100); echo; echo end$((1+1))")
+        ed.wait_for('end2')
         lines = ed.text()
-        y = next(i for i, line in enumerate(lines) if line.startswith('WWW'))
+        y = next((i for i, line in enumerate(lines) if line.startswith('WWW')), None)
+        assert y is not None, 'the screen:\n' + '\n'.join(lines)
         assert lines[y] == 'W' * 100 and lines[y + 1] == 'W' * 30, lines[y:y + 2]
-        assert lines[y + 2] == 'F' * 100 and lines[y + 3] == 'end', lines[y + 2:y + 4]
+        assert lines[y + 2] == 'F' * 100 and lines[y + 3] == 'end2', lines[y + 2:y + 4]
         ed.quit()
 
 
@@ -237,10 +241,18 @@ def terminal_fast_typing(binary, repo):
             ed.write(ch)
             ed.pump(0.002)
         ed.write('\r\x04')
-        ed.pump(1.0)
-        with open(ed.path('typed.txt')) as f:
-            got = f.read()
-        assert got == line + '\n' + line[:40] + '\n', repr(got)
+        # cat has written everything once the file is complete; poll for it
+        # rather than waiting a fixed time, which a slow machine (a
+        # sanitizer build on a busy CI runner) outlasts.
+        want = line + '\n' + line[:40] + '\n'
+        got = ''
+        for _ in range(int(100 * pty_harness.TIME_SCALE)):
+            ed.pump(0.1)
+            with open(ed.path('typed.txt')) as f:
+                got = f.read()
+            if got == want:
+                break
+        assert got == want, '%r; the screen:\n%s' % (got, '\n'.join(ed.text()))
         ed.quit()
 
 
@@ -498,13 +510,21 @@ def debugger_gdb(binary, repo):
     debug_session(binary, repo, '(dap-adapter "c" "gdb" "-q" "-i" "dap")')
 
 
+# prctl(PR_SET_PTRACER, PR_SET_PTRACER_ANY): with Yama's ptrace_scope 1 (the
+# default on Ubuntu, and on a CI container without CAP_SYS_PTRACE) gdb may only
+# attach to its own descendants; the program here is the test's, not gdb's, so
+# it allows any process to attach, as a program would for its debugger. gdb's
+# DAP "attach" request is answered with success whatever ptrace says, so
+# without this the session just stays "starting" with a pending breakpoint.
 ATTACHEE = """#include <stdio.h>
 #include <unistd.h>
+#include <sys/prctl.h>
 static volatile int ticks;
 static void tick(void) {
   ticks++;
 }
 int main(void) {
+  prctl(PR_SET_PTRACER, (unsigned long)-1);
   printf("ready\\n");
   fflush(stdout);
   for (;;) {
@@ -534,15 +554,15 @@ def debugger_attach(binary, repo):
             assert program.stdout.readline() == b'ready\n'
             ed.start('t.c')
             ed.wait_for('ticks++')
-            ed.keys(*([DOWN] * 4), *DEBUG, 'b')
-            ed.wait_for('Added breakpoint at line 5')
+            ed.keys(*([DOWN] * 5), *DEBUG, 'b')
+            ed.wait_for('Added breakpoint at line 6')
             ed.keys(*DEBUG, 'a', delay=0.5)
             ed.wait_for('Attach to')
             ed.keys(*str(program.pid), delay=0.05)
             ed.wait_for(ed.path('t'))
             ed.keys('\r', delay=0.3)
             ed.wait_for('stopped (breakpoint)', 30)
-            assert re.match(r'\s*5 ▶', ed.text()[4]), ed.text()[4]
+            assert re.match(r'\s*6 ▶', ed.text()[5]), ed.text()[5]
             ed.keys(*DEBUG, 'q', delay=0.5)
             ed.wait_for('Detached from the program', 20)
             ed.pump(0.5)

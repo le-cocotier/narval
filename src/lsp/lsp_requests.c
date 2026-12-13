@@ -812,7 +812,9 @@ static void lsp_on_code_action_response(LspClient *lsp, const char *result_json)
     }
 
     cJSON_Delete(g_code_actions);
-    g_code_actions = cJSON_DetachItemFromObject(root, "result");
+    // A copy: the reply's tree is gone once it has been handled
+    // (base/json_arena.h), and the actions are applied later.
+    g_code_actions = cJSON_Duplicate(cJSON_GetObjectItem(root, "result"), 1);
     g_code_actions_client = lsp;
 
     // (title . index) pairs, built back to front so they keep the

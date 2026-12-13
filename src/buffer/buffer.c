@@ -929,6 +929,7 @@ void bufferFree(struct buffer_t *buf) {
   gfree(buf->redo_stack.entries);
   gfree(buf->git_lines);
   lspFreeSymbols(buf->lsp_symbols, buf->lsp_symbols_count);
+  gfree(buf->lsp_scopes);
   lspFreeInlayHints(buf->lsp_hints, buf->lsp_hints_count);
   lspFreeInlayHints(buf->lsp_layout, buf->lsp_layout_count);
   gfree(buf->comment_state);

@@ -916,6 +916,32 @@ static int lspUiIsScope(const int kind)
     }
 }
 
+void lspUiIndexScopes(struct buffer_t *buf)
+{
+    const LspSymbol *s;
+    int i;
+    gfree(buf->lsp_scopes);
+    buf->lsp_scopes = NULL;
+    buf->lsp_scopes_count = 0;
+    buf->lsp_scopes_sorted = 1;
+    if (!buf->lsp_symbols || buf->lsp_symbols_count <= 0)
+        return;
+    buf->lsp_scopes = galloc(sizeof(int) * (size_t) buf->lsp_symbols_count);
+    if (!buf->lsp_scopes)
+        return;
+    // A one-line symbol has no body to be inside of.
+    for (i = 0; i < buf->lsp_symbols_count; i++)
+    {
+        s = &buf->lsp_symbols[i];
+        if (!lspUiIsScope(s->kind) || s->start_line >= s->end_line)
+            continue;
+        if (buf->lsp_scopes_count > 0 &&
+            buf->lsp_symbols[buf->lsp_scopes[buf->lsp_scopes_count - 1]].start_line > s->start_line)
+            buf->lsp_scopes_sorted = 0;
+        buf->lsp_scopes[buf->lsp_scopes_count++] = i;
+    }
+}
+
 int lspUiEnclosingSymbols(const struct buffer_t *buf, const int row,
                           const LspSymbol **out, const int max)
 {
@@ -924,13 +950,28 @@ int lspUiEnclosingSymbols(const struct buffer_t *buf, const int row,
     const LspSymbol *s;
     if (!buf->lsp_symbols)
         return 0;
-    // Flattened depth first, so the ones containing `row` come outermost
-    // first; a one-line symbol has no body to be inside of.
-    for (i = 0; i < buf->lsp_symbols_count && n < max; i++)
+    if (!buf->lsp_scopes)
     {
-        s = &buf->lsp_symbols[i];
-        if (lspUiIsScope(s->kind) && s->start_line <= row && row <= s->end_line &&
-            s->start_line < s->end_line)
+        // Not indexed (lspUiIndexScopes() wasn't called or ran out of
+        // memory): every symbol, as they come.
+        for (i = 0; i < buf->lsp_symbols_count && n < max; i++)
+        {
+            s = &buf->lsp_symbols[i];
+            if (lspUiIsScope(s->kind) && s->start_line <= row && row <= s->end_line &&
+                s->start_line < s->end_line)
+                out[n++] = s;
+        }
+        return n;
+    }
+    // Flattened depth first, so the ones containing `row` come outermost
+    // first; sorted by start line (clangd's are), the scopes after `row`
+    // can't contain it.
+    for (i = 0; i < buf->lsp_scopes_count && n < max; i++)
+    {
+        s = &buf->lsp_symbols[buf->lsp_scopes[i]];
+        if (s->start_line > row && buf->lsp_scopes_sorted)
+            break;
+        if (s->start_line <= row && row <= s->end_line)
             out[n++] = s;
     }
     return n;

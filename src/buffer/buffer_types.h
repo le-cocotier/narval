@@ -177,6 +177,13 @@ typedef struct buffer_t
     // stale, rather than blinking off.
     LspSymbol* lsp_symbols;
     int lsp_symbols_count;
+    // Which of them have a body (functions, structs, ...: what sticky scroll
+    // and breadcrumbs look for), by index, and whether those come sorted by
+    // start line: every frame looks them up, and a big header has tens of
+    // thousands of symbols but few scopes. See lspUiIndexScopes().
+    int* lsp_scopes;
+    int lsp_scopes_count;
+    int lsp_scopes_sorted;
     LspInlayHint* lsp_hints; // sorted by (line, col)
     int lsp_hints_count;
     // Hints are asked for around what the panes show, not the whole file

@@ -366,6 +366,10 @@ typedef struct {
     int first, last; // an inlay hints request's rows
 } DecorRequest;
 
+// Past this many rows, a buffer's symbols are asked again only once its
+// edits are saved (lsp_refresh_decorations()).
+#define LSP_SYMBOLS_BIG_FILE_ROWS 20000
+
 // In flight: at most a symbols and a hints request per shown buffer.
 #define DECOR_MAX_REQUESTS 16
 
@@ -442,6 +446,7 @@ static void lsp_on_decor_symbols_response(LspClient *lsp, const char *result_jso
     lspFreeSymbols(buf->lsp_symbols, buf->lsp_symbols_count);
     buf->lsp_symbols = symbols;
     buf->lsp_symbols_count = n;
+    lspUiIndexScopes(buf);
 }
 
 static int lsp_hint_cmp(const void *a, const void *b)
@@ -662,11 +667,14 @@ static void lsp_refresh_decorations(struct buffer_t *buf)
     // positions for an older version of the rows.
     if (buf->edit_seq != buf->lsp_synced_seq)
         return;
-    // Symbols are the whole file's, asked again after an edit. Hints are
+    // Symbols are the whole file's, asked again after an edit; in a very big
+    // file, only once it is saved (a 74k-line device header's are 6 MB,
+    // a third of a second to take in at each pause in typing). Hints are
     // the shown rows', asked again after an edit or once the view leaves
     // the rows they cover.
     symbols = (E.constantes.STICKY_SCROLL || E.constantes.BREADCRUMBS) &&
-              buf->lsp_decor_seq != buf->edit_seq + 1;
+              buf->lsp_decor_seq != buf->edit_seq + 1 &&
+              !(buf->numrows > LSP_SYMBOLS_BIG_FILE_ROWS && buf->dirty && buf->lsp_symbols);
     hints = E.constantes.INLAY_HINTS &&
             (buf->lsp_hints_seq != buf->edit_seq + 1 || !lsp_hints_cover_view(buf)) &&
             lsp_hint_rows(buf, &first, &last);

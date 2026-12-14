@@ -80,6 +80,15 @@ static void pushKey(const SDL_Scancode scancode, const SDL_Keycode key, const SD
   SDL_PushEvent(&ev);
 }
 
+static void pushMotion(const float x, const float y) {
+  SDL_Event ev;
+  SDL_zero(ev);
+  ev.type = SDL_EVENT_MOUSE_MOTION;
+  ev.motion.x = x;
+  ev.motion.y = y;
+  SDL_PushEvent(&ev);
+}
+
 static void pushClick(const float x, const float y, const int down) {
   SDL_Event ev;
   SDL_zero(ev);
@@ -138,6 +147,20 @@ static void testEvents(void) {
   CHECK_NEXT_KEY("MOUSE-LEFT");
   CHECK_NEXT_KEY("MOUSE-OTHER");  // the release
   CHECK(E.mouse_col > 0 && E.mouse_row > 0);
+
+  // Motion without the button is not reported; with it, once for each
+  // cell the pointer enters.
+  pushMotion(300.0f, 150.0f);
+  pushClick(200.0f, 100.0f, 1);
+  pushMotion(200.5f, 100.5f);  // same cell
+  pushMotion(300.0f, 150.0f);
+  pushMotion(300.5f, 150.5f);  // same cell
+  pushClick(300.0f, 150.0f, 0);
+  pushMotion(400.0f, 150.0f);
+  CHECK_NEXT_KEY("MOUSE-LEFT");
+  CHECK_NEXT_KEY("MOUSE-DRAG");
+  CHECK(E.mouse_col > 0 && E.mouse_row > 0);
+  CHECK_NEXT_KEY("MOUSE-OTHER");  // the release
 
   // Nothing queued: the wait times out.
   CHECK_INT(screenWait(keys, 1, 20, ready), 0);

@@ -1302,8 +1302,15 @@ static void translateMouseEvent(const MOUSE_EVENT_RECORD *m)
         // The high word is the signed wheel delta: positive is away from
         // the user (up).
         button = (short) HIWORD(m->dwButtonState) > 0 ? 64 : 65;
-    else if (m->dwEventFlags & (MOUSE_MOVED | MOUSE_HWHEELED))
-        return; // only presses and the vertical wheel are reported (1000)
+    else if (m->dwEventFlags & MOUSE_MOVED)
+    {
+        // Reported (1002) only with the left button down.
+        if (!left_is || !left_was)
+            return;
+        button = 32;
+    }
+    else if (m->dwEventFlags & MOUSE_HWHEELED)
+        return;
     else
     {
         s_mouse_buttons = m->dwButtonState;
@@ -1313,6 +1320,8 @@ static void translateMouseEvent(const MOUSE_EVENT_RECORD *m)
         if (!left_is)
             final = 'm';
     }
+    if (m->dwControlKeyState & SHIFT_PRESSED)
+        button |= 4;
     snprintf(seq, sizeof(seq), "\x1b[<%d;%d;%d%c", button, x, y, final);
     inputQueuePush((const unsigned char *) seq, strlen(seq));
 }

@@ -122,6 +122,9 @@ typedef struct editor_config_t
     // set by readUtf8Char() alongside the WHEEL-*/MOUSE-* key it returns.
     int mouse_row;
     int mouse_col;
+    // The modifiers held at that report, KEY_MOD_SHIFT | KEY_MOD_ALT |
+    // KEY_MOD_CTRL (what Shift+click extends the selection with).
+    int mouse_mods;
 
     Buffer *buffers;
     int number_of_buffer;

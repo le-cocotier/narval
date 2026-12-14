@@ -67,21 +67,25 @@ static int shiftedFunctionKeyFromTilde(const int number)
  * @brief Turns a mouse report's button code into a key, and remembers
  * where the pointer was.
  * @param button xterm's button byte: 0-2 left/middle/right, +4 Shift,
- * +8 Alt, +16 Ctrl, +32 motion, +64 wheel (64 up, 65 down; the other way
+ * +8 Alt, +16 Ctrl, +32 motion (32: left button held), +64 wheel (64 up, 65 down; the other way
  * round with MOUSE-REVERSE-SCROLL)
  * @param col, row 1-based screen cell
  * @param press 0 for a release (SGR's final 'm')
  */
 static unsigned char mouseKey(const int button, const int col, const int row, const int press)
 {
-    const int b = button & ~(4 | 8 | 16); // modifiers aren't bound (yet)
+    const int b = button & ~(4 | 8 | 16); // modifiers aren't part of the key's name
 
     E.mouse_col = col - 1;
     E.mouse_row = row - 1;
+    E.mouse_mods = ((button & 4) ? KEY_MOD_SHIFT : 0) | ((button & 8) ? KEY_MOD_ALT : 0) |
+                   ((button & 16) ? KEY_MOD_CTRL : 0);
     if (b == 64 || b == 65)
         return (b == 64) != (E.constantes.MOUSE_REVERSE_SCROLL != 0) ? WHEEL_UP : WHEEL_DOWN;
     if (b == 0 && press)
         return MOUSE_LEFT;
+    if (b == 32)
+        return MOUSE_DRAG; // motion with the left button down (1002)
     return MOUSE_OTHER;
 }
 

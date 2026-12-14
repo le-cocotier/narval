@@ -167,6 +167,24 @@ static void testWheel(void) {
   E.constantes.MOUSE_REVERSE_SCROLL = 0;
 }
 
+// Clicks, drags and the modifiers held: Shift+click is still MOUSE-LEFT,
+// with the Shift left in E.mouse_mods.
+static void testMouseButtons(void) {
+  CHECK_KEY("\x1b[<0;10;5M", "MOUSE-LEFT");
+  CHECK_INT(E.mouse_mods, 0);
+  CHECK_KEY("\x1b[<32;12;6M", "MOUSE-DRAG");  // motion, left button down
+  CHECK_INT(E.mouse_col, 11);
+  CHECK_INT(E.mouse_row, 5);
+  CHECK_KEY("\x1b[<0;12;6m", "MOUSE-OTHER");  // release
+  CHECK_KEY("\x1b[<35;12;6M", "MOUSE-OTHER"); // motion, no button
+  CHECK_KEY("\x1b[<4;3;4M", "MOUSE-LEFT");
+  CHECK_INT(E.mouse_mods, KEY_MOD_SHIFT);
+  CHECK_KEY("\x1b[<36;3;5M", "MOUSE-DRAG");
+  CHECK_INT(E.mouse_mods, KEY_MOD_SHIFT);
+  CHECK_KEY("\x1b[<0;3;4M", "MOUSE-LEFT");
+  CHECK_INT(E.mouse_mods, 0);
+}
+
 static void testCanonicalNames(void) {
   char out[64];
   keyCanonicalName("ALT-x", out, sizeof(out));
@@ -317,6 +335,7 @@ int main(void) {
   testModifiedSpecialKeys();
   testExtendedReports();
   testWheel();
+  testMouseButtons();
   testCanonicalNames();
   testFallback();
   testEscapeSequences();

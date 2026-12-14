@@ -117,6 +117,8 @@ typedef struct
     // (Option+x's "≈") isn't typed too.
     int drop_text;
     float wheel;  // trackpad scrolling, accumulated to whole notches
+    int left_down;      // the left button is held: motion is reported (a drag)
+    int drag_col, drag_row;  // the cell the last report was for
 
     Glyph *glyphs;
     int glyph_cap;
@@ -264,7 +266,23 @@ static float density(void)
     return d > 0.0f ? d : 1.0f;
 }
 
-// xterm's SGR mouse report for a press or release at a pixel position.
+// The cell (0-based) under a pixel position, kept inside the grid. 0 if
+// the grid isn't measured yet.
+static int cellAt(const float x, const float y, int *col, int *row)
+{
+    if (G.cell_w <= 0 || G.cell_h <= 0)
+        return 0;
+    *col = (int) ((x * density() - (float) G.pad) / (float) G.cell_w);
+    *row = (int) ((y * density() - (float) G.pad) / (float) G.cell_h);
+    if (*col < 0) *col = 0;
+    if (*row < 0) *row = 0;
+    if (*col >= G.cols) *col = G.cols - 1;
+    if (*row >= G.rows) *row = G.rows - 1;
+    return 1;
+}
+
+// xterm's SGR mouse report for a press or release (or, with 32 added to
+// the button, motion) at a pixel position, with the Shift key as it adds 4.
 static void queueMouse(const int button, const float x, const float y, const int press)
 {
     char report[48];
@@ -272,17 +290,36 @@ static void queueMouse(const int button, const float x, const float y, const int
     int row;
     int n;
 
-    if (!E.constantes.MOUSE || G.cell_w <= 0 || G.cell_h <= 0)
+    if (!E.constantes.MOUSE || !cellAt(x, y, &col, &row))
         return;
-    col = (int) ((x * density() - (float) G.pad) / (float) G.cell_w);
-    row = (int) ((y * density() - (float) G.pad) / (float) G.cell_h);
-    if (col < 0) col = 0;
-    if (row < 0) row = 0;
-    if (col >= G.cols) col = G.cols - 1;
-    if (row >= G.rows) row = G.rows - 1;
-    n = snprintf(report, sizeof(report), "\x1b[<%d;%d;%d%c", button, col + 1, row + 1,
+    n = snprintf(report, sizeof(report), "\x1b[<%d;%d;%d%c",
+                 button | ((SDL_GetModState() & SDL_KMOD_SHIFT) ? 4 : 0), col + 1, row + 1,
                  press ? 'M' : 'm');
     queueBytes(report, (size_t) n);
+    G.drag_col = col;
+    G.drag_row = row;
+}
+
+// The left button went down or up: a drag follows the pointer while it is
+// down, outside the window too.
+static void leftButton(const int down, const float x, const float y)
+{
+    G.left_down = down && E.constantes.MOUSE;
+    SDL_CaptureMouse(G.left_down != 0);
+    queueMouse(0, x, y, down);
+}
+
+// The pointer moved: reported, as a terminal does in mode 1002, only with
+// the left button down and once for each cell it enters.
+static void pointerMoved(const float x, const float y)
+{
+    int col;
+    int row;
+
+    if (!G.left_down || !E.constantes.MOUSE || !cellAt(x, y, &col, &row))
+        return;
+    if (col != G.drag_col || row != G.drag_row)
+        queueMouse(32, x, y, 1);
 }
 
 // Cmd/Super+V: the clipboard typed in, as a terminal pastes.
@@ -1516,9 +1553,14 @@ static void handleEvent(const SDL_Event *ev)
         break;
     case SDL_EVENT_MOUSE_BUTTON_DOWN:
     case SDL_EVENT_MOUSE_BUTTON_UP:
-        if (ev->button.button >= SDL_BUTTON_LEFT && ev->button.button <= SDL_BUTTON_RIGHT)
+        if (ev->button.button == SDL_BUTTON_LEFT)
+            leftButton(ev->type == SDL_EVENT_MOUSE_BUTTON_DOWN, ev->button.x, ev->button.y);
+        else if (ev->button.button >= SDL_BUTTON_LEFT && ev->button.button <= SDL_BUTTON_RIGHT)
             queueMouse(ev->button.button - SDL_BUTTON_LEFT, ev->button.x, ev->button.y,
                        ev->type == SDL_EVENT_MOUSE_BUTTON_DOWN);
+        break;
+    case SDL_EVENT_MOUSE_MOTION:
+        pointerMoved(ev->motion.x, ev->motion.y);
         break;
     case SDL_EVENT_MOUSE_WHEEL:
         // As the system is set to scroll: SDL's y already has macOS's

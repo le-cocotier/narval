@@ -21,6 +21,7 @@
 #include "buffer/syntax_highlighter.h"
 #include "core/terminal.h"
 #include "base/utf8.h"
+#include "os/os.h"
 
 /**
  * @brief The id of the "*" (global) prefix, looked up by name and cached.
@@ -446,6 +447,32 @@ int editorMouseFocusPane(void) {
 }
 
 /**
+ * @brief The character under the last mouse report, as a position in
+ * `buf` as shown in `pane`: past the end of a line, its end; below the last
+ * line, the last line; on the line-number gutter, the first column shown.
+ * @details The row is not clamped to the pane: a drag above or below it
+ * lands one line outside the view, which scrolls it (editorScroll()).
+ */
+static void mouseTarget(const EditorPane *pane, const struct buffer_t *buf, int *y, int *x) {
+  int row = E.mouse_row - pane->origin_y;
+  int column = E.mouse_col - pane->origin_x - editorGutterWidth(buf);
+
+  if (row < 0)
+    row = -1;
+  else if (row > pane->height)
+    row = pane->height;
+  *y = row + pane->y_offset;
+  if (*y > buf->numrows - 1)
+    *y = buf->numrows - 1;
+  if (*y < 0)
+    *y = 0;
+  if (column < 0)
+    column = 0;
+  column += pane->x_offset;
+  *x = utf8IndexAtColumn(buf->row[*y].characters, buf->row[*y].size, column);
+}
+
+/**
  * @brief Focuses the pane under the last mouse report and puts the cursor
  * on the character there: past the end of a line, at its end; below the
  * last line, on the last line; on the line-number gutter, at the first
@@ -458,8 +485,6 @@ void editorMouseSetCursor(void) {
   int sticky_rows[STICKY_MAX];
   int sticky_n;
   int pane_row;
-  int column;
-  int y;
 
   if (!editorMouseFocusPane())
     return;
@@ -476,24 +501,188 @@ void editorMouseSetCursor(void) {
     buf->x = 0;
     return;
   }
-  y = pane_row + active->y_offset;
-  if (y > buf->numrows - 1)
-    y = buf->numrows - 1;
-  column = E.mouse_col - active->origin_x - editorGutterWidth(buf);
-  if (column < 0)
-    column = 0;
-  column += active->x_offset;
-
   // The target is on screen (or the line end left of it), so
   // editorScroll() walks the cursor there without scrolling.
-  buf->y = y;
-  buf->x = utf8IndexAtColumn(buf->row[y].characters, buf->row[y].size, column);
+  mouseTarget(active, buf, &buf->y, &buf->x);
+}
+
+// What a drag extends by: characters, words (after a double click), lines
+// (after a triple click).
+enum { SELECT_NONE, SELECT_CHARS, SELECT_WORDS, SELECT_LINES };
+
+// The selection a press started, which dragging grows. The range is the
+// unit first selected (a word, a line, or the point clicked), in document
+// order.
+static struct {
+  int mode;
+  int buffer_id;
+  int from_y, from_x, to_y, to_x;
+  // For telling a double click from two single ones.
+  int last_row, last_col, last_buffer_id, count;
+  long long last_ms;
+} s_select;
+
+// Whether a is before b in the document.
+static int positionBefore(const int ay, const int ax, const int by, const int bx) {
+  return ay < by || (ay == by && ax < bx);
+}
+
+// 0 blank, 1 part of a word, 2 punctuation: a double click takes a run of
+// one kind.
+static int charClass(const Utf8Char *c) {
+  if (c->length == 1 && (c->character[0] == ' ' || c->character[0] == '\t'))
+    return 0;
+  return is_word_char(c) ? 1 : 2;
+}
+
+/**
+ * @brief The unit of `mode` that holds the position (y, x): the point
+ * itself, the word or run of blanks or punctuation around it, or its whole
+ * line, newline included except on the last line.
+ */
+static void selectionUnit(const struct buffer_t *buf, const int mode, const int y, const int x,
+                          int *from_y, int *from_x, int *to_y, int *to_x) {
+  const Row *row = &buf->row[y];
+  int start = x;
+  int end = x;
+
+  *from_y = *to_y = y;
+  if (mode == SELECT_LINES) {
+    *from_x = 0;
+    if (y + 1 < buf->numrows) {
+      *to_y = y + 1;
+      *to_x = 0;
+    } else {
+      *to_x = row->size;
+    }
+    return;
+  }
+  if (mode == SELECT_WORDS && row->size > 0) {
+    int cls;
+    if (start >= row->size)
+      start = end = row->size - 1;
+    cls = charClass(&row->characters[start]);
+    while (start > 0 && charClass(&row->characters[start - 1]) == cls)
+      start--;
+    while (end < row->size && charClass(&row->characters[end]) == cls)
+      end++;
+    *from_x = start;
+    *to_x = end;
+    return;
+  }
+  *from_x = *to_x = x;
+}
+
+// Selects from (from_y, from_x) with the cursor at (to_y, to_x): the mark
+// at the first, point at the second. Nothing is selected when they match.
+static void selectRange(struct buffer_t *buf, const int from_y, const int from_x, const int to_y,
+                        const int to_x) {
+  buf->mark_y = from_y;
+  buf->mark_x = from_x;
+  buf->y = to_y;
+  buf->x = to_x;
+  buf->mark_active = from_y != to_y || from_x != to_x;
+}
+
+/**
+ * @brief A left button press: places the cursor, and starts a selection a
+ * drag will grow. A double click selects the word, a triple click the line,
+ * Shift+click extends the selection (or the region from the cursor) to the
+ * pointer.
+ */
+static void mouseClick(void) {
+  EditorPane *active;
+  struct buffer_t *buf;
+  int sticky_rows[STICKY_MAX];
+  int y;
+  int x;
+  int unit[4];
+  const long long now = os_monotonic_ms();
+  const int shift = (E.mouse_mods & KEY_MOD_SHIFT) != 0;
+
+  s_select.mode = SELECT_NONE;
+  if (!editorMouseFocusPane())
+    return;
+  active = splitScreenGetActivePane();
+  buf = bufferFindById(active->buffer_id);
+  if (!buf || buf->type == TERMINAL_BUFF || buf->numrows == 0)
+    return;
+
+  if (editorPaneStickyRows(active, buf, sticky_rows) > E.mouse_row - active->origin_y) {
+    buf->mark_active = 0;
+    editorMouseSetCursor();
+    return;
+  }
+  mouseTarget(active, buf, &y, &x);
+
+  // The count goes 1, 2, 3 and back to 1.
+  if (s_select.last_buffer_id == buf->buffer_id && s_select.last_row == E.mouse_row &&
+      s_select.last_col == E.mouse_col && now - s_select.last_ms <= MOUSE_MULTI_CLICK_MS)
+    s_select.count = s_select.count % 3 + 1;
+  else
+    s_select.count = 1;
+  s_select.last_buffer_id = buf->buffer_id;
+  s_select.last_row = E.mouse_row;
+  s_select.last_col = E.mouse_col;
+  s_select.last_ms = now;
+  s_select.buffer_id = buf->buffer_id;
+
+  if (s_select.count == 1 && shift) {
+    // The selection's far end stays where it was: the mark, or the cursor
+    // if there was none.
+    if (!buf->mark_active) {
+      buf->mark_y = buf->y;
+      buf->mark_x = buf->x;
+    }
+    s_select.mode = SELECT_CHARS;
+    s_select.from_y = s_select.to_y = buf->mark_y;
+    s_select.from_x = s_select.to_x = buf->mark_x;
+    selectRange(buf, buf->mark_y, buf->mark_x, y, x);
+    return;
+  }
+
+  s_select.mode = s_select.count == 1 ? SELECT_CHARS
+                  : s_select.count == 2 ? SELECT_WORDS
+                                        : SELECT_LINES;
+  selectionUnit(buf, s_select.mode, y, x, &unit[0], &unit[1], &unit[2], &unit[3]);
+  s_select.from_y = unit[0];
+  s_select.from_x = unit[1];
+  s_select.to_y = unit[2];
+  s_select.to_x = unit[3];
+  selectRange(buf, unit[0], unit[1], unit[2], unit[3]);
+}
+
+/**
+ * @brief The pointer moved with the left button down: the selection runs
+ * from where the press began (a whole word or line after a double or triple
+ * click) to the pointer, in the pane the press was in however far the
+ * pointer has gone since.
+ */
+static void mouseDrag(void) {
+  EditorPane *active = splitScreenGetActivePane();
+  struct buffer_t *buf = bufferFindById(active->buffer_id);
+  int y;
+  int x;
+  int unit[4];
+
+  if (s_select.mode == SELECT_NONE || !buf || buf->buffer_id != s_select.buffer_id ||
+      buf->numrows == 0)
+    return;
+  mouseTarget(active, buf, &y, &x);
+  selectionUnit(buf, s_select.mode, y, x, &unit[0], &unit[1], &unit[2], &unit[3]);
+  if (positionBefore(y, x, s_select.from_y, s_select.from_x))
+    // Dragged back over the start: the other end of the first unit is the
+    // mark, the cursor the start of the unit under the pointer.
+    selectRange(buf, s_select.to_y, s_select.to_x, unit[0], unit[1]);
+  else
+    selectRange(buf, s_select.from_y, s_select.from_x, unit[2], unit[3]);
 }
 
 /**
  * @brief What a mouse key does when no keybind claims it: the wheel
  * scrolls the pane under the pointer (focusing it), a left click places
- * the cursor, anything else is dropped.
+ * the cursor and a drag selects (see mouseClick()), anything else is
+ * dropped.
  */
 static void mouseDefault(const unsigned char key) {
   switch (key) {
@@ -506,7 +695,10 @@ static void mouseDefault(const unsigned char key) {
       editorScrollView(MOUSE_SCROLL_LINES);
     break;
   case MOUSE_LEFT:
-    editorMouseSetCursor();
+    mouseClick();
+    break;
+  case MOUSE_DRAG:
+    mouseDrag();
     break;
   default:
     break;

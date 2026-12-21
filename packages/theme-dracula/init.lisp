@@ -19,3 +19,11 @@
 (editor-set-theme-color "status-bar-background" 68 71 90)
 (editor-set-theme-color "status-bar-accent" 40 42 54)
 (editor-set-theme-color "status-bar-accent-background" 189 147 249)
+;; The names a language server tells apart (semantic tokens), and the other
+;; uses of the word under the cursor, read and written.
+(editor-set-theme-color "function" 80 250 123)
+(editor-set-theme-color "parameter" 255 184 108)
+(editor-set-theme-color "property" 150 170 240)
+(editor-set-theme-color "constant" 255 146 114)
+(editor-set-theme-color "highlight-background" 62 82 120)
+(editor-set-theme-color "highlight-write-background" 110 70 90)

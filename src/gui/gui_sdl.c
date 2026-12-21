@@ -1041,6 +1041,15 @@ static void drawRowPart(const Row *line, const int row, const int from, const in
             setColor(fg);
             SDL_RenderFillRect(G.renderer, &underline);
         }
+        if (attr.strike)
+        {
+            underline.x = (float) (G.pad + col * G.cell_w);
+            underline.y = (float) (G.pad + row * G.cell_h + G.cell_h / 2);
+            underline.w = (float) (width * G.cell_w);
+            underline.h = G.scale > 1.5f ? 2.0f : 1.0f;
+            setColor(fg);
+            SDL_RenderFillRect(G.renderer, &underline);
+        }
         last_col = col;
         col += width;
     }

@@ -189,6 +189,21 @@ static void testColors(void) {
   bufferFree(buf);
 }
 
+// Struck through (SGR 9, 29): how the editor draws a deprecated name.
+static void testStrikethrough(void) {
+  Buffer *buf = terminalBuffer();
+  feed(buf, "a\x1b[9mb\x1b[1mc\x1b[29md\x1b[9me\x1b[0mf");
+  CHECK_INT(buf->row[0].attrs[0].strike, 0);
+  CHECK_INT(buf->row[0].attrs[1].strike, 1);
+  CHECK_INT(buf->row[0].attrs[2].strike, 1);
+  CHECK_INT(buf->row[0].attrs[2].bold, 1);
+  CHECK_INT(buf->row[0].attrs[3].strike, 0);
+  CHECK_INT(buf->row[0].attrs[3].bold, 1);
+  CHECK_INT(buf->row[0].attrs[4].strike, 1);
+  CHECK_INT(buf->row[0].attrs[5].strike, 0);
+  bufferFree(buf);
+}
+
 static void testAlternateScreen(void) {
   // vim, less, htop: the alternate screen starts blank, and leaving it
   // brings back the shell's screen and cursor as they were.
@@ -363,6 +378,7 @@ int main(void) {
   testCharsetDesignation();
   testWideCharacterColumns();
   testColors();
+  testStrikethrough();
   testAlternateScreen();
   testScrollRegion();
   testInsertDeleteLines();

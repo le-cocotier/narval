@@ -333,7 +333,7 @@ static void rowToScrollback(Row* row)
     for (i = 0; i < row->size; i++) // attrs[size] isn't always set
     {
         a = &row->attrs[i];
-        if (a->fg || a->bg || a->bold || a->underline || a->reverse || a->italic || a->dim)
+        if (a->fg || a->bg || a->bold || a->underline || a->reverse || a->italic || a->dim || a->strike)
             return;
     }
     gfree(row->attrs);
@@ -734,10 +734,12 @@ static void applySgr(TermParserState* ts, int* i)
     else if (p == 3) ts->current_attr.italic = 1;
     else if (p == 4) ts->current_attr.underline = 1;
     else if (p == 7) ts->current_attr.reverse = 1;
+    else if (p == 9) ts->current_attr.strike = 1;
     else if (p == 22) ts->current_attr.bold = ts->current_attr.dim = 0;
     else if (p == 23) ts->current_attr.italic = 0;
     else if (p == 24) ts->current_attr.underline = 0;
     else if (p == 27) ts->current_attr.reverse = 0;
+    else if (p == 29) ts->current_attr.strike = 0;
     else if (p >= 30 && p <= 37) ts->current_attr.fg = (unsigned int) (p - 30) + 1;
     else if (p == 39) ts->current_attr.fg = 0;
     else if (p >= 40 && p <= 47) ts->current_attr.bg = (unsigned int) (p - 40) + 1;

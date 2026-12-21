@@ -31,6 +31,7 @@ static void appendSgrFor(char* out, int* pos, const int buf_size, const TermCell
     if (a.italic)    n += snprintf(codes + n, sizeof(codes) - n, ";3");
     if (a.underline) n += snprintf(codes + n, sizeof(codes) - n, ";4");
     if (a.reverse)   n += snprintf(codes + n, sizeof(codes) - n, ";7");
+    if (a.strike)    n += snprintf(codes + n, sizeof(codes) - n, ";9");
     n += appendColor(codes + n, (int) sizeof(codes) - n, 30, a.fg);
     n += appendColor(codes + n, (int) sizeof(codes) - n, 40, a.bg);
     snprintf(codes + n, sizeof(codes) - n, "m");
@@ -78,7 +79,7 @@ char* termRenderRow(const Row* row, int* length, int x_offset, int width)
         if (attr.fg != last_attr.fg || attr.bg != last_attr.bg ||
             attr.bold != last_attr.bold || attr.underline != last_attr.underline ||
             attr.reverse != last_attr.reverse || attr.italic != last_attr.italic ||
-            attr.dim != last_attr.dim)
+            attr.dim != last_attr.dim || attr.strike != last_attr.strike)
         {
             appendSgrFor(result, &pos, buf_size, attr);
             last_attr = attr;

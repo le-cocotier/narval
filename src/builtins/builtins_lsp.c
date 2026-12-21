@@ -13,6 +13,7 @@
 #include "base/galloc.h"
 #include "core/input.h"
 #include "base/project_files.h"
+#include "project/jumplist.h"
 #include "ui/split_screen.h"
 #include "base/utils.h"
 #include "core/data.h"
@@ -165,6 +166,7 @@ Lisp lspReferences(Lisp args, LispError *e, LispContext ctx) {
   if (!buf)
     return lisp_null();
 
+  jumpPush(); // the list opens in *search*: CTRL-o comes back to here
   lspRequestReferences(lsp, buf, buf->y, buf->x);
   return lisp_null();
 }
@@ -234,6 +236,7 @@ Lisp lspWorkspaceSymbols(Lisp args, LispError *e, LispContext ctx) {
     return lisp_null();
   }
 
+  jumpPush(); // the list opens in *search*: CTRL-o comes back to here
   if (lisp_is_pair(args) && lisp_type(lisp_car(args)) == LISP_STRING) {
     lspRequestWorkspaceSymbols(lsp, lisp_string(lisp_car(args)));
     return lisp_null();
@@ -370,6 +373,7 @@ Lisp lspDiagnostics(Lisp args, LispError *e, LispContext ctx) {
   (void)args;
   (void)e;
   (void)ctx;
+  jumpPush(); // the list opens in *search*: CTRL-o comes back to here
   lspShowDiagnosticsList();
   return lisp_null();
 }

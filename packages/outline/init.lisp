@@ -1,5 +1,5 @@
 ;; ─── Outline ────────────────────────────────────────────────────────────────
-;; (add-package "outline") — CTRL-o opens a popup listing every top-level
+;; (add-package "outline") — CTRL-x p O opens a popup listing every top-level
 ;; definition in the current buffer; ENTER jumps the cursor to it, ESC
 ;; dismisses without moving anything.
 ;;
@@ -109,4 +109,5 @@
                       '()
                       #t))
 
-(map-key "CTRL-o" editor-outline "no-prefix")
+;; Not CTRL-o: that is the jump list's "back" (see config/init.lisp).
+(map-key "O" editor-outline "project")

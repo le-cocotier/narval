@@ -113,7 +113,8 @@ struct lsp_client_t
 typedef struct
 {
     char label[128]; // display text  e.g. "printf"
-    char insertText[128]; // textEdit.newText when the server sent one
+    char insertText[512]; // textEdit.newText when the server sent one (a snippet's source, when `snippet`)
+    int snippet;          // insertTextFormat 2: insertText is snippet syntax ($1, ${2:name}), see snippet.h
     char detail[64]; // type/sig hint e.g. "int (const char *, ...)"
     int kind; // LSP CompletionItemKind (1=Text,2=Method,3=Function…)
     // The range the server wants insertText to replace (textEdit.range, or

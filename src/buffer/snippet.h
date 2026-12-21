@@ -17,6 +17,7 @@
  */
 
 #include "buffer/buffer_types.h"
+#include "buffer/snippet_types.h"
 
 // One tab stop, in characters from the start of the expanded text.
 typedef struct {

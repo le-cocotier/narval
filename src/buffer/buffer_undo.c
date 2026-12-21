@@ -7,6 +7,7 @@
 
 #include "buffer/buffer.h"
 #include "buffer/buffer_internal.h"
+#include "buffer/snippet.h"
 #include "core/editor_op.h"
 #include "base/galloc.h"
 #include "base/project_files.h"
@@ -110,6 +111,7 @@ void undoRecord(struct buffer_t *buf, const UndoKind kind, const int row,
   buf->undo_last_kind = kind;
   buf->undo_last_row = row;
   buf->undo_last_col = col;
+  snippetNoteEdit(buf, kind, row, col, NULL); // the tab stops of a live snippet follow the text
 }
 
 void bufferUndoGroupBegin(struct buffer_t *buf) {
@@ -146,6 +148,7 @@ void undoRecordText(struct buffer_t *buf, const UndoKind kind,
   // Typing right after a paste starts its own group.
   buf->undo_group_open = 0;
   buf->undo_last_kind = kind;
+  snippetNoteEdit(buf, kind, row, col, text); // `text` now belongs to the stack, which still holds it
 }
 
 /**

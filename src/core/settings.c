@@ -43,6 +43,8 @@ static Setting s_settings[] = {
      "Show the keys under a pending prefix (CTRL-x ...) and M-x matches."},
     {"LSP-SIGNATURE-HELP", SETTING_BOOL, 1, 0, &E.constantes.LSP_SIGNATURE_HELP,
      "Show the called function's signature when \"(\" or \",\" is typed."},
+    {"LSP-SNIPPETS", SETTING_BOOL, 1, 0, &E.constantes.LSP_SNIPPETS,
+     "Accept completions with tab stops (function arguments, ...): TAB moves between them. Read when a server starts."},
     {"AUTOSAVE-INTERVAL", SETTING_INT, 15, 0, &E.constantes.AUTOSAVE_INTERVAL,
      "Seconds between autosave copies of modified files (~/.narval/autosave/); 0 turns it off."},
     {"STICKY-SCROLL", SETTING_BOOL, 1, 0, &E.constantes.STICKY_SCROLL,

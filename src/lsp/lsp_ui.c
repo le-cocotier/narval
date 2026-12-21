@@ -584,6 +584,10 @@ void lspParseCompletion(const char *json, CompletionPopup *popup,
     cJSON *line_it;
     cJSON *scol_it;
     cJSON *ecol_it;
+    cJSON *defaults;
+    cJSON *format;
+    int default_format = 1;
+    int is_snippet;
     if (!typed) typed = "";
     popup->count    = 0;
     popup->selected = 0;
@@ -600,6 +604,13 @@ void lspParseCompletion(const char *json, CompletionPopup *popup,
                  ? result
                  : cJSON_GetObjectItem(result, "items");
     if (!items) { lspMessageFree(root); return; }
+
+    // insertTextFormat: 1 plain text, 2 snippet. A server may state it once
+    // for the whole list, in itemDefaults, instead of on every item.
+    defaults = cJSON_IsObject(result) ? cJSON_GetObjectItem(result, "itemDefaults") : NULL;
+    format = defaults ? cJSON_GetObjectItem(defaults, "insertTextFormat") : NULL;
+    if (format && cJSON_IsNumber(format))
+        default_format = format->valueint;
 
     // The popup holds COMPLETION_MAX_ITEMS, and which ones make it matters.
     // clangd filters and ranks on its side, so its list is already the
@@ -674,13 +685,21 @@ void lspParseCompletion(const char *json, CompletionPopup *popup,
             ci->edit_end_col = ecol_it->valueint;
         }
 
+        // The format describes textEdit.newText or insertText; the label
+        // that stands in when there is neither is plain text.
+        is_snippet = 1;
         if (ci->has_edit)
             raw_insert = new_text->valuestring;
         else if (insertText && cJSON_IsString(insertText))
             raw_insert = insertText->valuestring;
-        else
+        else {
             raw_insert = raw_label;
-        strncpy(ci->insertText, raw_insert, 127);
+            is_snippet = 0;
+        }
+        format = cJSON_GetObjectItem(item, "insertTextFormat");
+        ci->snippet = is_snippet &&
+                      (format && cJSON_IsNumber(format) ? format->valueint : default_format) == 2;
+        strncpy(ci->insertText, raw_insert, sizeof(ci->insertText) - 1);
 
         if (!kind)
             ci->kind = 0;

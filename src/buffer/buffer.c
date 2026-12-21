@@ -10,6 +10,7 @@
 
 #include "buffer/buffer.h"
 #include "buffer/buffer_internal.h"
+#include "buffer/snippet.h"
 #include "term/ansi_parser.h"
 #include "core/autosave.h"
 #include "dap/breakpoints.h"
@@ -1019,6 +1020,7 @@ void bufferInsertChar(Utf8Char *character) {
   // directly, regardless of which prefix let the call through.
   if (buf->type == TERMINAL_BUFF)
     return;
+  snippetReplaceSelection(buf); // typing over a selected snippet placeholder replaces it
   if (buf->y == buf->numrows) {
     END_OF_STRING(end_string);
     bufferInsertRow(buf, buf->numrows, &end_string, 0);
@@ -1041,6 +1043,10 @@ void bufferDelChar(void) {
 
   // See bufferInsertChar()'s comment — same reasoning, same risk.
   if (buf->type == TERMINAL_BUFF)
+    return;
+
+  // BACKSPACE on a selected snippet placeholder deletes the placeholder.
+  if (snippetReplaceSelection(buf))
     return;
 
   /* Nothing to delete */

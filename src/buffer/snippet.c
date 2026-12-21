@@ -7,6 +7,7 @@
 #include "buffer/snippet.h"
 
 #include "base/galloc.h"
+#include "base/utf8.h"
 #include "base/utils.h"
 #include "buffer/buffer.h"
 #include "buffer/buffer_internal.h"
@@ -556,8 +557,8 @@ static char *indentOf(const Row *row, const int limit) {
   return indent;
 }
 
-int snippetInsert(struct buffer_t *buf, const int start_row, const int start_col, const int end_row,
-                  const int end_col, const char *src) {
+int snippetInsert(struct buffer_t *buf, int start_row, int start_col, const int end_row, const int end_col,
+                  const char *src) {
   Snippet snippet;
   SnippetVars vars;
   char *indent = NULL;
@@ -565,14 +566,28 @@ int snippetInsert(struct buffer_t *buf, const int start_row, const int start_col
   char *slash;
   char *filename = NULL;
   char *directory = NULL;
+  Utf8Char empty[1];
   int row = start_row;
   int col = start_col;
   if (!buf || !src || buf->state == READ_ONLY || buf->type == TERMINAL_BUFF)
     return 0;
+  if (buf->numrows == 0) {
+    // bufferApplyTextEdit() works on existing rows.
+    memset(empty, 0, sizeof(empty));
+    bufferInsertRow(buf, 0, empty, 0);
+  }
+  // The same clamping bufferApplyTextEdit() does, so that the stops are computed for where the text really lands.
   if (row < 0)
     row = 0;
-  if (row < buf->numrows)
-    indent = indentOf(&buf->row[row], col);
+  if (row >= buf->numrows)
+    row = buf->numrows - 1;
+  if (col < 0)
+    col = 0;
+  if (col > buf->row[row].size)
+    col = buf->row[row].size;
+  start_row = row;
+  start_col = col;
+  indent = indentOf(&buf->row[row], col);
 
   memset(&vars, 0, sizeof(vars));
   if (buf->fullname) {
@@ -603,7 +618,9 @@ int snippetInsert(struct buffer_t *buf, const int start_row, const int start_col
   gfree(directory);
 
   snippetEnd(); // its stops would be adjusted for this very edit
+  buf->undo_group_open = 0; // a step of its own: it doesn't merge into the typing before it
   bufferApplyTextEdit(buf, start_row, start_col, end_row, end_col, snippet.text);
+  buf->undo_group_open = 0;
   if (snippet.count > 1) {
     snippetBegin(buf, start_row, start_col, &snippet);
   } else {

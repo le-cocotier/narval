@@ -1,6 +1,7 @@
 #include "core/input.h"
 #include "core/macro.h"
 #include "buffer/buffer.h"
+#include "buffer/snippet.h"
 #include "builtins/builtins.h"
 #include "lsp/completion.h"
 #include "core/data.h"
@@ -649,6 +650,12 @@ void editorProcessKeypress() {
       E.dirty += b->dirty;
       b = b->next;
     } while (b->buffer_id != first_buffer_id);
+  }
+
+  // TAB / SHIFT-TAB move through the stops of a snippet being filled in.
+  if (E.prefix_state == 0 && snippetHandleKey(buf, keyToString(c))) {
+    gfree(c);
+    return;
   }
 
   if (executeKeyBind(keyToString(c))) {

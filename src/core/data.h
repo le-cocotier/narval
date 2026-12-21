@@ -19,6 +19,7 @@
 #include "lsp/lsp_types.h"
 #include "ui/popup_types.h"
 #include "buffer/buffer_types.h"
+#include "buffer/snippet_types.h"
 
 
 /**
@@ -125,6 +126,11 @@ typedef struct editor_config_t
 
     Buffer *buffers;
     int number_of_buffer;
+
+    // Per window (daemon.c's ClientView): where jumps came from (jumplist.c),
+    // and the snippet being tabbed through (snippet.c).
+    JumpList jumps;
+    SnippetSession snippet;
 
     Theme theme;
 

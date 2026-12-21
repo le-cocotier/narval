@@ -9,6 +9,7 @@
 #include "lsp/completion.h"
 #include "lsp/lsp_internal.h"
 #include "builtins/builtins.h"
+#include "buffer/snippet.h"
 #include "base/debug_log.h"
 #include "base/define.h"
 #include "core/editor_op.h"
@@ -16,6 +17,7 @@
 #include "ui/list_popup.h"
 #include "lsp/lsp_ui.h"
 #include "base/project_files.h"
+#include "project/jumplist.h"
 #include "project/project_search.h"
 #include "ui/split_screen.h"
 #include "buffer/syntax_highlighter.h"
@@ -117,6 +119,7 @@ static void lspJumpToUri(const char *uri, const int line, const int character)
     if (!lspUriToPath(uri, local, sizeof(local)))
         return; // not a local file — nothing this editor can open
 
+    jumpPush(); // CTRL-o comes back here
     buffer_id = lsp_find_buffer_id_by_uri(uri);
     if (buffer_id < 0)
     {
@@ -1259,6 +1262,8 @@ void lspAcceptCompletion(struct buffer_t *buf, const CompletionItem *item)
     if (end_col > row->size)
         end_col = row->size;
 
+    if (item->snippet && snippetInsert(buf, buf->y, start_col, buf->y, end_col, item->insertText))
+        return; // inserted with its tab stops: the cursor is on the first one
     bufferApplyTextEdit(buf, buf->y, start_col, buf->y, end_col, item->insertText);
 }
 
@@ -1368,19 +1373,6 @@ void lspRequestFormatting(LspClient *lsp, struct buffer_t *buf)
 
 void lspGotoLocation(const char *path, const int line, const int col)
 {
-    const int buffer_id = projectSearchOpenFile(path);
-    struct buffer_t *buf;
-    if (buffer_id < 0)
-    {
-        editorSetStatusMessage("Couldn't open %s", path);
-        return;
-    }
-    bufferSwitch(buffer_id);
-    buf = bufferFindById(buffer_id);
-    if (!buf)
-        return;
-    buf->y = line < 0 ? 0 : (line >= buf->numrows ? (buf->numrows > 0 ? buf->numrows - 1 : 0) : line);
-    buf->x = col < 0 ? 0 : col;
-    if (buf->numrows > 0 && buf->x > buf->row[buf->y].size)
-        buf->x = buf->row[buf->y].size;
+    jumpPush(); // CTRL-o comes back here
+    jumpGoto(path, line, col);
 }

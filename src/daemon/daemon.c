@@ -39,6 +39,7 @@
 
 #include "core/autosave.h"
 #include "buffer/buffer.h"
+#include "buffer/snippet.h"
 #include "builtins/builtins.h"
 #include "core/config_load.h"
 #include "daemon/daemon_frame.h"
@@ -52,6 +53,7 @@
 #include "core/lisp_gc.h"
 #include "os/os.h"
 #include "core/output.h"
+#include "project/jumplist.h"
 #include "project/project.h"
 #include "term/screen_diff.h"
 #include "core/settings.h"
@@ -105,6 +107,9 @@ typedef struct
     char **prompt_matches;
     int prompt_match_count;
     int prompt_match_selected;
+    // The window's jump list and the snippet it is filling in.
+    JumpList jumps;
+    SnippetSession snippet;
     ScreenCache cache;
 } ClientView;
 
@@ -176,6 +181,8 @@ static void viewSave(ClientView *v) {
   v->which_key_since = E.which_key_since;
   v->current_project = E.current_project;
   v->constantes = E.constantes;
+  v->jumps = E.jumps;
+  v->snippet = E.snippet;
   projectSwapLastBuffer(&v->project_last_buffer);
   editorSwapScreenCache(&v->cache);
 }
@@ -205,6 +212,8 @@ static void viewLoad(ClientView *v) {
   E.which_key_since = v->which_key_since;
   E.current_project = v->current_project;
   E.constantes = v->constantes;
+  E.jumps = v->jumps;
+  E.snippet = v->snippet;
   projectSwapLastBuffer(&v->project_last_buffer);
   editorSwapScreenCache(&v->cache);
 }
@@ -221,6 +230,8 @@ static void viewFree(ClientView *v) {
   gfree(v->file_finder.root);
   gfree(v->cache.frame);
   screenDiffFreeSaved(v->cache.diff);
+  jumpListFree(&v->jumps);
+  snippetFreeSession(&v->snippet);
   memset(v, 0, sizeof(*v));
 }
 

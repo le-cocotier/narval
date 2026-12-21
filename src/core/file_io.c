@@ -363,7 +363,14 @@ static int writeRows(const struct buffer_t* buffer, FILE* fd, char* err,
  */
 void editorSave() {
   EditorPane *active = splitScreenGetActivePane();
-  struct buffer_t *buffer = bufferFindById(active->buffer_id);
+  editorSaveBuffer(bufferFindById(active->buffer_id));
+}
+
+/**
+ * @brief editorSave() for any buffer, not just the active pane's: what the
+ * build runner calls to save the project's modified files before it starts.
+ */
+void editorSaveBuffer(struct buffer_t *buffer) {
   FILE *fd;
   char *string_path = NULL;
   char *tmp_path = NULL;
@@ -377,7 +384,7 @@ void editorSave() {
   // EXPLORER_BUFF has no real fullname (NULL) — it's generated content,
   // not a file, so there's nothing sensible to write. A terminal's
   // fullname is the placeholder "term", not a file either.
-  if (buffer->type != FILE_BUFF) {
+  if (!buffer || buffer->type != FILE_BUFF) {
     editorSetStatusMessage("Not a file — nothing to save");
     return;
   }

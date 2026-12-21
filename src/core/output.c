@@ -23,6 +23,7 @@
 #include "ui/which_key.h"
 #include "term/screen_diff.h"
 #include "ui/split_screen.h"
+#include "project/compile.h"
 #include "buffer/syntax_highlighter.h"
 #include "term/term_render.h"
 #include "base/utf8.h"
@@ -415,6 +416,7 @@ static void editorDrawPane(struct abuf *ab, EditorPane *pane) {
   char *hinted;
   const Diagnostic *diag;
   char *debug_path;
+  const char *row_tone;
 
   if (pane == NULL || pane->buffer_id < 0)
     return;
@@ -633,6 +635,10 @@ static void editorDrawPane(struct abuf *ab, EditorPane *pane) {
             line_len = hinted_len;
             span.columns = hinted_cols;
           }
+          // *compilation*: errors, warnings and notes in their own colours.
+          row_tone = compileRowColor(buf, file_row);
+          if (row_tone)
+            abAppend(ab, row_tone, (int) strlen(row_tone));
           abAppend(ab, line, line_len);
           gfree(line);
           line = NULL;

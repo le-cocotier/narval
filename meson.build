@@ -135,6 +135,7 @@ src_files = files(
   'src/project/project.c',
   'src/project/project_search.c',
   'src/project/compile_parse.c',
+  'src/project/compile.c',
   'src/ui/file_finder.c',
   'src/project/packages.c',
   'src/buffer/replace.c',

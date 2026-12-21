@@ -10,6 +10,7 @@
 #include "process/pty_session.h"
 #include "builtins/builtins.h"
 #include "core/data.h"
+#include "project/compile.h"
 #include <stdlib.h>
 #include <string.h>
 
@@ -886,6 +887,7 @@ void splitScreenLinesShifted(const struct buffer_t *buf, const int at,
                              const int delta) {
   EditorPane *pane;
   int i;
+  compileLinesShifted(buf, at, delta); // the build's errors in this file move too
   for (i = 0; i < E.layout.num_panes; i++) {
     pane = &E.layout.panes[i];
     if (pane->id == buf->cursor_pane ||

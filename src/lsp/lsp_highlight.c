@@ -957,7 +957,9 @@ static int send_request(LspClient *lsp, const Buffer *buf, const char *method, c
     cJSON *req;
     char *msg;
     int id;
-    if (!slot)
+    // A request the client can't keep track of would be sent again at
+    // every tick, to a server that is already behind.
+    if (!slot || lsp->pending_count >= LSP_MAX_PENDING)
     {
         cJSON_Delete(params);
         return 0;
@@ -1115,6 +1117,7 @@ static void tokens_refresh(Buffer *buf)
     const LspHighlightCaps *caps;
     LspClient *lsp;
     cJSON *params;
+    cJSON *range;
     char uri[PATH_MAX + 8];
     int first = 0;
     int last = 0;
@@ -1166,7 +1169,7 @@ static void tokens_refresh(Buffer *buf)
     cJSON_AddItemToObject(params, "textDocument", text_document_json(uri));
     if (ranged)
     {
-        cJSON *range = cJSON_CreateObject();
+        range = cJSON_CreateObject();
         cJSON_AddItemToObject(range, "start", position_json(first, 0));
         cJSON_AddItemToObject(range, "end", position_json(last, 0));
         cJSON_AddItemToObject(params, "range", range);
@@ -1241,7 +1244,13 @@ static void on_marks_answer(LspClient *lsp, const char *json)
     // The cursor moved off the word while the server thought: what is
     // under it now is for another answer.
     if (!cursor_in_marks(buf))
+    {
         marks_clear(st);
+        // Back on the word later, it is asked again; where it was asked
+        // for and nothing came back, it is not.
+        if (buf->x != st->asked_x || buf->y != st->asked_y)
+            st->asked_seq = 0;
+    }
 }
 
 // Whether the cursor is on, or just after, a word.

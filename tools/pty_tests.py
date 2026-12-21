@@ -1545,12 +1545,12 @@ HL_FUNCTION, HL_PARAMETER = 'c80a0a', '0ac80a'
 HL_READ, HL_WRITE = '0a0ac8', 'c8c80a'
 
 
-def highlight_editor(ed, mode, ext, env=None):
+def highlight_editor(ed, mode, ext, env=None, text=HIGHLIGHT_TEXT):
     """Starts narval on a file of a made-up language, served by
     tools/fake_highlight_ls.py: `mode` is the position encoding it uses."""
     ed.extra_env = dict(env or {}, FAKE_LS_LOG=ed.path('ls.log'))
     with open(ed.path('a.' + ext), 'w') as f:
-        f.write(HIGHLIGHT_TEXT)
+        f.write(text)
     with open(ed.path('.narval/packages/personal-config/init.lisp'), 'a') as f:
         f.write('\n(editor-set-theme-color "function" 200 10 10)\n'
                 '(editor-set-theme-color "parameter" 10 200 10)\n'
@@ -1722,6 +1722,42 @@ def lsp_highlight_utf16(binary, repo):
     lsp_highlight_session(binary, repo, 'utf16', 'lisp', env={'FAKE_LS_FAIL_ONCE': '1'})
 
 
+def lsp_highlight_range(binary, repo):
+    """A server that only answers for a range of rows (as one that can't do
+    a whole file does) is asked for the rows around the view, and again
+    once the view leaves them."""
+    with Narval(binary, repo, rows=14, cols=60) as ed:
+        highlight_editor(ed, 'utf8', 'zz', {'FAKE_LS_RANGE_ONLY': '1'},
+                         text=''.join('foo %d\n' % n for n in range(400)))
+        wait_cells(ed, lambda: tokens_drawn(ed), 'the first rows coloured')
+        with open(ed.path('ls.log')) as f:
+            ranges = re.findall(r'range (\d+)-(\d+)', f.read())
+        assert ranges and ranges[0][0] == '0' and 12 <= int(ranges[0][1]) < 100, ranges
+        # Far below what was asked for: the cursor goes there, the view follows.
+        ed.write('\x1b[B' * 250)
+        wait_cells(ed, lambda: bool(word_cells(ed, 'foo 25')) and all(
+            coloured(cells[:3], fg=HL_FUNCTION) for cells in word_cells(ed, 'foo 2')),
+            'the rows after the scroll coloured')
+        with open(ed.path('ls.log')) as f:
+            ranges = re.findall(r'range (\d+)-(\d+)', f.read())
+        assert int(ranges[-1][0]) > 100, ranges
+        ed.quit()
+
+
+def lsp_highlight_refresh(binary, repo):
+    """workspace/semanticTokens/refresh, sent while a tokens request is
+    being answered: that answer is not the latest, so the editor asks
+    again, and what the server now says shows with no edit."""
+    with Narval(binary, repo, rows=14, cols=60) as ed:
+        highlight_editor(ed, 'utf8', 'zz', {'FAKE_LS_REFRESH': '1'})
+        wait_cells(ed, lambda: tokens_drawn(ed), 'the tokens on screen')
+        wait_cells(ed, lambda: coloured(word_cells(ed, 'bar')[0], fg=HL_FUNCTION),
+                   '"bar" a function after the refresh')
+        with open(ed.path('ls.log')) as f:
+            assert f.read().count('semanticTokens') >= 2
+        ed.quit()
+
+
 def lsp_highlight_edit(binary, repo):
     """An edit while the server is answering: the old answer is for text
     that is gone, so it is thrown away rather than drawn on the wrong
@@ -1798,6 +1834,8 @@ TESTS = [
     ('lsp-highlight-utf8', lsp_highlight_utf8),
     ('lsp-highlight-utf16', lsp_highlight_utf16),
     ('lsp-highlight-edit', lsp_highlight_edit),
+    ('lsp-highlight-range', lsp_highlight_range),
+    ('lsp-highlight-refresh', lsp_highlight_refresh),
 ]
 
 

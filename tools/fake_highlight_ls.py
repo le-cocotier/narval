@@ -17,6 +17,10 @@ The environment says how it misbehaves:
   FAKE_LS_FAIL_ONCE=1      the first semanticTokens request gets ContentModified
   FAKE_LS_DELAY_AFTER=n    from the n+1st semanticTokens request on, the answer
                            comes FAKE_LS_DELAY_MS (default 1500) late
+  FAKE_LS_RANGE_ONLY=1     answers semanticTokens/range only (as a server that can't do whole
+                           files does); logged as "range first-last" (the rows asked for)
+  FAKE_LS_REFRESH=1        on the first tokens request, asks the editor for a refresh before
+                           answering, and from then on "bar" is a function too
   FAKE_LS_LOG=path         every request is logged there ("method line:col")
 """
 import json
@@ -30,6 +34,8 @@ LOG = os.environ.get('FAKE_LS_LOG')
 FAIL_ONCE = os.environ.get('FAKE_LS_FAIL_ONCE') == '1'
 DELAY_AFTER = int(os.environ.get('FAKE_LS_DELAY_AFTER', '-1'))
 DELAY_MS = int(os.environ.get('FAKE_LS_DELAY_MS', '1500'))
+RANGE_ONLY = os.environ.get('FAKE_LS_RANGE_ONLY') == '1'
+REFRESH = os.environ.get('FAKE_LS_REFRESH') == '1'
 
 docs = {}
 token_requests = 0
@@ -82,10 +88,14 @@ def log(text):
             f.write(text + '\n')
 
 
-def semantic_tokens(text):
+def semantic_tokens(text, first=0, last=None):
+    """The tokens of the rows [first, last), positions relative to the one
+    before (the first to the start of the document, as the protocol has it)."""
     data = []
     last_line = last_col = 0
     for number, line in enumerate(text.split('\n')):
+        if number < first or (last is not None and number >= last):
+            continue
         for m in WORD.finditer(line):
             word = m.group(0)
             kind = FUNCTIONS.get(word, 1 if word == 'baz' else 2)
@@ -142,7 +152,7 @@ def handle(msg):
             'inlayHintProvider': True,
             'semanticTokensProvider': {
                 'legend': {'tokenTypes': TYPES, 'tokenModifiers': ['deprecated']},
-                'full': True},
+                'full': not RANGE_ONLY, 'range': RANGE_ONLY},
         }
         if MODE == 'utf8':
             caps['positionEncoding'] = 'utf-8'
@@ -162,7 +172,21 @@ def handle(msg):
         if 0 <= DELAY_AFTER < token_requests:
             time.sleep(DELAY_MS / 1000.0)
         text = docs.get(params['textDocument']['uri'], '')
-        send({'jsonrpc': '2.0', 'id': ident, 'result': {'data': semantic_tokens(text)}})
+        data = semantic_tokens(text)
+        if REFRESH and token_requests == 1:
+            # What it says changes while this answer is on its way: the
+            # editor must not take the answer for the latest.
+            FUNCTIONS['bar'] = 0
+            send({'jsonrpc': '2.0', 'id': 'refresh-1',
+                  'method': 'workspace/semanticTokens/refresh'})
+        send({'jsonrpc': '2.0', 'id': ident, 'result': {'data': data}})
+    elif method == 'textDocument/semanticTokens/range':
+        token_requests += 1
+        rows = params['range']
+        log('range %d-%d' % (rows['start']['line'], rows['end']['line']))
+        text = docs.get(params['textDocument']['uri'], '')
+        send({'jsonrpc': '2.0', 'id': ident,
+              'result': {'data': semantic_tokens(text, rows['start']['line'], rows['end']['line'])}})
     elif method == 'textDocument/documentHighlight':
         pos = params['position']
         log('documentHighlight %d:%d' % (pos['line'], pos['character']))

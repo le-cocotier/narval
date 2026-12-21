@@ -34,6 +34,29 @@ src/dap/breakpoints.c). What's left after the first step:
 
 ---
 
+## Snippets and the jump list
+
+Snippets (src/buffer/snippet.c) and the jump list (src/project/jumplist.c). What's left after the
+first step:
+
+- [ ] **[feature]** Snippet variable and placeholder transforms (`${1/re/fmt/}`, `${TM_FILENAME/.../}`)
+  are parsed but ignored (they become an empty stop); `$CURRENT_YEAR`-style and `$CLIPBOARD`
+  variables expand to nothing. A mirror (`$1` twice) gets the first stop's text once and is not kept
+  in sync while it is edited.
+- [ ] **[feature]** A snippet is only offered through LSP completions and `(snippet-insert ...)`:
+  there is no snippet *library* (a prefix such as `for` expanding on TAB, per language, in a package).
+- [ ] **[debt]** The tab stops follow edits made by typing, deleting and text edits (the undo recorder
+  tells snippet.c), but an undo/redo, or anything that changes the text without being recorded, ends
+  the session. LSP positions are UTF-16 code units for the server; the snippet code counts characters,
+  as the rest of the LSP client does.
+- [ ] **[feature]** The jump list records LSP jumps and the `*search*` / diagnostics / references lists'
+  origin only. Searches, `editor-goto-line`, outline jumps and mouse clicks do not push; a package can
+  call `(jump-push)` first. It is per window and not saved between sessions.
+- [ ] **[debt]** CTRL-o moved from the outline package to the jump list: the outline is now `CTRL-x p O`
+  (Markdown files keep CTRL-o for their headings, so `CTRL-x p o` is back there).
+
+---
+
 ## Code structure
 
 The split into libraries (docs/SPLIT-PLAN.md): phases 0 to 3 are done

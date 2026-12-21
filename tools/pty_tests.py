@@ -1246,6 +1246,100 @@ echo "installed with $answer"
 """
 
 
+def start_fake_lsp(ed, extra_lisp='', log=None):
+    """Registers tools/fake_lsp_server.py for .zz files and answers the
+    start questions, so a .zz file has a running language server."""
+    server = os.path.join(ed.repo, 'tools', 'fake_lsp_server.py')
+    command = '"python3" "%s"' % server
+    if log:
+        command += ' "%s"' % log
+    with open(ed.path('.narval/packages/personal-config/init.lisp'), 'a') as f:
+        f.write('\n(lsp-server "zz" "zz" %s)\n%s\n' % (command, extra_lisp))
+
+
+def answer_fake_lsp_start(ed):
+    ed.wait_for('Start the python3 language server for this project? (y/n)')
+    ed.write('y\r')
+    ed.wait_for('Project root:')
+    ed.write('\r')
+    ed.pump(1.5)  # initialize
+
+
+def lsp_snippet_completion(binary, repo):
+    """A completion that is a snippet: accepting it inserts the text with the
+    first argument selected, TAB moves to the next one, typing replaces the
+    selected text, and the last TAB leaves the cursor after the call."""
+    with Narval(binary, repo, rows=30, cols=100) as ed:
+        log = ed.path('caps.json')
+        with open(ed.path('c.zz'), 'w') as f:
+            f.write('\n')
+        start_fake_lsp(ed, log=log)
+        ed.start('c.zz')
+        answer_fake_lsp_start(ed)
+        assert '"snippetSupport": true' in open(log).read(), open(log).read()
+        ed.keys('g', 'r', 'e')
+        ed.wait_for('greet')
+        ed.write('\r')  # accept
+        ed.wait_for('greet(name, times)')
+        ed.keys('\t')  # on to "times"
+        ed.keys('3')  # replaces it
+        ed.wait_for('greet(name, 3)')
+        ed.keys('\t', ';')  # past the ")"
+        ed.wait_for('greet(name, 3);')
+        assert not any('${' in line or '$1' in line for line in ed.text()), ed.text()
+        ed.quit()
+
+
+def lsp_snippets_off(binary, repo):
+    """(define LSP-SNIPPETS #f): the server is told snippets aren't
+    understood, and accepting a completion inserts plain text."""
+    with Narval(binary, repo, rows=30, cols=100) as ed:
+        log = ed.path('caps.json')
+        with open(ed.path('c.zz'), 'w') as f:
+            f.write('\n')
+        start_fake_lsp(ed, '(define LSP-SNIPPETS #f)', log=log)
+        ed.start('c.zz')
+        answer_fake_lsp_start(ed)
+        assert '"snippetSupport": false' in open(log).read(), open(log).read()
+        ed.keys('g', 'r', 'e')
+        ed.wait_for('greet')
+        ed.write('\r')
+        ed.pump(0.5)
+        ed.keys('!')
+        ed.wait_for('greet!')
+        ed.quit()
+
+
+def jump_list(binary, repo):
+    """Go to definition lands in another file; CTRL-o goes back to where the
+    cursor was and ALT-o forward again (CTRL-x p o / CTRL-x p i too)."""
+    with Narval(binary, repo, rows=30, cols=100) as ed:
+        with open(ed.path('a.zz'), 'w') as f:
+            f.write('alpha one\nalpha two\nalpha three\n')
+        with open(ed.path('b.zz'), 'w') as f:
+            f.write('beta one\nbeta two\nbeta three\n')
+        start_fake_lsp(ed)
+        ed.start('a.zz')
+        answer_fake_lsp_start(ed)
+        ed.keys('\x1b[B', '\x1b[B')  # down to "alpha three"
+        ed.keys(CTRL_X, 'p', 'd', delay=0.3)  # definition: b.zz, line 3
+        ed.wait_for('beta three')
+        assert not any('alpha one' in line for line in ed.text()), ed.text()
+        ed.keys('\x0f')  # CTRL-o
+        ed.wait_for('alpha one')
+        assert not any('beta one' in line for line in ed.text()), ed.text()
+        ed.keys('\x1bo')  # ALT-o
+        ed.wait_for('beta one')
+        ed.keys(CTRL_X, 'p', 'o', delay=0.3)  # the same as CTRL-o
+        ed.wait_for('alpha one')
+        ed.keys(CTRL_X, 'p', 'i', delay=0.3)
+        ed.wait_for('beta one')
+        # Nowhere further to go forward: the message says so.
+        ed.keys('\x1bo')
+        ed.wait_for('nothing ahead')
+        ed.quit()
+
+
 def lsp_install(binary, repo):
     """A file whose language server isn't on PATH: narval offers the
     registered install command, runs it in *lsp-install* (where it can be
@@ -1555,6 +1649,9 @@ TESTS = [
     ('terminal-modified-keys', terminal_modified_keys),
     ('tab-completion-list', tab_completion_list),
     ('project-root-start', project_root_start),
+    ('lsp-snippet-completion', lsp_snippet_completion),
+    ('lsp-snippets-off', lsp_snippets_off),
+    ('jump-list', jump_list),
     ('lsp-install', lsp_install),
     ('lsp-install-declined', lsp_install_declined),
     ('terminal-alternate-screen', terminal_alternate_screen),

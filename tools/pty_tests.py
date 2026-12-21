@@ -23,6 +23,7 @@ from pty_harness import Narval, Skip, run_tests  # noqa: E402
 
 CTRL_X = '\x18'
 DOWN = '\x1b[B'
+UP = '\x1b[A'
 DEBUG = (CTRL_X, 'B')  # the debugger's prefix: DEBUG + ('b',) toggles a breakpoint
 
 DEBUGGEE = """#include <stdio.h>
@@ -1535,6 +1536,197 @@ def memory_inspector(binary, repo):
         assert os.path.basename(site.group(1)) in status, status
         ed.quit()
 
+COMPILE_MAKE = 'all:\n\tcc -Wall -c src/main.c -o main.o\n\tcc -Wall -c src/util.c -o util.o\n'
+COMPILE_MAIN = '#include <stdio.h>\nint main(void) {\n\tint x = ;\n\treturn y;\n}\n'
+
+
+def compile_status(ed):
+    """The status bar's line and column ("Ln 3/5, Col 11"), as numbers."""
+    status = next(row for row in ed.text() if ' Ln ' in row)
+    match = re.search(r'Ln (\d+)/\d+, Col (\d+)', status)
+    assert match, status
+    return int(match.group(1)), int(match.group(2))
+
+
+def compile_errors(binary, repo):
+    """CTRL-x C c runs make in the project's root; the output opens in a
+    *compilation* pane without taking the focus and ends with a summary. CTRL-x n
+    and N jump between the errors from any buffer and wrap around; ENTER in
+    *compilation* opens the place and moves the focus there; q closes the pane.
+    An error in a file that is not open yet still lands where it says, and
+    lines inserted above an error move it along."""
+    if not shutil.which('make') or not shutil.which('cc'):
+        raise Skip('needs make and cc')
+    with Narval(binary, repo, rows=30, cols=110) as ed:
+        os.makedirs(ed.path('proj/src'))
+        os.makedirs(ed.path('proj/.narval'))
+        with open(ed.path('proj/Makefile'), 'w') as f:
+            f.write(COMPILE_MAKE)
+        with open(ed.path('proj/src/main.c'), 'w') as f:
+            f.write(COMPILE_MAIN)
+        with open(ed.path('proj/src/util.c'), 'w') as f:
+            f.write('int f(void) {\n    return z;\n}\n')
+        ed.start('proj/src/main.c')
+        ed.wait_for('int main')
+        ed.keys(CTRL_X, 'C', 'c', delay=0.5)
+        ed.wait_for('Compile: make')
+        ed.keys('\r', delay=0.3)
+        ed.wait_for('Compilation FAILED (exit 2)', seconds=20)
+        ed.wait_for('2 errors, 0 warnings')
+        assert '[2 panes]' in ''.join(ed.text()), ed.text()
+        # The focus stayed in the file.
+        assert compile_status(ed) == (1, 1), ed.text()
+        # The next error, with its message in the status line.
+        ed.keys(CTRL_X, 'n', delay=0.4)
+        ed.wait_for('[1/2] src/main.c:3:')
+        assert compile_status(ed)[0] == 3, ed.text()
+        ed.keys(CTRL_X, 'n', delay=0.4)
+        ed.wait_for('[2/2] src/main.c:4:')
+        assert compile_status(ed)[0] == 4, ed.text()
+        ed.keys(CTRL_X, 'n', delay=0.4)
+        ed.wait_for('(wrapped)')
+        assert compile_status(ed)[0] == 3, ed.text()
+        ed.keys(CTRL_X, 'N', delay=0.4)
+        ed.wait_for('[2/2] (wrapped)')
+        # Two lines in front of the errors: they follow.
+        ed.keys(*([UP] * 6), '\x01', '\r', '\r', delay=0.3)  # top of the file, two new lines
+        ed.keys(CTRL_X, 'n', delay=0.4)
+        ed.wait_for('(wrapped)')
+        assert compile_status(ed)[0] == 5, ed.text()
+        # CTRL-x C b goes into the output: n there keeps the focus, ENTER
+        # opens the file.
+        ed.keys(CTRL_X, 'C', 'b', delay=0.4)
+        assert '*compilation*' in next(r for r in ed.text() if ' Ln ' in r), ed.text()
+        ed.keys('n', delay=0.4)
+        ed.wait_for('[2/2]')
+        assert '*compilation*' in next(r for r in ed.text() if ' Ln ' in r), ed.text()
+        ed.keys('\r', delay=0.4)
+        status = next(r for r in ed.text() if ' Ln ' in r)
+        assert 'RO' not in status and compile_status(ed)[0] == 6, ed.text()
+        ed.keys(CTRL_X, 'C', 'b', delay=0.4)
+        ed.keys('q', delay=0.4)
+        ed.wait_for('Pane closed')
+        assert '[2 panes]' not in ''.join(ed.text())
+        ed.keys(CTRL_X, '\x13', delay=0.3)  # save main.c
+        ed.quit()
+
+
+def compile_formats(binary, repo):
+    """The places in the output of other tools: a Python traceback, a Rust
+    arrow, a Node stack and a path with parentheses, found whatever the
+    tool, for files that exist only (no compiler needed)."""
+    with Narval(binary, repo, rows=30, cols=110) as ed:
+        os.makedirs(ed.path('proj/.narval'))
+        os.makedirs(ed.path('proj/src'))
+        for name in ('a.py', 'lib.rs', 'app.js', 'Foo.cs'):
+            with open(ed.path('proj/src/' + name), 'w') as f:
+                f.write(''.join('line %d of %s\n' % (n, name) for n in range(1, 40)))
+        with open(ed.path('proj/out.txt'), 'w') as f:
+            f.write('Traceback (most recent call last):\n'
+                    '  File "src/a.py", line 7, in <module>\n'
+                    '    boom()\n'
+                    'NameError: boom\n'
+                    'error[E0425]: cannot find value `x`\n'
+                    ' --> src/lib.rs:12:5\n'
+                    '    at run (src/app.js:20:3)\n'
+                    'src/Foo.cs(30,9): error CS1002: ; expected\n'
+                    'src/nothere.c:5:1: error: gone\n')
+        ed.start('proj/src/a.py')
+        ed.wait_for('line 1 of a.py')
+        ed.keys(CTRL_X, 'C', 'c', delay=0.5)
+        ed.keys('\x15', 'cat out.txt', '\r', delay=0.3)
+        ed.wait_for('Compilation finished (exit 0)', seconds=20)
+        ed.keys(CTRL_X, 'n', delay=0.4)
+        ed.wait_for('[1/4] ')
+        assert compile_status(ed)[0] == 7, ed.text()
+        ed.keys(CTRL_X, 'n', delay=0.4)
+        ed.wait_for('[2/4] ')
+        assert compile_status(ed) == (12, 5), ed.text()
+        # A stack frame is a note: n goes past it, to the C# error.
+        ed.keys(CTRL_X, 'n', delay=0.4)
+        ed.wait_for('[4/4] ')
+        assert compile_status(ed) == (30, 9), ed.text()
+        # The frame is a place all the same: ENTER on its row, the one above.
+        ed.keys(CTRL_X, 'C', 'b', delay=0.4)
+        ed.keys(UP, '\r', delay=0.5)
+        ed.wait_for('[3/4] ')
+        assert compile_status(ed) == (20, 3), ed.text()
+        # A line naming a file that does not exist is no place to jump to.
+        ed.keys(CTRL_X, 'n', delay=0.4)
+        ed.wait_for('[4/4] ')
+        ed.keys(CTRL_X, 'n', delay=0.4)
+        ed.wait_for('[1/4] (wrapped)')
+        assert compile_status(ed)[0] == 7, ed.text()
+        ed.quit()
+
+
+def compile_project_settings(binary, repo):
+    """A trusted project's .narval/init.lisp sets the command CTRL-x C c
+    offers, its directory and its tasks (CTRL-x C t), and a hook hears of the
+    end of every run."""
+    with Narval(binary, repo, rows=30, cols=110) as ed:
+        os.makedirs(ed.path('proj/.narval'))
+        os.makedirs(ed.path('proj/sub'))
+        with open(ed.path('proj/notes.txt'), 'w') as f:
+            f.write('hello\n')
+        with open(ed.path('proj/.narval/init.lisp'), 'w') as f:
+            f.write('(define compile-command "echo built here")\n'
+                    '(define compile-directory "sub")\n'
+                    '(define compile-tasks (quote (("t" "Check" "pwd; exit 3")'
+                    ' ("b" "Build" "echo second task"))))\n'
+                    '(add-hook "compilation-finished" (lambda (command code errors warnings)\n'
+                    '  (write-file "%s/hook.txt" (string-append command " " (number->string code) "\\n"))))\n' % ed.path('proj/.narval'))
+        ed.start('proj/notes.txt')
+        ed.wait_for('hello')
+        ed.keys(CTRL_X, 'p', 't', delay=0.5)
+        ed.wait_for('trusted')
+        ed.keys(CTRL_X, 'C', 'c', delay=0.5)
+        ed.wait_for('Compile: echo built here')
+        ed.keys('\r', delay=0.3)
+        ed.wait_for('Compilation finished (exit 0)', seconds=20)
+        ed.wait_for('built here')
+        ed.keys(CTRL_X, 'C', 'b', delay=0.3)
+        ed.wait_for('proj/sub')  # the directory it ran in
+        ed.keys('q', delay=0.3)
+        # The picker lists the tasks; the first runs and fails with 3.
+        ed.keys(CTRL_X, 'C', 't', delay=0.5)
+        ed.wait_for('Check')
+        ed.wait_for('Build')
+        ed.keys('\r', delay=0.3)
+        ed.wait_for('Compilation FAILED (exit 3)', seconds=20)
+        # recompile: the same command again.
+        ed.keys(CTRL_X, 'C', 'r', delay=0.5)
+        ed.wait_for('Compilation FAILED (exit 3)')
+        deadline = 5
+        hook = ed.path('proj/.narval/hook.txt')
+        for _ in range(deadline * 4):
+            if os.path.exists(hook):
+                break
+            ed.pump(0.25)
+        with open(hook) as f:
+            assert f.read() == 'pwd; exit 3 3\n'
+        ed.quit()
+
+
+def compile_kill(binary, repo):
+    """CTRL-x C k ends a command that is still running, and the editor stays
+    usable while it runs."""
+    with Narval(binary, repo, rows=30, cols=110) as ed:
+        os.makedirs(ed.path('proj/.narval'))
+        with open(ed.path('proj/notes.txt'), 'w') as f:
+            f.write('hello\n')
+        ed.start('proj/notes.txt')
+        ed.wait_for('hello')
+        ed.keys(CTRL_X, 'C', 'c', delay=0.5)
+        ed.keys('\x15', 'echo started; sleep 60', '\r', delay=0.3)
+        ed.wait_for('started')
+        ed.keys('abc', delay=0.3)  # typing still works
+        ed.wait_for('abchello')
+        ed.keys(CTRL_X, 'C', 'k', delay=0.5)
+        ed.wait_for('Compilation killed')
+        ed.quit()
+
+
 TESTS = [
     ('breakpoint-gutter', breakpoint_gutter),
     ('pane-cursors', pane_cursors),
@@ -1582,6 +1774,10 @@ TESTS = [
     ('dashboard-on-switch', dashboard_on_switch),
     ('dashboard-extended', dashboard_extended),
     ('memory-inspector', memory_inspector),
+    ('compile-errors', compile_errors),
+    ('compile-formats', compile_formats),
+    ('compile-project-settings', compile_project_settings),
+    ('compile-kill', compile_kill),
 ]
 
 

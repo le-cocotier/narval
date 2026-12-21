@@ -1246,6 +1246,14 @@ echo "installed with $answer"
 """
 
 
+def cursor_row_of(ed, needle):
+    """The screen row of the first line holding `needle`."""
+    for row, line in enumerate(ed.text()):
+        if needle in line:
+            return row
+    raise AssertionError('%r is not on the screen:\n%s' % (needle, '\n'.join(ed.text())))
+
+
 def start_fake_lsp(ed, extra_lisp='', log=None):
     """Registers tools/fake_lsp_server.py for .zz files and answers the
     start questions, so a .zz file has a running language server."""
@@ -1328,6 +1336,7 @@ def jump_list(binary, repo):
         ed.keys('\x0f')  # CTRL-o
         ed.wait_for('alpha one')
         assert not any('beta one' in line for line in ed.text()), ed.text()
+        assert ed.screen.cursor.y == cursor_row_of(ed, 'alpha three'), (ed.screen.cursor.y, ed.text())
         ed.keys('\x1bo')  # ALT-o
         ed.wait_for('beta one')
         ed.keys(CTRL_X, 'p', 'o', delay=0.3)  # the same as CTRL-o
@@ -1337,6 +1346,35 @@ def jump_list(binary, repo):
         # Nowhere further to go forward: the message says so.
         ed.keys('\x1bo')
         ed.wait_for('nothing ahead')
+        ed.quit()
+
+
+def jump_list_references(binary, repo):
+    """The references list opens in *search*: CTRL-o there goes back to where
+    it was asked; so does CTRL-o from the file ENTER opened."""
+    with Narval(binary, repo, rows=30, cols=100) as ed:
+        with open(ed.path('a.zz'), 'w') as f:
+            f.write('alpha one\nalpha two\nalpha three\n')
+        with open(ed.path('b.zz'), 'w') as f:
+            f.write('beta one\nbeta two\nbeta three\n')
+        start_fake_lsp(ed)
+        ed.start('a.zz')
+        answer_fake_lsp_start(ed)
+        ed.keys('\x1b[B')  # down to "alpha two"
+        ed.keys(CTRL_X, 'p', 'f', delay=0.3)  # references: *search*
+        ed.wait_for('*search*')
+        ed.keys('\x0f')  # CTRL-o, inside the list
+        ed.wait_for('alpha one')
+        assert any('Ln 2/3' in line for line in ed.text()), ed.text()  # a.zz, line 2
+        assert ed.screen.cursor.y == cursor_row_of(ed, 'alpha two'), (ed.screen.cursor.y, ed.text())
+        # The same list, and ENTER on a hit: beta two, CTRL-o to alpha two.
+        ed.keys(CTRL_X, 'p', 'f', delay=0.3)
+        ed.wait_for('*search*')
+        ed.keys('\r')
+        ed.wait_for('beta one')
+        ed.keys('\x0f')
+        ed.wait_for('alpha one')
+        assert ed.screen.cursor.y == cursor_row_of(ed, 'alpha two'), (ed.screen.cursor.y, ed.text())
         ed.quit()
 
 
@@ -1652,6 +1690,7 @@ TESTS = [
     ('lsp-snippet-completion', lsp_snippet_completion),
     ('lsp-snippets-off', lsp_snippets_off),
     ('jump-list', jump_list),
+    ('jump-list-references', jump_list_references),
     ('lsp-install', lsp_install),
     ('lsp-install-declined', lsp_install_declined),
     ('terminal-alternate-screen', terminal_alternate_screen),

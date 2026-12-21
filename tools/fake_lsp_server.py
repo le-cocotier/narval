@@ -6,7 +6,8 @@
 It speaks just enough LSP over stdio: it answers `initialize`, offers one
 completion (`greet`, as a snippet when the client said it understands them,
 else as plain text), answers go-to-definition with line 3, column 4 of
-`b.zz` in the project root, and answers every other request with null.
+`b.zz` in the project root, answers every references request with line 2
+of it, and answers every other request with null.
 LOG_FILE, when given, receives the client's completion capabilities.
 """
 import json
@@ -57,7 +58,8 @@ def main():
             send({'jsonrpc': '2.0', 'id': ident, 'result': {'capabilities': {
                 'textDocumentSync': 1,
                 'completionProvider': {'triggerCharacters': ['.']},
-                'definitionProvider': True}}})
+                'definitionProvider': True,
+                'referencesProvider': True}}})
         elif method == 'textDocument/completion':
             if snippets:
                 item = {'label': 'greet', 'kind': 3, 'insertTextFormat': 2,
@@ -71,6 +73,11 @@ def main():
                 'uri': root + '/b.zz',
                 'range': {'start': {'line': 2, 'character': 3},
                           'end': {'line': 2, 'character': 8}}}]})
+        elif method == 'textDocument/references':
+            send({'jsonrpc': '2.0', 'id': ident, 'result': [{
+                'uri': root + '/b.zz',
+                'range': {'start': {'line': 1, 'character': 0},
+                          'end': {'line': 1, 'character': 4}}}]})
         elif method == 'shutdown':
             send({'jsonrpc': '2.0', 'id': ident, 'result': None})
         elif method == 'exit':

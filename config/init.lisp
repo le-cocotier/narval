@@ -652,6 +652,9 @@
 (map-key "PAGE-UP" move-cursor-page-up "search")
 (map-key "PAGE-DOWN" move-cursor-page-down "search")
 (map-key "CTRL-x" '(editor-set-prefix "user") "search")
+;; The list opened by lsp-references and friends: back to where it was asked.
+(map-key "CTRL-o" jump-back "search")
+(map-key "ALT-o" jump-forward "search")
 
 ;; memory (debug builds only — CTRL-x m to open; ENTER source, v sites/blocks,
 ;; s sort, b baseline, B clear it, r refresh, w export, CTRL-x to leave)

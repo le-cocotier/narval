@@ -260,6 +260,20 @@ static void testUndoEndsTheSession(void) {
   bufferFree(buf);
 }
 
+// Undo, then typing before any TAB: the stops must not be re-synced with a text they no longer describe.
+static void testUndoThenTypingDoesNotRevive(void) {
+  Buffer *buf = testBufferFromText("");
+  snippetInsert(buf, 0, 0, 0, 0, "foo(${1:a}, ${2:b})$0");
+  typeChar(buf, "X");
+  typeChar(buf, "Y");
+  typeChar(buf, "Z");
+  bufferUndo(buf); // the typing (and the deleted placeholder)
+  CHECK_INT(snippetActive(buf), 0);
+  typeChar(buf, "Q");
+  CHECK_INT(snippetHandleKey(buf, "TAB"), 0);
+  bufferFree(buf);
+}
+
 static void testInsertIsOneUndoStep(void) {
   Buffer *buf = testBufferFromText("pri");
   CHECK_INT(snippetInsert(buf, 0, 0, 0, 3, "printf(${1:fmt})"), 1);
@@ -371,6 +385,7 @@ int main(void) {
   testBackspaceDeletesThePlaceholder();
   testLeavingTheStopEndsTheSession();
   testUndoEndsTheSession();
+  testUndoThenTypingDoesNotRevive();
   testInsertIsOneUndoStep();
   testIndentFollowsTheLine();
   testNoStopLeavesTheCursorAfterTheText();

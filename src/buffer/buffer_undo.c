@@ -184,6 +184,10 @@ void bufferUndo(struct buffer_t *buf) {
     editorSetStatusMessage("No further undo information");
     return;
   }
+  // The tab stops can't follow an undo, and typing next would make the stale
+  // ones look current (snippetNoteEdit() re-syncs them with the undo stack).
+  if (snippetActive(buf))
+    snippetEnd();
 
   gid = buf->undo_stack.entries[buf->undo_stack.count - 1].group_id;
   while (buf->undo_stack.count > 0 &&
@@ -240,6 +244,8 @@ void bufferRedo(struct buffer_t *buf) {
     editorSetStatusMessage("No further redo information");
     return;
   }
+  if (snippetActive(buf))
+    snippetEnd(); // as in bufferUndo()
 
   gid = buf->redo_stack.entries[buf->redo_stack.count - 1].group_id;
   while (buf->redo_stack.count > 0 &&

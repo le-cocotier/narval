@@ -183,14 +183,29 @@
         ((= (char->integer (string-ref line i)) code) #t)
         (else (compile--contains-from line code (+ i 1) n))))
 
+(define (compile--first-code line i n)
+  ;; the code of the first character that is not a space or tab, or 0
+  (cond ((>= i n) 0)
+        ((or (= (char->integer (string-ref line i)) 32)
+             (= (char->integer (string-ref line i)) 9))
+         (compile--first-code line (+ i 1) n))
+        (else (char->integer (string-ref line i)))))
+
+(define (compile--closes? line)
+  (= (compile--first-code line 0 (string-length line)) 125))
+
+;; The scripts object ends at the line that starts with a closing brace. A
+;; brace inside a script ("src/**/*.{js,ts}", "${HOME}") is part of it. A
+;; "scripts": {} (or one that closes on its own line) has no keys.
 (define (compile--script-keys lines in-scripts)
   (cond ((null? lines) '())
         ((not in-scripts)
          (let ((q (compile--quoted (car lines))))
            (compile--script-keys (cdr lines)
                                  (and q (string=? q "scripts")
-                                      (compile--contains-char? (car lines) 123)))))
-        ((compile--contains-char? (car lines) 125) '())   ; the closing brace
+                                      (compile--contains-char? (car lines) 123)
+                                      (not (compile--contains-char? (car lines) 125))))))
+        ((compile--closes? (car lines)) '())
         (else
          (let ((q (if (> (string-length (car lines)) 300) #f (compile--quoted (car lines)))))
            (if q
@@ -253,11 +268,17 @@
         ("r" "Run" "go run ."))
       '()))
 
+;; python3 where there is one (macOS and most Linux have no plain "python").
+(define (compile--python)
+  (cond ((string=? (system-type) "windows") "python")
+        ((find-program "python3") "python3")
+        (else "python")))
+
 (define (compile--python-tasks root)
   (if (or (compile--has? root "pytest.ini") (compile--has? root "tox.ini")
           (compile--has? root "conftest.py") (compile--has? root "pyproject.toml")
           (compile--has? root "setup.py") (compile--has? root "setup.cfg"))
-      '(("t" "Test" "python -m pytest"))
+      (list (list "t" "Test" (string-append (compile--python) " -m pytest")))
       '()))
 
 (define (compile--dedupe tasks seen)

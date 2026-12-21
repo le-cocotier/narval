@@ -13,7 +13,8 @@
  *
  * What bounds it, since the loop handles one key per pass: each poll reads
  * at most COMPILE_POLL_BYTES or COMPILE_POLL_MS; the buffer stops growing at
- * COMPILE_MAX_ROWS (the rest is read, counted and dropped); a row holds at
+ * COMPILE_MAX_ROWS (the rest is read, counted and dropped, except the places
+ * of errors and warnings, up to COMPILE_PLACE_ROWS more); a row holds at
  * most COMPILE_LINE_MAX bytes; at most COMPILE_MAX_ENTRIES places are kept.
  * A command that ended while a background child still holds its pipe is
  * finished COMPILE_GRACE_MS after its last output.
@@ -54,6 +55,7 @@ extern EditorConfig E;
 
 #define COMPILE_MAX_ROWS 20000
 #define COMPILE_MAX_ENTRIES 5000
+#define COMPILE_PLACE_ROWS 1000 // rows past the cap kept for errors and warnings with a place
 #define COMPILE_LINE_MAX 2000
 #define COMPILE_TEXT_MAX 300
 #define COMPILE_POLL_BYTES (128 * 1024)
@@ -794,6 +796,7 @@ static void processLine(Buffer *buf, const unsigned char *raw, const size_t len)
   int direction;
   Tone tone = TONE_NONE;
   int row;
+  int keep;
 
   cleanLine(raw, len, text, sizeof(text));
   direction = compileParseDirectory(text, dir, sizeof(dir));
@@ -816,7 +819,11 @@ static void processLine(Buffer *buf, const unsigned char *raw, const size_t len)
     else
       s_warnings++;
   }
-  row = appendRow(buf, text, tone, 0);
+  // Past the row cap the plain output is dropped, but a place to jump to
+  // is kept (a long log with its error at the end still has it).
+  keep = cl.has_location && cl.severity != COMPILE_SEV_NOTE &&
+         buf->numrows < COMPILE_MAX_ROWS + COMPILE_PLACE_ROWS;
+  row = appendRow(buf, text, tone, keep);
   if (row >= 0 && cl.has_location)
     addEntry(&cl, row, text);
 }
@@ -940,8 +947,9 @@ static void finishRun(Buffer *buf) {
     tone = TONE_FAIL;
   }
   if (s_dropped > 0) {
-    snprintf(line, sizeof(line), "[%d more lines not shown: *compilation* keeps %d]", s_dropped,
-             COMPILE_MAX_ROWS);
+    snprintf(line, sizeof(line),
+             "[%d more lines not shown: *compilation* keeps %d rows, then only errors and warnings]",
+             s_dropped, COMPILE_MAX_ROWS);
     appendRow(buf, line, TONE_HEADER, 1);
   }
   appendRow(buf, "", TONE_NONE, 1);

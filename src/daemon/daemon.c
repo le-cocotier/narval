@@ -487,6 +487,9 @@ static void clientOpen(DaemonClient *c) {
 static void waitBuffersClose(DaemonClient *c) {
   struct buffer_t *b;
   int i;
+  // A plain `narval -c` window leaves its buffers open, unsaved ones too.
+  if (!c->wait)
+    return;
   for (i = 0; i < c->n_wait_ids; i++) {
     b = bufferFindById(c->wait_ids[i]);
     if (!b)

@@ -14,6 +14,7 @@
 #include "core/autosave.h"
 #include "dap/breakpoints.h"
 #include "lsp/completion.h"
+#include "lsp/lsp_highlight.h"
 #include "base/define.h"
 #include "core/editor_op.h"
 #include "core/file_io.h"
@@ -932,6 +933,7 @@ void bufferFree(struct buffer_t *buf) {
   gfree(buf->lsp_scopes);
   lspFreeInlayHints(buf->lsp_hints, buf->lsp_hints_count);
   lspFreeInlayHints(buf->lsp_layout, buf->lsp_layout_count);
+  lspHighlightFree(&buf->lsp_hl);
   gfree(buf->comment_state);
   gfree(buf->lsp_sent_text);
   gfree(buf);

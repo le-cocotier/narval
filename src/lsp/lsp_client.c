@@ -9,6 +9,7 @@
 
 #include "lsp/completion.h"
 #include "lsp/lsp_internal.h"
+#include "lsp/lsp_highlight.h"
 #include "builtins/builtins.h"
 #include "base/debug_log.h"
 #include "base/define.h"
@@ -164,6 +165,7 @@ static void lspReadSyncCapabilities(LspClient *lsp, cJSON *caps)
     lsp->sync_incremental = 0;
     lsp->utf8_positions = 0;
     lsp->inlay_hints = 0;
+    lspHighlightReadCapabilities(lsp, caps);
     if (!caps)
         return;
     sync = cJSON_GetObjectItem(caps, "textDocumentSync");
@@ -416,8 +418,11 @@ static void lsp_handle_server_request(LspClient *lsp, const cJSON *id, const cha
     }
     else if (strcmp(method, "window/workDoneProgress/create") == 0 ||
              strcmp(method, "client/registerCapability") == 0 ||
-             strcmp(method, "client/unregisterCapability") == 0)
+             strcmp(method, "client/unregisterCapability") == 0 ||
+             strcmp(method, "workspace/semanticTokens/refresh") == 0)
     {
+        if (strcmp(method, "workspace/semanticTokens/refresh") == 0)
+            lspHighlightRefresh(lsp);
         lsp_send_response(lsp, id, NULL, NULL);
     }
     else
@@ -651,6 +656,8 @@ int lspStart(LspClient *lsp, const char *project_root, char *const server_argv[]
         cJSON_AddBoolToObject(sym_caps, "hierarchicalDocumentSymbolSupport", 1);
         cJSON_AddItemToObject(td_caps, "documentSymbol", sym_caps);
         cJSON_AddItemToObject(td_caps, "inlayHint", cJSON_CreateObject());
+        cJSON_AddItemToObject(td_caps, "documentHighlight", cJSON_CreateObject());
+        cJSON_AddItemToObject(td_caps, "semanticTokens", lspHighlightTokensCapabilities());
         cJSON_AddItemToObject(td_caps, "publishDiagnostics", cJSON_CreateObject());
         cJSON_AddItemToObject(caps, "textDocument", td_caps);
 
@@ -661,6 +668,7 @@ int lspStart(LspClient *lsp, const char *project_root, char *const server_argv[]
         ws_edit = cJSON_CreateObject();
         cJSON_AddBoolToObject(ws_edit, "documentChanges", 1);
         cJSON_AddItemToObject(ws_caps, "workspaceEdit", ws_edit);
+        cJSON_AddItemToObject(ws_caps, "semanticTokens", lspHighlightWorkspaceCapabilities());
         cJSON_AddItemToObject(caps, "workspace", ws_caps);
 
         // Request UTF-8 code-point positions instead of UTF-16 code units

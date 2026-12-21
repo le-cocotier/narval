@@ -32,6 +32,7 @@ static void testDefaults(void) {
   CHECK_INT(out.AUTOSAVE_INTERVAL, 15);
   CHECK_INT(out.LSP, 1);
   CHECK_INT(out.LINE_NUMBERS, 1);
+  CHECK_INT(out.LSP_SNIPPETS, 1);
   CHECK_INT(out.MOUSE, 1);
   CHECK_INT(out.MOUSE_REVERSE_SCROLL, 0);
   CHECK_INT(out.EXTENDED_KEYS, 1);
@@ -45,7 +46,7 @@ static void testValues(void) {
   define("(define TAB-LENGTH 4)");
   define("(define QUIT-TIMES 0)");         // 0 is allowed here
   define("(define AUTOSAVE-INTERVAL 0)");  // and here: autosave off
-  define("(define LSP #f)");
+  define("(define LSP #f)(define LSP-SNIPPETS #f)");
   define("(define MOUSE '())");            // anything but #f is on
   define("(define LINE-NUMBERS 0)");
   settingsRead(lisp_env(E.ctx), &out, invalid, sizeof(invalid));
@@ -53,6 +54,7 @@ static void testValues(void) {
   CHECK_INT(out.QUIT_TIMES, 0);
   CHECK_INT(out.AUTOSAVE_INTERVAL, 0);
   CHECK_INT(out.LSP, 0);
+  CHECK_INT(out.LSP_SNIPPETS, 0);
   CHECK_INT(out.MOUSE, 1);
   CHECK_INT(out.LINE_NUMBERS, 1);
   CHECK_INT(out.WHICH_KEY, 1); // untouched settings keep their default

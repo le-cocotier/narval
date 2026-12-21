@@ -757,6 +757,7 @@ void snippetNoteEdit(struct buffer_t *buf, const UndoKind kind, const int row, c
   int r2 = row;
   int c2 = col;
   int is_insert = 1;
+  int empty;
   SnippetRange *range;
   if (!snippetActive(buf))
     return;
@@ -796,9 +797,11 @@ void snippetNoteEdit(struct buffer_t *buf, const UndoKind kind, const int row, c
     range = &E.snippet.stops[i];
     if (is_insert) {
       // Typing at the edge of the current stop stays inside it: its start
-      // holds still, its end moves on. Everyone else's edges are pushed.
+      // holds still, its end moves on. Any other stop is pushed along, except
+      // that text added right at the end of a non-empty one is not part of it.
+      empty = posEqual(range->start, range->end);
       shiftForInsert(&range->start, row, col, nl, tail, i == E.snippet.current);
-      shiftForInsert(&range->end, row, col, nl, tail, 0);
+      shiftForInsert(&range->end, row, col, nl, tail, i != E.snippet.current && !empty);
     } else {
       shiftForDelete(&range->start, row, col, r2, c2);
       shiftForDelete(&range->end, row, col, r2, c2);

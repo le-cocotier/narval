@@ -1660,6 +1660,35 @@ def compile_formats(binary, repo):
         ed.quit()
 
 
+def compile_directories(binary, repo):
+    """make -C into a subdirectory prints paths relative to it; "Entering
+    directory" tells where they start. A file name that two directories
+    share is the one of the directory make is in."""
+    if not shutil.which('make') or not shutil.which('cc'):
+        raise Skip('needs make and cc')
+    with Narval(binary, repo, rows=30, cols=110) as ed:
+        os.makedirs(ed.path('proj/sub'))
+        os.makedirs(ed.path('proj/.narval'))
+        with open(ed.path('proj/Makefile'), 'w') as f:
+            f.write('all:\n\t$(MAKE) -w -C sub\n')
+        with open(ed.path('proj/sub/Makefile'), 'w') as f:
+            f.write('all:\n\tcc -c bad.c -o bad.o\n')
+        with open(ed.path('proj/sub/bad.c'), 'w') as f:
+            f.write('int a;\nint b;\nint c = ;\n')
+        with open(ed.path('proj/bad.c'), 'w') as f:
+            f.write('int top;\n')
+        ed.start('proj/bad.c')
+        ed.wait_for('int top')
+        ed.keys(CTRL_X, 'C', 'c', delay=0.5)
+        ed.keys('\r', delay=0.3)
+        ed.wait_for('Compilation FAILED', seconds=20)
+        ed.keys(CTRL_X, 'n', delay=0.4)
+        ed.wait_for('[1/')
+        assert compile_status(ed)[0] == 3, ed.text()
+        assert 'int c' in ''.join(ed.text()), ed.text()
+        ed.quit()
+
+
 def compile_project_settings(binary, repo):
     """A trusted project's .narval/init.lisp sets the command CTRL-x C c
     offers, its directory and its tasks (CTRL-x C t), and a hook hears of the
@@ -1776,6 +1805,7 @@ TESTS = [
     ('memory-inspector', memory_inspector),
     ('compile-errors', compile_errors),
     ('compile-formats', compile_formats),
+    ('compile-directories', compile_directories),
     ('compile-project-settings', compile_project_settings),
     ('compile-kill', compile_kill),
 ]

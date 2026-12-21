@@ -331,7 +331,7 @@ in the wiki's `Builtins.md`.
 **Hooks**: `(add-hook "event" fn)` stores `{event_name, callback}`; C fires them with
 `runHooks("event", args)`. A hook that errors is logged and swallowed. Events today: `buffer-opened`,
 `before-save`, `after-save`, `lsp-ready`, `buffer-killed`, `after-init`, `config-reloaded`, `project-open`,
-`project-switch`, `terminal-exited`, plus the debugger's `debug-stopped` / `debug-exited`.
+`project-switch`, `terminal-exited`, `compilation-finished`, plus the debugger's `debug-stopped` / `debug-exited`.
 
 **Settings** are one table in `settings.c` (name, type, default, minimum, target field, doc). The same
 table feeds `describe-variable`, the `*settings*` list (`CTRL-x c s`), and the project-config template.
@@ -372,6 +372,7 @@ The deep dives are in [SUBSYSTEMS.md](SUBSYSTEMS.md).
 | LSP | `lsp_client.c` + `lsp_sync.c`, `lsp_requests.c`, `lsp_symbols.c` (the client), `buffer_lsp.c`, `lsp_ui.c`, `lsp_install.c` | one client per server command, JSON-RPC over stdio, debounced sync |
 | Debugger | `dap.c`, `breakpoints.c`, `debug_ui.c`, `builtins_debug.c` | DAP client, one session per project, panel is a scratch buffer |
 | Projects | `project.c`, `project_search.c`, `file_finder.c`, `project_files.c` | nearest marker directory; per-project config evaluated only when trusted |
+| Build runner | `compile.c`, `compile_parse.c`, `packages/compile` | one command at a time streamed into a read-only `*compilation*` buffer; a parser turns lines into places (`file:line:col`, tracebacks, `-->`, make's directories) and severity, the package keys and finds the tasks |
 | Packages | `packages.c` + `packages/package` | C does load order and versions; install/update/lock is Lisp in the `package` package |
 | Daemon | `daemon.c`, `daemon_client.c`, `daemon_frame.c` | one process, a view per window swapped into `E` |
 | GUI | `src/gui/*`, `os_window.c` | an SDL window implementing `ScreenDriver` |

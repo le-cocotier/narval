@@ -225,6 +225,9 @@
 ;;                                          the startup files are open
 ;;   "config-reloaded" ()                 - config-reload (CTRL-x c r) has
 ;;                                          loaded the config again
+;;   "compilation-finished" (command exit-code errors warnings)
+;;                                        - a command run by CTRL-x C c ended
+;;                                          (exit-code is -1 when it was killed)
 ;;
 ;; Example: log every save to the status bar.
 ;; (add-hook "after-save" (lambda (filename) (editor-set-prefix "no-prefix")))

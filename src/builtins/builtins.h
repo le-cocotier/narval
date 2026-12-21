@@ -213,6 +213,10 @@ void languagesClear(void);
 //   "terminal-exited" (name, exit-code)   — a terminal pane's program ended
 //                                            (-1: code unknown); see
 //                                            terminal-run
+//   "compilation-finished" (command, exit-code, errors, warnings)
+//                                          — a command run by compile-run
+//                                            ended (exit-code -1: killed);
+//                                            see finishRun() in compile.c
 Lisp addHook(Lisp args, LispError *e, LispContext ctx);
 void runHooks(const char *event_name, Lisp args);
 

@@ -22,6 +22,7 @@ import pty_harness  # noqa: E402
 from pty_harness import Narval, Skip, run_tests  # noqa: E402
 
 CTRL_X = '\x18'
+UP = '\x1b[A'
 DOWN = '\x1b[B'
 DEBUG = (CTRL_X, 'B')  # the debugger's prefix: DEBUG + ('b',) toggles a breakpoint
 
@@ -1586,6 +1587,15 @@ def memory_inspector(binary, repo):
         ed.wait_for('per block')
         ed.keys('B', 'v', delay=0.5)
         ed.wait_for('per site')
+        # A refresh (r) and a new sort order (s) leave the cursor on its row.
+        ed.keys(DOWN, DOWN, DOWN, delay=0.5)
+        ed.wait_for('Ln 4/')
+        ed.keys('r', delay=0.5)
+        ed.wait_for('Ln 4/')
+        ed.keys('s', delay=0.5)
+        ed.wait_for('Ln 4/')
+        ed.keys('s', 's', UP, UP, UP, delay=0.5)  # the first order again
+        ed.wait_for('Ln 1/')
         rows = ed.text()
         first = next(i for i, row in enumerate(rows) if 'allocated at' in row) + 1
         site = re.search(r'(\S+):(\d+) \(', rows[first])

@@ -524,12 +524,23 @@ void memoryInspectorOpen(void) {
                          gBlockCount(), gBlockCount() == 1 ? "" : "s");
 }
 
-void memoryInspectorRefresh(void) {
+// Renders again, the cursor staying on row `row` and the pane scrolled to
+// `offset`, as far as the new rows reach: a refresh or a new sort order
+// shouldn't throw the view back to the top.
+static void refreshAt(int row, int offset) {
   Buffer *buf = bufferFindById(s_memory_buffer_id);
   EditorPane *active;
   if (!buf || buf->type != EXPLORER_BUFF)
     return;
   renderBuffer(buf);
+  if (row >= buf->numrows)
+    row = buf->numrows - 1;
+  if (row < 0)
+    row = 0;
+  if (offset > row)
+    offset = row;
+  buf->y = row;
+  buf->x = 0;
 
   // The block count (and so buf->numrows) can shrink between refreshes.
   // Without this, the active pane's cursor/scroll from before the refresh
@@ -537,14 +548,29 @@ void memoryInspectorRefresh(void) {
   // memoryInspectorOpen(), which starts these at 0 already.
   active = splitScreenGetActivePane();
   if (active->buffer_id == s_memory_buffer_id) {
-    active->cursor_y = buf->y;
+    active->cursor_y = row - offset;
     active->cursor_x = 0;
-    active->y_offset = 0;
+    active->y_offset = offset;
     active->x_offset = 0;
   }
 
   editorSetStatusMessage("%d tracked block%s", gBlockCount(),
                          gBlockCount() == 1 ? "" : "s");
+}
+
+// The inspector's cursor row, and the scroll of the pane showing it.
+static void viewPosition(int *row, int *offset) {
+  const Buffer *buf = bufferFindById(s_memory_buffer_id);
+  const EditorPane *active = splitScreenGetActivePane();
+  *row = buf ? buf->y : 0;
+  *offset = active->buffer_id == s_memory_buffer_id ? active->y_offset : 0;
+}
+
+void memoryInspectorRefresh(void) {
+  int row;
+  int offset;
+  viewPosition(&row, &offset);
+  refreshAt(row, offset);
 }
 
 void memoryInspectorCycleSort(void) {
@@ -554,17 +580,20 @@ void memoryInspectorCycleSort(void) {
 
 void memoryInspectorToggleView(void) {
   s_view_mode = s_view_mode == VIEW_SITES ? VIEW_BLOCKS : VIEW_SITES;
-  memoryInspectorRefresh();
+  refreshAt(0, 0); // other rows altogether: from the top
 }
 
 void memoryInspectorMarkBaseline(void) {
   Buffer *buf = bufferFindById(s_memory_buffer_id);
+  int row;
+  int offset;
+  viewPosition(&row, &offset); // before the rows go
   // Without the view's own rows, as every render counts (it clears them
   // first): otherwise they'd read as freed since the baseline.
   if (buf && buf->type == EXPLORER_BUFF)
     clearBufferRows(buf);
   markBaseline();
-  memoryInspectorRefresh();
+  refreshAt(row, offset);
   editorSetStatusMessage("baseline marked: from now on, only what changes");
 }
 

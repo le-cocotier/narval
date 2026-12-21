@@ -153,7 +153,8 @@ static int isDelimiter(const char c) {
  * @brief Finds the end of the top-level datum starting at `p`.
  * @details Mirrors the interpreter's lexer closely enough to split a file:
  * strings (with backslash escapes), `#\x` character literals (so `#\(` is
- * not a paren), `;` comments, and the quote prefixes ' ` , ,@.
+ * not a paren), `#t` and `#f`, `#(` vectors, `;` comments, and the quote
+ * prefixes ' ` , ,@.
  * @param[out] status 0 = complete datum, 1 = unclosed list/string (the
  * datum runs to the end of the file), 2 = a stray closing paren.
  * @return One past the datum's last character.
@@ -207,6 +208,11 @@ static const char *datumEnd(const char *p, const char *end, int *status) {
           p++;
         while (p < end && !isDelimiter(*p)) // #\space, #\newline, ...
           p++;
+      } else if (p < end && (*p == 't' || *p == 'f')) {
+        p++; // #t, #f
+      } else if (p < end && *p == '(') {
+        depth++; // #( opens a list like ( does
+        p++;
       }
       break;
     case '(':

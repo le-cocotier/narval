@@ -12,6 +12,7 @@
 
 #include "term/ansi_parser.h"
 #include "buffer/buffer.h"
+#include "buffer/syntax_highlighter.h"
 #include "builtins/builtins.h"
 #include "lsp/completion.h"
 #include "lsp/lsp_install.h"
@@ -178,9 +179,19 @@ void editorWatchStreams(RunLoopWatch *w, OsStream **streams, int *n_streams,
   *n_streams += asyncProcessStreams(streams + *n_streams, max - *n_streams);
 }
 
+// TERMINAL-SCROLLBACK for `b`: that of the project it was opened in, whatever
+// project is current when its output arrives.
+static int scrollbackLimit(const struct buffer_t *b) {
+  const int i = b->term_state.owner_project - 1;
+  if (i >= 0 && i < E.number_of_projects && !E.projects[i].removed)
+    return E.projects[i].constantes.TERMINAL_SCROLLBACK;
+  return E.global_constantes.TERMINAL_SCROLLBACK;
+}
+
 // A terminal dropped its oldest `n` rows (TERMINAL-SCROLLBACK): the panes
-// showing it keep their place in what's left.
-static void panesRowsDropped(const struct buffer_t *b, const int n) {
+// showing it keep their place in what's left, and the comment states cached
+// by row number are scanned again.
+static void panesRowsDropped(struct buffer_t *b, const int n) {
   EditorPane *pane;
   int i;
   for (i = 0; i < E.layout.num_panes; i++) {
@@ -190,6 +201,8 @@ static void panesRowsDropped(const struct buffer_t *b, const int n) {
     if (pane->saved_buffer_id == b->buffer_id)
       pane->saved_y = pane->saved_y > n ? pane->saved_y - n : 0;
   }
+  b->cursor_left_y = b->cursor_left_y > n ? b->cursor_left_y - n : 0;
+  syntaxHighlighterInvalidateAfter(b, -1);
   os_heap_release(); // the dropped rows' memory, a batch at a time
 }
 
@@ -208,7 +221,7 @@ void editorHandleStreams(const RunLoopWatch *w, const int *ready) {
     if (!ready[w->first_terminal + i])
       continue;
     b = w->terminals[i];
-    b->term_state.scrollback_max = E.constantes.TERMINAL_SCROLLBACK;
+    b->term_state.scrollback_max = scrollbackLimit(b);
     dropped = b->term_state.rows_dropped;
     while ((n = os_stream_read(ptySessionOutput(b), chunk, sizeof(chunk), 0)) > 0) {
       bufferTermScreen(b, &screen);

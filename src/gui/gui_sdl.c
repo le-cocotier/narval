@@ -729,9 +729,33 @@ static void fallbacksOpen(void)
     }
 }
 
+// Whether `codepoint` is shown as an emoji without a selector asking for it
+// (Unicode's Emoji_Presentation): the pictographs from U+1F000, and these
+// below it. Other symbols there (U+2600 sun, ...) are text.
+static int isEmoji(const Uint32 codepoint)
+{
+    static const Uint32 ranges[][2] = {
+        {0x231A, 0x231B}, {0x23E9, 0x23EC}, {0x23F0, 0x23F0}, {0x23F3, 0x23F3}, {0x25FD, 0x25FE},
+        {0x2614, 0x2615}, {0x2648, 0x2653}, {0x267F, 0x267F}, {0x2693, 0x2693}, {0x26A1, 0x26A1},
+        {0x26AA, 0x26AB}, {0x26BD, 0x26BE}, {0x26C4, 0x26C5}, {0x26CE, 0x26CE}, {0x26D4, 0x26D4},
+        {0x26EA, 0x26EA}, {0x26F2, 0x26F3}, {0x26F5, 0x26F5}, {0x26FA, 0x26FA}, {0x26FD, 0x26FD},
+        {0x2705, 0x2705}, {0x270A, 0x270B}, {0x2728, 0x2728}, {0x274C, 0x274C}, {0x274E, 0x274E},
+        {0x2753, 0x2755}, {0x2757, 0x2757}, {0x2795, 0x2797}, {0x27B0, 0x27B0}, {0x27BF, 0x27BF},
+        {0x2B1B, 0x2B1C}, {0x2B50, 0x2B50}, {0x2B55, 0x2B55},
+    };
+    size_t i;
+
+    if (codepoint >= 0x1F000)
+        return 1;
+    for (i = 0; i < sizeof(ranges) / sizeof(ranges[0]); i++)
+        if (codepoint >= ranges[i][0] && codepoint <= ranges[i][1])
+            return 1;
+    return 0;
+}
+
 // The font that draws `codepoint` in `style`: fonts[]'s, else the first
-// fallback that has it (an emoji font first for the pictographs from
-// U+1F000, which symbol fonts have in black and white), else fonts[]'s
+// fallback that has it (an emoji font first for emoji, which symbol fonts
+// have in black and white), else fonts[]'s
 // anyway (its box for "missing"). A private-use character (an icon) comes
 // from a Nerd Font only: the system's symbol and CJK fonts have unrelated
 // shapes at those codes.
@@ -756,7 +780,7 @@ static TTF_Font *glyphFont(const Uint32 codepoint, const int style)
         G.icons_noted = 1;
         return G.fonts[style];
     }
-    for (i = 0; codepoint >= 0x1F000 && i < G.n_fallbacks; i++)
+    for (i = 0; isEmoji(codepoint) && i < G.n_fallbacks; i++)
         if (G.fallback_kind[i] == FALLBACK_EMOJI && TTF_FontHasGlyph(G.fallbacks[i], codepoint))
             return G.fallbacks[i];
     for (i = 0; i < G.n_fallbacks; i++)
@@ -2004,6 +2028,7 @@ void guiConfigure(void)
                                                                 : GUI_DEFAULT_FONT_SIZE);
     char *wanted;
     char *path;
+    int failed;
 
     if (!G.open)
         return;
@@ -2036,12 +2061,17 @@ void guiConfigure(void)
                 wanted, SDL_GetError());
         editorSetStatusMessage("GUI-FONT: can't open %s", wanted);
     }
+    failed = wanted != NULL;
     gfree(wanted);
-    // The font in use, at the new size; or, when it was GUI-FONT's and
-    // GUI-FONT is gone, the default search's.
-    path = G.font_path && !G.font_configured ? gstrdup(G.font_path) : NULL;
-    G.font_configured = 0;
+    // The font in use, at the new size: a GUI-FONT that can't be opened
+    // leaves the one that could. When GUI-FONT is gone, the default
+    // search's.
+    path = G.font_path && (failed || !G.font_configured) ? gstrdup(G.font_path) : NULL;
+    if (!failed)
+        G.font_configured = 0;
     fontsFind(path);
+    if (!path || !G.font_path || strcmp(path, G.font_path))
+        G.font_configured = 0;  // it's gone too: the default search's
     gfree(path);
     gridMeasure();
 }

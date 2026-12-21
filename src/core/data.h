@@ -113,6 +113,10 @@ typedef struct editor_config_t
     int prompt_match_selected;
 
     int exit_requested;
+    // The process's exit status once it stops: 0, or 1 after (editor-abort)
+    // so a program that waits on `narval -w` (git commit) sees the edit was
+    // abandoned.
+    int exit_status;
 
     // initialized: init.lisp has finished loading (set by initEditor()).
     // batch: no screen, messages go to stdout (narval --sync-packages).

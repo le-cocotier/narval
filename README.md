@@ -238,6 +238,26 @@ and `narval --kill=work`. On Unix the windows reach the daemon through a socket 
 directory (`$XDG_RUNTIME_DIR/narval/`, else `/tmp/narval-<uid>/`); on Windows through a named
 pipe only the current user can open.
 
+### narval as `$EDITOR`
+
+```
+export EDITOR="narval -w"      # git commit, crontab -e, sudoedit, psql's \e ...
+narval -w [+LINE] file...      # for programs that wait on their editor
+```
+
+`-w` (`--wait`) ends when the editing does. With a daemon running (`--name=NAME` picks one), the
+files open in a new window on it, so they start at once with your buffers and language servers warm,
+and the command returns when that window is closed with Ctrl-x Ctrl-c. With none, narval runs right
+there in the terminal, as it always has. `-c -w` starts the daemon when there is none.
+
+* Quitting a window with a file that someone waits for unsaved asks first; a second quit leaves the
+  changes out. What a `-w` window opened is closed with it, so the daemon doesn't keep stale copies
+  of `COMMIT_EDITMSG` and the like.
+* The exit status is 0 when you quit, and 1 after `M-x editor-abort` (quit, unsaved changes and all),
+  which `git commit` and `crontab` read as "don't go on". A daemon stopped under the window counts as 1.
+* `+LINE` before a file puts the cursor there (`psql`'s `\e` and others pass it); `--` ends the
+  options, as `sudoedit` expects. A file really named `+12` is `./+12`.
+
 
 ## Debugging
 

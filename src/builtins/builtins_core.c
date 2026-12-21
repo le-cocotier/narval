@@ -287,6 +287,14 @@ Lisp editorQuit(Lisp args, LispError *e, LispContext ctx) {
   // In the daemon this closes the window it was typed in, and the buffers
   // stay open in the daemon: nothing unsaved is lost, so no warning.
   if (daemonIsRunning()) {
+    // Except for a file a program waits on (narval -w): its unsaved changes
+    // go with the window, and that program reads the file as it is.
+    if (daemonWindowWaitUnsaved() && E.quit_times_buffer > 0) {
+      editorSetStatusMessage("WARNING! Someone waits for a file with unsaved changes. Quit again "
+                             "to leave them out, or save first.");
+      --E.quit_times_buffer;
+      return lisp_null();
+    }
     E.exit_requested = 1;
     return lisp_null();
   }
@@ -310,6 +318,22 @@ Lisp editorQuit(Lisp args, LispError *e, LispContext ctx) {
   // editorRefreshScreen(), which repainted the whole UI right back over
   // the cleared screen. editorRunLoop() restores the terminal once, after
   // the loop has actually stopped drawing.
+  E.exit_requested = 1;
+  return lisp_null();
+}
+
+/**
+ * @brief (editor-abort) — quits, unsaved changes and all, with exit status 1.
+ * @details For when narval is somebody's $EDITOR (`narval -w`): `git commit`
+ * and the like read a failing editor as "don't go on". In a daemon it closes
+ * this window only, the way editor-quit does, and the waiting program gets
+ * the failure. Nothing asks first.
+ */
+Lisp editorAbort(Lisp args, LispError *e, LispContext ctx) {
+  (void)args;
+  (void)e;
+  (void)ctx;
+  E.exit_status = 1;
   E.exit_requested = 1;
   return lisp_null();
 }
@@ -699,6 +723,7 @@ Lisp editorRedraw(Lisp args, LispError *e, LispContext ctx) {
 void builtinsCoreRegisterBuiltins(void) {
   registerBuiltin("map-key", mapKey);
   registerBuiltin("editor-quit", editorQuit);
+  registerBuiltin("editor-abort", editorAbort);
   registerBuiltin("editor-load-file", editorLoadFile);
   registerBuiltin("editor-redisplay", l_editorRedisplay);
   registerBuiltin("editor-initialized?", l_editorInitialized);

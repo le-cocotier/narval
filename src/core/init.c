@@ -646,6 +646,7 @@ void initEditor() {
   E.prompt_match_count = 0;
   E.prompt_match_selected = -1;
   E.exit_requested = 0;
+  E.exit_status = 0;
 
   // Fallback theme (the old hardcoded "dark" palette), live before
   // initConfig() runs — a theme package's editor-set-theme-color calls

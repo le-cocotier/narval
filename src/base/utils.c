@@ -239,6 +239,22 @@ const char *utilDataDir(void) {
   return dir[0] ? dir : NULL;
 }
 
+int utilParseLineArg(const char *arg, int *line) {
+  long n = 0;
+  const char *p;
+  if (!arg || arg[0] != '+' || arg[1] < '0' || arg[1] > '9')
+    return 0;
+  for (p = arg + 1; *p; p++) {
+    if (*p < '0' || *p > '9')
+      return 0;
+    n = n * 10 + (*p - '0');
+    if (n > 100000000L)
+      n = 100000000L; // far past any file: keeps the sum from overflowing
+  }
+  *line = (int)n;
+  return 1;
+}
+
 int utilPathIsUnder(const char *path, const char *dir) {
   char head[OS_PATH_MAX];
   char root[OS_PATH_MAX];

@@ -429,6 +429,53 @@ int bufferCreate(const Utf8Char *path, enum bufferStatus_e state,
   return new_buf->buffer_id;
 }
 
+int bufferOpenArgs(const char *cwd, char *const *args, const int n_args, int *ids,
+                   const int max_ids, int *n_ids) {
+  char path[OS_PATH_MAX];
+  Utf8Char *upath;
+  struct buffer_t *buf;
+  int first = -1;
+  int line = 0;
+  int made = 0;
+  int len;
+  int id;
+  int i;
+
+  for (i = 0; i < n_args; i++) {
+    if (utilParseLineArg(args[i], &line))
+      continue;
+    if (os_path_is_absolute(args[i]) || !cwd || !cwd[0])
+      len = snprintf(path, sizeof(path), "%s", args[i]);
+    else
+      len = snprintf(path, sizeof(path), "%s/%s", cwd, args[i]);
+    if (len < 0 || (size_t)len >= sizeof(path)) {
+      line = 0;
+      continue;
+    }
+    upath = stringToUtf8((unsigned char *)path);
+    id = bufferCreate(upath, READ_AND_WRITE, FILE_BUFF);
+    gfree(upath);
+    if (id >= 0) {
+      buf = bufferFindById(id);
+      if (buf && line > 0 && buf->numrows > 0) {
+        buf->y = line - 1 < buf->numrows ? line - 1 : buf->numrows - 1;
+        buf->x = 0;
+      }
+      if (first < 0)
+        first = id;
+      if (ids && made < max_ids)
+        ids[made] = id;
+      made++;
+    }
+    line = 0;
+  }
+  if (n_ids)
+    *n_ids = made < max_ids ? made : max_ids;
+  if (first >= 0)
+    bufferSwitch(first);
+  return first;
+}
+
 /**
  * @brief Switches to a specific buffer by ID
  * @details Saves current buffer state, loads target buffer content and state.

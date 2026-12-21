@@ -98,7 +98,16 @@ int clientStartDaemon(const char *name) {
   return 1;
 }
 
-int clientMain(const char *name, char *const *files, const int n_files) {
+int clientDaemonRunning(const char *name) {
+  char err[512];
+  OsConn *conn = os_conn_connect(name, err, sizeof(err));
+  if (!conn)
+    return 0;
+  os_conn_close(conn);
+  return 1;
+}
+
+int clientMain(const char *name, char *const *files, const int n_files, const int wait) {
   char err[512];
   OsConn *conn;
   FrameReader reader = {NULL, 0, 0, 0};
@@ -116,6 +125,7 @@ int clientMain(const char *name, char *const *files, const int n_files) {
   int new_rows, new_cols;
   int done = 0;
   int lost = 0;
+  int status = 0;
   long n;
   int r;
 
@@ -138,7 +148,8 @@ int clientMain(const char *name, char *const *files, const int n_files) {
   }
 
   hello = buildHello(rows, cols, files, n_files, &hello_len);
-  if (!hello || frameSend(conn, FRAME_HELLO, hello, hello_len) == -1)
+  if (!hello || frameSend(conn, FRAME_HELLO, hello, hello_len) == -1 ||
+      (wait && frameSend(conn, FRAME_WAIT, "", 0) == -1))
     lost = done = 1;
   gfree(hello);
   os_term_write("\x1b[2J", 4);
@@ -158,7 +169,11 @@ int clientMain(const char *name, char *const *files, const int n_files) {
         while ((r = frameNext(&reader, &type, &payload, &len)) == 1) {
           if (type == FRAME_OUTPUT)
             os_term_write(payload, len);
-          else if (type == FRAME_EXIT) {
+          else if (type == FRAME_STATUS) {
+            status = 0;
+            for (n = 0; n < (long)len && n < 4 && payload[n] >= '0' && payload[n] <= '9'; n++)
+              status = status * 10 + (payload[n] - '0');
+          } else if (type == FRAME_EXIT) {
             message = galloc(len + 1);
             if (message) {
               memcpy(message, payload, len);
@@ -193,7 +208,7 @@ int clientMain(const char *name, char *const *files, const int n_files) {
   gfree(message);
   frameReaderFree(&reader);
   os_conn_close(conn);
-  return lost ? 1 : 0;
+  return lost ? 1 : status;
 }
 
 int clientKill(const char *name, const int force) {

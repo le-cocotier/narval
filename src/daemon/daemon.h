@@ -27,6 +27,11 @@ int daemonMain(const char *name);
 // typed in, not the editor.
 int daemonIsRunning(void);
 
+// 1 when the current window is a `narval -w` one and a file a program is
+// waiting for has unsaved changes: quitting it then asks first, since the
+// changes go with the window.
+int daemonWindowWaitUnsaved(void);
+
 // The Lisp values in the windows' saved views (their list popups), for
 // the collector (lisp_gc.c).
 void daemonVisitLispRoots(LispRootVisitor visit, LispContext ctx);
@@ -42,10 +47,18 @@ int clientStartDaemon(const char *name);
 
 /**
  * @brief Runs a client window (narval -c) on the daemon called `name`,
- * opening `files` (relative to the current directory) in it.
+ * opening `files` (relative to the current directory) in it. A "+N"
+ * before a file puts its cursor on line N.
+ * @param wait narval -w: the window is for a program that waits on this
+ * process ($EDITOR). The daemon closes the window's files with it, and the
+ * exit code says how it ended: 0 when it was quit, 1 when it was given up
+ * on (M-x editor-abort) or the daemon stopped meanwhile.
  * @return The process exit code.
  */
-int clientMain(const char *name, char *const *files, int n_files);
+int clientMain(const char *name, char *const *files, int n_files, int wait);
+
+// 1 when a daemon called `name` is running, without starting one.
+int clientDaemonRunning(const char *name);
 
 /**
  * @brief narval --kill: stops the daemon called `name`. It refuses while a

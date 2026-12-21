@@ -66,6 +66,9 @@ extern EditorConfig E;
 // client inside RUN_LOOP_MAX_STREAMS.
 #define DAEMON_MAX_CLIENTS 16
 
+// How many of the files a waiting window opened are closed with it.
+#define DAEMON_MAX_WAIT_BUFFERS 16
+
 // A second Ctrl-C this soon after the first stops a daemon with unsaved
 // buffers anyway.
 #define DAEMON_INTERRUPT_AGAIN_MS 3000
@@ -122,6 +125,12 @@ typedef struct daemon_client_t
     char cwd[OS_PATH_MAX];
     char **files;      // from the hello, opened with the window
     int n_files;
+    // A `narval -w` window: a program waits for it (see FRAME_WAIT). Its
+    // buffers are closed with it, and it ends with an exit status.
+    int wait;
+    int wait_ids[DAEMON_MAX_WAIT_BUFFERS];
+    int n_wait_ids;
+    int exit_status;
 
     // Key bytes received and not yet read by the editor.
     unsigned char *keys;
@@ -430,6 +439,8 @@ static void clientPump(DaemonClient *c, const int timeout_ms) {
       }
     } else if (type == FRAME_INPUT && (c->greeted || c->hello_pending)) {
       keysAppend(c, payload, len);
+    } else if (type == FRAME_WAIT && (c->greeted || c->hello_pending)) {
+      c->wait = 1;
     } else if (type == FRAME_KILL) {
       handleKill(c, len == 5 && memcmp(payload, "force", 5) == 0);
     } else if (type == FRAME_RESIZE && len < sizeof(size_text)) {
@@ -454,33 +465,36 @@ static void clientPump(DaemonClient *c, const int timeout_ms) {
  * asked for (relative to its working directory).
  */
 static void clientOpen(DaemonClient *c) {
-  char path[OS_PATH_MAX];
-  Utf8Char *upath;
-  int first = -1;
-  int len;
-  int id;
-  int i;
-
   c->hello_pending = 0;
   c->greeted = 1;
   c->view.fresh = 1;
   clientSwitchTo(c);
-  for (i = 0; i < c->n_files; i++) {
-    if (os_path_is_absolute(c->files[i]) || !c->cwd[0])
-      len = snprintf(path, sizeof(path), "%s", c->files[i]);
-    else
-      len = snprintf(path, sizeof(path), "%s/%s", c->cwd, c->files[i]);
-    if (len < 0 || (size_t)len >= sizeof(path))
+  bufferOpenArgs(c->cwd, c->files, c->n_files, c->wait_ids, DAEMON_MAX_WAIT_BUFFERS,
+                 &c->n_wait_ids);
+  if (c->wait)
+    editorSetStatusMessage("Someone waits for this file: CTRL-x CTRL-s saves, CTRL-x CTRL-c "
+                           "finishes, M-x editor-abort gives up");
+  else
+    editorSetStatusMessage("narval daemon: CTRL-x CTRL-c closes this window, the buffers stay open");
+}
+
+/**
+ * @brief Closes what a waiting window opened, with that window current:
+ * saved, the file is on disk for whoever waits; unsaved, the changes were
+ * given up on (the quit asked first), and the next `narval -w` on the file
+ * must not meet them again.
+ */
+static void waitBuffersClose(DaemonClient *c) {
+  struct buffer_t *b;
+  int i;
+  for (i = 0; i < c->n_wait_ids; i++) {
+    b = bufferFindById(c->wait_ids[i]);
+    if (!b)
       continue;
-    upath = stringToUtf8((unsigned char *)path);
-    id = bufferCreate(upath, READ_AND_WRITE, FILE_BUFF);
-    gfree(upath);
-    if (id >= 0 && first < 0)
-      first = id;
+    b->dirty = 0;
+    bufferClose(b->buffer_id);
   }
-  if (first >= 0)
-    bufferSwitch(first);
-  editorSetStatusMessage("narval daemon: CTRL-x CTRL-c closes this window, the buffers stay open");
+  c->n_wait_ids = 0;
 }
 
 static void clientFree(DaemonClient *c) {
@@ -490,6 +504,7 @@ static void clientFree(DaemonClient *c) {
   // The next window to open starts where this one was.
   if (c->greeted) {
     clientSwitchTo(c);
+    waitBuffersClose(c);
     last_buffer = splitScreenGetActivePane()->buffer_id;
   }
   clientSwitchTo(NULL);
@@ -514,10 +529,17 @@ static void clientFree(DaemonClient *c) {
 
 // Ends a window: tells the client (if it can still hear) and forgets it.
 static void clientClose(DaemonClient *c, const char *message) {
+  char status[16];
   logInfo("[daemon] window %d closed%s%s", c->id, message && *message ? ": " : "",
           message ? message : "");
-  if (!c->gone)
+  if (!c->gone) {
+    // A daemon stopped under a waiting window is a failed edit.
+    if (c->wait) {
+      snprintf(status, sizeof(status), "%d", message && *message ? 1 : c->exit_status);
+      frameSend(c->conn, FRAME_STATUS, status, strlen(status));
+    }
     frameSend(c->conn, FRAME_EXIT, message, strlen(message));
+  }
   clientFree(c);
 }
 
@@ -587,6 +609,8 @@ static void handleKeys(DaemonClient *c) {
     s_handling_depth--;
     if (E.exit_requested) { // CTRL-x CTRL-c: this window only
       E.exit_requested = 0;
+      c->exit_status = E.exit_status;
+      E.exit_status = 0;
       c->closing = 1;
     }
   }
@@ -826,6 +850,19 @@ static void daemonRunLoop(void) {
 }
 
 int daemonIsRunning(void) { return s_running; }
+
+int daemonWindowWaitUnsaved(void) {
+  struct buffer_t *b;
+  int i;
+  if (!s_current || !s_current->wait)
+    return 0;
+  for (i = 0; i < s_current->n_wait_ids; i++) {
+    b = bufferFindById(s_current->wait_ids[i]);
+    if (b && b->dirty)
+      return 1;
+  }
+  return 0;
+}
 
 void daemonVisitLispRoots(LispRootVisitor visit, LispContext ctx) {
   DaemonClient *c;

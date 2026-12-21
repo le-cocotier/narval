@@ -16,6 +16,9 @@ char *utilStrndup(const char *s, size_t n);
 // Is `path` `dir` itself or inside it, lexically (os_path_equal's case
 // rules)? Both absolute, '/'-separated; a trailing '/' on `dir` is fine.
 int utilPathIsUnder(const char *path, const char *dir);
+// Is `arg` a command-line line number, "+N" with N all digits ($EDITOR
+// callers pass `+LINE file`)? 1 with *line set to N (1-based), else 0.
+int utilParseLineArg(const char *arg, int *line);
 // strtok_r(): splits `str` on `delim`, in place.
 char *utilStrtok(char *str, const char *delim, char **saveptr);
 void *utilMemmem(const void *haystack, size_t haystack_len, const void *needle, size_t needle_len);

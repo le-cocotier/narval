@@ -1536,6 +1536,16 @@ def memory_inspector(binary, repo):
         assert os.path.basename(site.group(1)) in status, status
         ed.quit()
 
+# The command prompt comes filled in with the last command: backspace it away.
+
+
+def compile_command(ed, command):
+    """CTRL-x C c, the filled-in command backspaced away, then `command`."""
+    ed.keys(CTRL_X, 'C', 'c', delay=0.5)
+    ed.keys(*(['\x7f'] * 60), delay=0.01)
+    ed.keys(command, '\r', delay=0.3)
+
+
 COMPILE_MAKE = 'all:\n\tcc -Wall -c src/main.c -o main.o\n\tcc -Wall -c src/util.c -o util.o\n'
 COMPILE_MAIN = '#include <stdio.h>\nint main(void) {\n\tint x = ;\n\treturn y;\n}\n'
 
@@ -1633,8 +1643,7 @@ def compile_formats(binary, repo):
                     'src/nothere.c:5:1: error: gone\n')
         ed.start('proj/src/a.py')
         ed.wait_for('line 1 of a.py')
-        ed.keys(CTRL_X, 'C', 'c', delay=0.5)
-        ed.keys('\x15', 'cat out.txt', '\r', delay=0.3)
+        compile_command(ed, 'cat out.txt')
         ed.wait_for('Compilation finished (exit 0)', seconds=20)
         ed.keys(CTRL_X, 'n', delay=0.4)
         ed.wait_for('[1/4] ')
@@ -1746,13 +1755,19 @@ def compile_kill(binary, repo):
             f.write('hello\n')
         ed.start('proj/notes.txt')
         ed.wait_for('hello')
-        ed.keys(CTRL_X, 'C', 'c', delay=0.5)
-        ed.keys('\x15', 'echo started; sleep 60', '\r', delay=0.3)
+        compile_command(ed, 'echo started; sleep 60')
         ed.wait_for('started')
         ed.keys('abc', delay=0.3)  # typing still works
         ed.wait_for('abchello')
         ed.keys(CTRL_X, 'C', 'k', delay=0.5)
         ed.wait_for('Compilation killed')
+        # Starting a command while one runs replaces it.
+        compile_command(ed, 'sleep 60')
+        compile_command(ed, 'echo replaced')
+        ed.wait_for('Compilation finished (exit 0)', seconds=20)
+        # Quitting with one still running ends it.
+        compile_command(ed, 'sleep 60')
+        ed.wait_for('$ sleep 60')
         ed.quit()
 
 

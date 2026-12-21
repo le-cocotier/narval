@@ -16,6 +16,7 @@ import signal
 import socket
 import subprocess
 import sys
+import time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import pty_harness  # noqa: E402
@@ -1535,6 +1536,218 @@ def memory_inspector(binary, repo):
         assert os.path.basename(site.group(1)) in status, status
         ed.quit()
 
+HIGHLIGHT_TEXT = ('\u00e9\U0001F600 foo bar baz\n'
+                  'foo = old_name(baz)\n'
+                  'total = foo + 1\n')
+# The theme the lsp_highlight tests look for: function, parameter and the two
+# highlight backgrounds, as pyte reports a truecolour cell.
+HL_FUNCTION, HL_PARAMETER = 'c80a0a', '0ac80a'
+HL_READ, HL_WRITE = '0a0ac8', 'c8c80a'
+
+
+def highlight_editor(ed, mode, ext, env=None):
+    """Starts narval on a file of a made-up language, served by
+    tools/fake_highlight_ls.py: `mode` is the position encoding it uses."""
+    ed.extra_env = dict(env or {}, FAKE_LS_LOG=ed.path('ls.log'))
+    with open(ed.path('a.' + ext), 'w') as f:
+        f.write(HIGHLIGHT_TEXT)
+    with open(ed.path('.narval/packages/personal-config/init.lisp'), 'a') as f:
+        f.write('\n(editor-set-theme-color "function" 200 10 10)\n'
+                '(editor-set-theme-color "parameter" 10 200 10)\n'
+                '(editor-set-theme-color "highlight-background" 10 10 200)\n'
+                '(editor-set-theme-color "highlight-write-background" 200 200 10)\n'
+                '(lsp-server "%s" "%s" "python3" "%s" "%s")\n'
+                % (ext, ext, os.path.join(ed.repo, 'tools', 'fake_highlight_ls.py'), mode))
+    ed.start('a.' + ext)
+    ed.wait_for('Start the python3 language server for this project? (y/n)')
+    ed.write('y\r')
+    ed.wait_for('Project root:')  # the directory the server works in: as it is
+    ed.write('\r')
+
+
+def screen_row(ed, y):
+    """The cells of a screen row that hold a character: [(x, cell)] (a wide
+    character leaves an empty cell after it)."""
+    row = ed.screen.buffer[y]
+    return [(x, row[x]) for x in range(ed.cols) if row[x].data != '']
+
+
+def find_word(ed, word):
+    """Every place `word` is on screen: [(y, [x of each of its characters])]."""
+    found = []
+    for y in range(ed.rows):
+        cells = screen_row(ed, y)
+        text = ''.join(cell.data for _, cell in cells)
+        start = text.find(word)
+        while start >= 0:
+            found.append((y, [cells[start + i][0] for i in range(len(word))]))
+            start = text.find(word, start + 1)
+    return found
+
+
+def word_cells(ed, word):
+    """The cells of each use of `word` on screen."""
+    return [[ed.screen.buffer[y][x] for x in xs] for y, xs in find_word(ed, word)]
+
+
+def wait_cells(ed, check, what, seconds=10):
+    end = time.time() + seconds * pty_harness.TIME_SCALE
+    ed.waiting = what
+    while time.time() < end:
+        try:
+            if check():
+                ed.waiting = None
+                return
+        except (IndexError, KeyError):
+            pass
+        ed.pump(0.1)
+    raise AssertionError('%s never happened; the screen:\n%s' % (what, '\n'.join(ed.text())))
+
+
+def coloured(cells, fg=None, bg=None):
+    return all((fg is None or c.fg == fg) and (bg is None or c.bg == bg) for c in cells)
+
+
+def tokens_drawn(ed):
+    first = word_cells(ed, 'foo')
+    return bool(first) and coloured(first[0], fg=HL_FUNCTION)
+
+
+def check_tokens(ed):
+    """What the server's tokens must look like on screen."""
+    foos = word_cells(ed, 'foo')
+    assert len(foos) == 3, ed.text()
+    for cells in foos:
+        assert coloured(cells, fg=HL_FUNCTION), [c.fg for c in cells]
+    bazs = word_cells(ed, 'baz')
+    assert len(bazs) == 2, ed.text()
+    for cells in bazs:
+        assert coloured(cells, fg=HL_PARAMETER), [c.fg for c in cells]
+    old = word_cells(ed, 'old_name')[0]
+    assert coloured(old, fg=HL_FUNCTION), [c.fg for c in old]
+    # Deprecated: struck through, and only the name.
+    assert all(c.strikethrough for c in old), 'old_name is not struck through'
+    assert not any(c.strikethrough for c in word_cells(ed, 'total')[0])
+    # A variable is not drawn in either colour; neither is the text between.
+    for cells in word_cells(ed, 'bar') + word_cells(ed, 'total'):
+        assert not any(c.fg in (HL_FUNCTION, HL_PARAMETER) for c in cells), [c.fg for c in cells]
+    # Only the names: the blank after "foo" in the first row is not coloured.
+    y, xs = find_word(ed, 'foo')[0]
+    after = ed.screen.buffer[y][xs[-1] + 1]
+    assert after.fg not in (HL_FUNCTION, HL_PARAMETER) and not after.strikethrough, after
+
+
+def check_only_tokens_coloured(ed):
+    """Whatever has a token's colour on screen is a name the server colours."""
+    for y in range(ed.rows):
+        cells = screen_row(ed, y)
+        text = ''.join(c.data for _, c in cells)
+        for i, (_, cell) in enumerate(cells):
+            if cell.fg not in (HL_FUNCTION, HL_PARAMETER) or cell.data == ' ':
+                continue
+            m = None
+            for w in re.finditer(r'[A-Za-z_]+', text):
+                if w.start() <= i < w.end():
+                    m = w.group(0)
+            assert m in ('foo', 'old_name', 'baz'), \
+                'cell %d,%d (%r) is coloured but is part of %r:\n%s' % (y, i, cell.data, m, ed.text())
+
+
+def lsp_highlight_session(binary, repo, mode, ext, env=None):
+    with Narval(binary, repo, rows=14, cols=60) as ed:
+        highlight_editor(ed, mode, ext, env)
+        wait_cells(ed, lambda: tokens_drawn(ed), 'the tokens on screen')
+        ed.pump(0.5)
+        check_tokens(ed)
+
+        # The inlay hint is in front of "baz" and is neither of the colours.
+        assert any('old_name(n:baz)' in line for line in ed.text()), ed.text()
+        hint = word_cells(ed, 'n:baz')[0]
+        assert coloured(hint[:2], fg=None) and not any(c.fg == HL_PARAMETER for c in hint[:2]), \
+            [c.fg for c in hint]
+        assert coloured(hint[2:], fg=HL_PARAMETER), [c.fg for c in hint]
+        # The padding after a row is the row's own background: the cursor
+        # line's, here, the same as its blanks.
+        y, xs = find_word(ed, 'foo')[0]
+        blank = ed.screen.buffer[y][xs[-1] + 1].bg
+        assert ed.screen.buffer[y][ed.cols - 1].bg == blank
+
+        # Onto "foo": its other uses are highlighted once the cursor has rested
+        # (writes in the other colour), and nothing else.
+        ed.keys('\x1b[C', '\x1b[C', '\x1b[C', delay=0.1)
+        wait_cells(ed, lambda: coloured(word_cells(ed, 'foo')[1], bg=HL_WRITE), 'the highlights')
+        foos = word_cells(ed, 'foo')
+        assert coloured(foos[0], bg=HL_READ) and coloured(foos[2], bg=HL_READ), \
+            [[c.bg for c in cells] for cells in foos]
+        for word in ('bar', 'total', 'old_name'):
+            for cells in word_cells(ed, word):
+                assert not any(c.bg in (HL_READ, HL_WRITE) for c in cells), word
+        # Still the token's colour on top of the background, and the row's
+        # own background after.
+        assert coloured(foos[0], fg=HL_FUNCTION)
+        y, xs = find_word(ed, 'foo')[0]
+        assert ed.screen.buffer[y][xs[-1] + 1].bg not in (HL_READ, HL_WRITE)
+        # What was asked: the cursor's position in the server's own units.
+        column = 7 if mode == 'utf8' else 4
+        with open(ed.path('ls.log')) as f:
+            log = f.read()
+        assert 'documentHighlight 0:%d' % column in log, log
+        asked = log.count('documentHighlight')
+
+        # Along the word, and to another use of it: the set stays, nothing is
+        # asked again.
+        ed.keys('\x1b[C', delay=0.6)
+        assert coloured(word_cells(ed, 'foo')[1], bg=HL_WRITE)
+        with open(ed.path('ls.log')) as f:
+            assert f.read().count('documentHighlight') == asked
+        # Off a word: gone.
+        ed.keys('\x1b[B', '\x1b[B', '\x1b[H', *(['\x1b[C'] * 6), delay=0.1)
+        wait_cells(ed, lambda: not any(c.bg in (HL_READ, HL_WRITE)
+                                       for y in range(ed.rows) for _, c in screen_row(ed, y)),
+                   'the highlights gone')
+        ed.quit()
+
+
+def lsp_highlight_utf8(binary, repo):
+    """Semantic tokens and the other uses of the word under the cursor, drawn
+    from a server that counts columns in UTF-8 bytes (after an accent and an
+    emoji), in a file the syntax highlighter has no language for."""
+    lsp_highlight_session(binary, repo, 'utf8', 'zz')
+
+
+def lsp_highlight_utf16(binary, repo):
+    """The same from a server on the protocol's default, UTF-16 code units,
+    which fails its first tokens request (ContentModified): the editor asks
+    again. In a file the syntax highlighter colours."""
+    lsp_highlight_session(binary, repo, 'utf16', 'lisp', env={'FAKE_LS_FAIL_ONCE': '1'})
+
+
+def lsp_highlight_edit(binary, repo):
+    """An edit while the server is answering: the old answer is for text
+    that is gone, so it is thrown away rather than drawn on the wrong
+    words, and once the new one is in, it is right. After an edit the tokens
+    already drawn move with their words."""
+    with Narval(binary, repo, rows=14, cols=60) as ed:
+        highlight_editor(ed, 'utf8', 'zz', {'FAKE_LS_DELAY_AFTER': '0', 'FAKE_LS_DELAY_MS': '1500'})
+        # Typed while the first answer is on its way.
+        ed.keys('x', 'y', delay=0.1)
+        end = time.time() + 6 * pty_harness.TIME_SCALE
+        while time.time() < end and not tokens_drawn(ed):
+            check_only_tokens_coloured(ed)
+            ed.pump(0.1)
+        assert tokens_drawn(ed), ed.text()
+        assert any('xy\u00e9\U0001F600 foo bar baz' in line for line in ed.text()), ed.text()
+        # Typing before a drawn name: it keeps its colour, and the new
+        # letters are not given one, before the server has said anything.
+        ed.keys('z', delay=0.15)
+        assert any('xyz\u00e9\U0001F600 foo bar baz' in line for line in ed.text()), ed.text()
+        check_only_tokens_coloured(ed)
+        assert coloured(word_cells(ed, 'foo')[0], fg=HL_FUNCTION), ed.text()
+        ed.pump(2.5)
+        check_tokens(ed)
+        ed.quit()
+
+
 TESTS = [
     ('breakpoint-gutter', breakpoint_gutter),
     ('pane-cursors', pane_cursors),
@@ -1582,6 +1795,9 @@ TESTS = [
     ('dashboard-on-switch', dashboard_on_switch),
     ('dashboard-extended', dashboard_extended),
     ('memory-inspector', memory_inspector),
+    ('lsp-highlight-utf8', lsp_highlight_utf8),
+    ('lsp-highlight-utf16', lsp_highlight_utf16),
+    ('lsp-highlight-edit', lsp_highlight_edit),
 ]
 
 

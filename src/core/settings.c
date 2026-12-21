@@ -45,6 +45,8 @@ static Setting s_settings[] = {
      "Show the called function's signature when \"(\" or \",\" is typed."},
     {"AUTOSAVE-INTERVAL", SETTING_INT, 15, 0, &E.constantes.AUTOSAVE_INTERVAL,
      "Seconds between autosave copies of modified files (~/.narval/autosave/); 0 turns it off."},
+    {"SESSION-RESTORE", SETTING_BOOL, 1, 0, &E.constantes.SESSION_RESTORE,
+     "Reopen a project's files, cursors and panes when narval starts in it without a file."},
     {"STICKY-SCROLL", SETTING_BOOL, 1, 0, &E.constantes.STICKY_SCROLL,
      "Pin the definitions enclosing the top of a pane (function, struct) to its first rows."},
     {"BREADCRUMBS", SETTING_BOOL, 1, 0, &E.constantes.BREADCRUMBS,

@@ -1535,6 +1535,121 @@ def memory_inspector(binary, repo):
         assert os.path.basename(site.group(1)) in status, status
         ed.quit()
 
+
+def session_project(ed, name, files):
+    """A project (a .git directory marks it) of 60-line files."""
+    os.makedirs(ed.path(name + '/.git'))
+    for file in files:
+        with open(ed.path('%s/%s' % (name, file)), 'w') as f:
+            f.write(''.join('%s %d\n' % (file[0], i) for i in range(1, 61)))
+
+
+def session_open(ed, file, shows):
+    """Opens a file of the current project from the open-file prompt."""
+    ed.keys(CTRL_X, 'f', delay=0.4)
+    ed.wait_for('Open :')
+    ed.write(file)
+    ed.pump(0.3)
+    ed.keys('\r', delay=0.4)
+    ed.wait_for(shows)
+
+
+def session_files(ed):
+    """{project name: its session file's text}."""
+    folder = ed.path('.narval/sessions')
+    found = {}
+    for name in os.listdir(folder) if os.path.isdir(folder) else []:
+        with open(os.path.join(folder, name)) as f:
+            found[name.rsplit('-', 1)[0]] = f.read()
+    return found
+
+
+def session_restart(ed, *args, **kwargs):
+    ed.status = None
+    os.close(ed.fd)
+    ed.screen.reset()
+    ed.start(*args, **kwargs)
+
+
+def session_restore(binary, repo):
+    """Quitting and starting again in the project brings back both panes,
+    each on its file with its cursor. `narval file` and quitting right away
+    leave the session alone; a deleted file's pane is closed."""
+    with Narval(binary, repo, rows=30, cols=120, timeout=120) as ed:
+        session_project(ed, 'proj', ['alpha.txt', 'beta.txt'])
+        # What is typed below is dropped: no copy to offer to recover.
+        with open(ed.path('.narval/packages/personal-config/init.lisp'), 'a') as f:
+            f.write('\n(define AUTOSAVE-INTERVAL 0)\n')
+        ed.start(cwd='proj')
+        assert not session_files(ed)
+        session_open(ed, 'alpha.txt', 'a 1')
+        ed.keys(*([DOWN] * 45), delay=0.03)
+        ed.keys(CTRL_X, '"', delay=0.4)
+        session_open(ed, 'beta.txt', 'b 1')
+        ed.keys(*([DOWN] * 4), delay=0.05)
+        ed.quit()
+        saved = session_files(ed)['proj']
+        assert saved.count('\nfile ') == 2 and saved.count('\npane ') == 2, saved
+
+        session_restart(ed, cwd='proj')
+        ed.wait_for('Session restored: 2 files')
+        ed.wait_for('b 5')
+        ed.wait_for('a 46')
+        ed.keys('X', delay=0.3)              # beta.txt has focus, on line 5
+        ed.wait_for('Xb 5')
+        ed.keys(CTRL_X, 'o', delay=0.3)
+        ed.keys('Y', delay=0.3)              # and alpha.txt is on line 46
+        ed.wait_for('Ya 46')
+        ed.keys(CTRL_X, 'u', delay=0.3)
+        ed.keys(CTRL_X, 'o', delay=0.3)
+        ed.keys(CTRL_X, 'u', delay=0.3)
+        ed.quit()
+        saved = session_files(ed)['proj']
+
+        session_restart(ed, 'proj/alpha.txt')
+        ed.wait_for('a 1')
+        assert not any('b 5' in line for line in ed.text()), ed.text()
+        ed.quit()
+        assert session_files(ed)['proj'] == saved
+
+        os.remove(ed.path('proj/beta.txt'))
+        ed.cols = 90
+        ed.screen.resize(30, 90)
+        session_restart(ed, cwd='proj')
+        ed.wait_for('Session restored: 1 file')
+        ed.wait_for('a 46')
+        assert not any('│' in line[30:60] for line in ed.text()[:20]), ed.text()
+        ed.quit()
+
+
+def session_switch(binary, repo):
+    """project-switch reopens the other project's session, and saves the one
+    it leaves; SESSION-RESTORE #f starts on the dashboard as before."""
+    with Narval(binary, repo, rows=30, cols=120, timeout=120) as ed:
+        session_project(ed, 'one', ['alpha.txt'])
+        session_project(ed, 'two', ['beta.txt'])
+        ed.start(cwd='one')
+        session_open(ed, 'alpha.txt', 'a 1')
+        ed.quit()
+        session_restart(ed, cwd='two')
+        session_open(ed, 'beta.txt', 'b 1')
+        ed.keys(*([DOWN] * 2), delay=0.05)
+        ed.keys(CTRL_X, 'p', 'p', delay=0.5)
+        ed.keys('one', delay=0.3)
+        ed.keys('\r', delay=0.5)
+        ed.wait_for('Session restored: 1 file')
+        ed.wait_for('a 1')
+        saved = session_files(ed)
+        assert 'file 2 0 ' in saved['two'] and 'beta' not in saved['one'], saved
+        ed.quit()
+
+        with open(ed.path('.narval/packages/personal-config/init.lisp'), 'a') as f:
+            f.write('\n(define SESSION-RESTORE #f)\n')
+        session_restart(ed, cwd='one')
+        ed.wait_for('◆ one')
+        ed.quit()
+
+
 TESTS = [
     ('breakpoint-gutter', breakpoint_gutter),
     ('pane-cursors', pane_cursors),
@@ -1581,6 +1696,8 @@ TESTS = [
     ('dashboard-on-start', dashboard_on_start),
     ('dashboard-on-switch', dashboard_on_switch),
     ('dashboard-extended', dashboard_extended),
+    ('session-restore', session_restore),
+    ('session-switch', session_switch),
     ('memory-inspector', memory_inspector),
 ]
 

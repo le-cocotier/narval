@@ -20,6 +20,7 @@
 #include "core/init.h"
 #include "os/os.h"
 #include "core/settings.h"
+#include "project/session.h"
 #include "ui/split_screen.h"
 #include "core/terminal.h"
 #include "base/utf8.h"
@@ -149,6 +150,7 @@ int main(const int argc, char *argv[]) {
   int kill = 0;
   int force = 0;
   int foreground = 0;
+  int restored = 0;
   int i;
   int rc;
   // The debug log's clock starts here: its lines are timed from now.
@@ -263,13 +265,16 @@ int main(const int argc, char *argv[]) {
     filename = stringToUtf8((unsigned char *)files[0]);
     active->buffer_id = bufferCreate(filename, READ_AND_WRITE, FILE_BUFF);
     gfree(filename);
+  } else {
+    // Before "after-init", so the dashboard only shows without a session.
+    restored = sessionStart();
   }
 
   gfree(splash_screen); // Now guaranteed safe
   if (config_msg) {
     editorSetStatusMessage("%u", config_msg);
     gfree(config_msg);
-  } else {
+  } else if (!restored) { // sessionStart() said what it reopened
     editorSetStatusMessage("HELP: Ctrl-x Ctrl-s = save | Ctrl-x Ctrl-c = quit");
   }
   // Everything in init.lisp (and every package) has loaded and the
@@ -286,6 +291,7 @@ int main(const int argc, char *argv[]) {
     editorRunLoop();
   }
 
+  sessionStop();
   editorTeardown();
   return 0;
 }

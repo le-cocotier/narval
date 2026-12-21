@@ -24,6 +24,7 @@
 #include "core/macro.h"
 #include "project/packages.h"
 #include "project/project.h"
+#include "project/session.h"
 #include "project/project_search.h"
 #include "ui/split_screen.h"
 #include "buffer/syntax_highlighter.h"
@@ -92,6 +93,7 @@ void initBuiltins(void) {
   registerBuiltin("lsp-server-install", lspRegisterInstall);
   // project-root, project-list, project-trust, ... (project.c)
   projectRegisterBuiltins();
+  sessionRegisterBuiltins(); // session-save, ... (session.c)
   statusBarRegisterBuiltins();
 }
 

@@ -22,6 +22,7 @@
 #include "core/lisp_gc.h"
 #include "core/output.h"
 #include "project/project.h"
+#include "project/session.h"
 #include "process/pty_session.h"
 #include "ui/split_screen.h"
 #include "core/terminal.h"
@@ -269,6 +270,7 @@ void editorTick(void) {
   }
   dapTick();
   autosaveTick();
+  sessionTick();
   fileCheckDiskChanges();
   // Last: shows what the ticks above logged.
   debugLogTick();

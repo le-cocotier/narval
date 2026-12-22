@@ -1140,6 +1140,102 @@ def daemon_debug_per_project(binary, repo):
             ed.run('--kill', '--force', '--name=' + name)
 
 
+def editor_wait_standalone(binary, repo):
+    """narval -w with no daemon running is the plain editor: `+LINE` puts
+    the cursor on that line, the exit status is 0 once it is quit, and 1
+    after M-x editor-abort (what makes `git commit` give up)."""
+    name = daemon_name('nowait')
+    with Narval(binary, repo) as ed:
+        with open(ed.path('a.txt'), 'w') as f:
+            f.write(''.join('line %d\n' % n for n in range(1, 121)))
+        ed.start('-w', '--name=' + name, '+90', 'a.txt')
+        ed.wait_for('line 90')
+        assert not any(line.strip() == 'line 1' for line in ed.text()), ed.text()[:3]
+        ed.keys('X', delay=0.2)
+        ed.keys(CTRL_X, '\x13', delay=0.4)  # saved
+        ed.quit()
+        with open(ed.path('a.txt')) as f:
+            assert 'Xline 90\n' in f.read()
+    with Narval(binary, repo) as ed:
+        with open(ed.path('b.txt'), 'w') as f:
+            f.write('beta\n')
+        # sudoedit puts "--" before the names
+        ed.start('-w', '--', 'b.txt')
+        ed.wait_for('beta')
+        ed.keys('Z', delay=0.2)
+        ed.keys('\x1bx', delay=0.4)
+        ed.keys(*'editor-abort', delay=0.02)
+        ed.keys('\r', delay=0.3)
+        status = ed.wait_exit(10)
+        assert os.WIFEXITED(status) and os.WEXITSTATUS(status) == 1, status
+        with open(ed.path('b.txt')) as f:
+            assert f.read() == 'beta\n'
+
+
+def editor_wait_daemon(binary, repo):
+    """narval -w with a daemon running opens a window on it and ends when
+    the window is closed, so `git commit` and sudoedit wait for it. Quitting
+    with the file unsaved asks first; what is given up on doesn't linger in
+    the daemon; M-x editor-abort ends it with status 1."""
+    name = daemon_name('wait')
+    with Narval(binary, repo) as ed:
+        try:
+            with open(ed.path('msg.txt'), 'w') as f:
+                f.write(''.join('line %d\n' % n for n in range(1, 121)))
+            rc, out = ed.run('--daemon=' + name)
+            assert rc == 0, out
+            # Saved, then quit: status 0 and the file as saved.
+            ed.status = None  # of the window before
+            ed.start('-w', '--name=' + name, '+100', 'msg.txt')
+            ed.wait_for('Someone waits for this file')
+            ed.wait_for('line 100')
+            ed.keys('X', delay=0.2)
+            ed.keys(CTRL_X, '\x13', delay=0.4)
+            ed.keys(CTRL_X, '\x03', delay=0.4)
+            status = ed.wait_exit(10)
+            assert os.WIFEXITED(status) and os.WEXITSTATUS(status) == 0, status
+            with open(ed.path('msg.txt')) as f:
+                assert 'Xline 100\n' in f.read()
+            # Unsaved: asked first, then the changes are left out.
+            ed.status = None  # of the window before
+            ed.start('-w', '--name=' + name, 'msg.txt')
+            ed.wait_for('Someone waits for this file')
+            ed.keys('Y', delay=0.2)
+            ed.keys(CTRL_X, '\x03', delay=0.4)
+            ed.wait_for('unsaved changes')
+            assert os.waitpid(ed.pid, os.WNOHANG)[0] == 0, 'quit without asking'
+            ed.keys(CTRL_X, '\x03', delay=0.4)
+            status = ed.wait_exit(10)
+            assert os.WIFEXITED(status) and os.WEXITSTATUS(status) == 0, status
+            with open(ed.path('msg.txt')) as f:
+                assert 'Y' not in f.read()
+            # Nothing of it is left in the daemon: a plain window has only
+            # the splash.
+            ed.status = None  # of the window before
+            ed.start('-c', '--name=' + name)
+            ed.wait_for('closes this window')
+            ed.keys(CTRL_X, 'b', delay=0.4)
+            assert not any('msg.txt' in line for line in ed.text()), ed.text()
+            ed.keys('\x1b', delay=0.3)
+            ed.quit()
+            # Given up: status 1.
+            ed.status = None  # of the window before
+            ed.start('-w', '--name=' + name, 'msg.txt')
+            ed.wait_for('Someone waits for this file')
+            ed.keys('\x1bx', delay=0.4)
+            ed.keys(*'editor-abort', delay=0.02)
+            ed.keys('\r', delay=0.3)
+            status = ed.wait_exit(10)
+            assert os.WIFEXITED(status) and os.WEXITSTATUS(status) == 1, status
+            # -c still stays a plain window: no waiting semantics.
+            ed.status = None  # of the window before
+            ed.start('-c', '--name=' + name, 'msg.txt')
+            ed.wait_for('closes this window')
+            ed.quit()
+        finally:
+            ed.run('--kill', '--force', '--name=' + name)
+
+
 def project_root_start(binary, repo):
     """With a project open, the open-file prompt, dired's prompt and a new
     terminal start at the project root, not where narval was started.
@@ -2008,6 +2104,8 @@ TESTS = [
     ('daemon-stop-signals', daemon_stop_signals),
     ('daemon-prompt-other-windows', daemon_prompt_other_windows),
     ('daemon-debug-per-project', daemon_debug_per_project),
+    ('editor-wait-standalone', editor_wait_standalone),
+    ('editor-wait-daemon', editor_wait_daemon),
     ('terminal-long-burst', terminal_long_burst),
     ('stm32-build-and-flash', stm32_build_and_flash),
     ('stm32-build-failure-stops', stm32_build_failure_stops),

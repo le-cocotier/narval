@@ -139,7 +139,6 @@ static void handBackNarvalDir(void) { os_hand_back(utilNarvalDir()); }
 int main(const int argc, char *argv[]) {
   Utf8Char *splash_screen;
   EditorPane *active;
-  Utf8Char *filename;
   Utf8Char *config_msg;
   char **files;
   const char *value;
@@ -151,6 +150,8 @@ int main(const int argc, char *argv[]) {
   int force = 0;
   int foreground = 0;
   int restored = 0;
+  int wait = 0;
+  int only_files = 0;
   int i;
   int rc;
   // The debug log's clock starts here: its lines are timed from now.
@@ -177,9 +178,18 @@ int main(const int argc, char *argv[]) {
   //   narval -c | --client[=NAME] [file...]   a window on it
   //   narval --kill[=NAME] [--force]      stops it
   //   --name=NAME                         which daemon, for any of these
+  //   narval -w [+LINE] file...           for $EDITOR: waits for the
+  //                                       editing to end (see below)
+  //   --                                  what follows is files
   files = argc > 1 ? (char **)argv + 1 : NULL;
   for (i = 1; i < argc; i++) {
-    if ((value = optionValue(argv[i], "--daemon")) != NULL) {
+    if (only_files) {
+      files[n_files++] = argv[i];
+    } else if (!strcmp(argv[i], "--")) {
+      only_files = 1; // sudoedit puts it before the file names
+    } else if (!strcmp(argv[i], "-w") || !strcmp(argv[i], "--wait")) {
+      wait = 1;
+    } else if ((value = optionValue(argv[i], "--daemon")) != NULL) {
       daemon = 1;
       if (value[0])
         name = value;
@@ -214,8 +224,17 @@ int main(const int argc, char *argv[]) {
 
   if (kill)
     return clientKill(name, force);
+#ifndef NARVAL_GUI
+  // $EDITOR: with a daemon running, the file opens in a window on it (quick,
+  // and its buffers and language servers are warm), and this process ends
+  // when that window is closed. With none, narval runs here in the
+  // terminal as usual and ends when it is quit: `git commit` waits either
+  // way. -c -w starts the daemon when there is none.
+  if (wait && !client && !daemon && clientDaemonRunning(name))
+    client = 1;
+#endif
   if (client)
-    return clientMain(name, files, n_files);
+    return clientMain(name, files, n_files, wait);
   if (daemon && !foreground) {
     rc = clientStartDaemon(name);
     if (rc == 0 && strcmp(name, DAEMON_DEFAULT_NAME) == 0)
@@ -262,9 +281,7 @@ int main(const int argc, char *argv[]) {
   active->buffer_id = bufferCreate(splash_screen, READ_ONLY, FILE_BUFF);
 
   if (n_files >= 1) {
-    filename = stringToUtf8((unsigned char *)files[0]);
-    active->buffer_id = bufferCreate(filename, READ_AND_WRITE, FILE_BUFF);
-    gfree(filename);
+    bufferOpenArgs(NULL, files, n_files, NULL, 0, NULL);
   } else {
     // Before "after-init", so the dashboard only shows without a session.
     restored = sessionStart();
@@ -292,6 +309,7 @@ int main(const int argc, char *argv[]) {
   }
 
   sessionStop();
+  rc = E.exit_status; // (editor-abort): 1, for the program waiting on us
   editorTeardown();
-  return 0;
+  return rc;
 }

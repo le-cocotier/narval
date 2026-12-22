@@ -17,6 +17,17 @@
  * @return Buffer ID on success, -1 on failure
  */
 int bufferCreate(const Utf8Char* path, enum bufferStatus_e state, enum buffer_type type);
+/**
+ * @brief Opens the files named on a command line, the first one shown.
+ * @details Each name is relative to `cwd` (NULL: as given). An argument
+ * "+N" ($EDITOR callers pass `+LINE file`) puts the next file's cursor on
+ * line N (1-based, clamped). A file that can't be opened is skipped.
+ * @param ids, max_ids, n_ids optional: the ids of the buffers made (the
+ * first max_ids of them), and how many
+ * @return the id of the first buffer made, or -1 if none
+ */
+int bufferOpenArgs(const char *cwd, char *const *args, int n_args, int *ids, int max_ids,
+                   int *n_ids);
 // Points a file buffer at `path` (filename, fullname, directory); 0 or -1.
 int bufferSetPath(struct buffer_t *buf, const char *path);
 /**

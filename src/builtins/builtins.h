@@ -86,6 +86,7 @@ Lisp editorCopyRegion(Lisp args, LispError *e, LispContext ctx);
 // Editor
 
 Lisp editorQuit(Lisp args, LispError *e, LispContext ctx);
+Lisp editorAbort(Lisp args, LispError *e, LispContext ctx); // (editor-abort): quit, exit status 1
 Lisp l_editorSave(Lisp args, LispError *e, LispContext ctx);
 Lisp editorSetPrefix(Lisp args, LispError *e, LispContext ctx);
 Lisp editorPrefix(Lisp args, LispError *e, LispContext ctx);

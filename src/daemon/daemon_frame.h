@@ -14,6 +14,16 @@
  *   'X' exit    daemon -> client  a message to print once the terminal is
  *                                 restored (may be empty); the daemon then
  *                                 closes the connection
+ *   'W' wait    client -> daemon  (after the hello) this window is a
+ *                                 `narval -w`: a program waits for it, so the
+ *                                 daemon closes its buffers with it and
+ *                                 reports how it ended
+ *   'S' status  daemon -> client  (before 'X') the exit status of a waiting
+ *                                 window, in decimal: 0 saved and done, 1
+ *                                 abandoned (editor-abort) or interrupted
+ *
+ * Both are new, not a protocol change: a daemon without 'W' ignores it, and
+ * a client without 'S' ignores it, so the window just behaves as `narval -c`.
  */
 #ifndef DAEMON_FRAME_H_
 #define DAEMON_FRAME_H_
@@ -28,6 +38,8 @@
 #define FRAME_OUTPUT 'O'
 #define FRAME_KILL 'K'
 #define FRAME_EXIT 'X'
+#define FRAME_WAIT 'W'
+#define FRAME_STATUS 'S'
 
 #define DAEMON_PROTOCOL "narval-daemon 1"
 

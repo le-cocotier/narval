@@ -120,6 +120,21 @@ static void testPathIsUnder(void) {
   CHECK(!utilPathIsUnder("/home", NULL));
 }
 
+static void testParseLineArg(void) {
+  int line = -1;
+  CHECK(utilParseLineArg("+42", &line) && line == 42);
+  CHECK(utilParseLineArg("+0", &line) && line == 0);
+  CHECK(utilParseLineArg("+99999999999999999999", &line) && line > 0);
+  line = -1;
+  CHECK(!utilParseLineArg("+", &line));
+  CHECK(!utilParseLineArg("+4x", &line));
+  CHECK(!utilParseLineArg("42", &line));
+  CHECK(!utilParseLineArg("./+42", &line));
+  CHECK(!utilParseLineArg("-w", &line));
+  CHECK(!utilParseLineArg(NULL, &line));
+  CHECK(line == -1);
+}
+
 static void testRecalloc(void) {
   unsigned char *p;
   int i;

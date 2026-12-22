@@ -469,6 +469,12 @@ static void themeSetDefaults(void) {
   E.theme.STATUS_BAR_BG = themeColor(ANSI_BG_RGB(33, 37, 43));
   E.theme.STATUS_ACCENT_FG = themeColor(ANSI_FG_RGB(40, 44, 52));
   E.theme.STATUS_ACCENT_BG = themeColor(ANSI_BG_RGB(97, 175, 239));
+  E.theme.COLOR_FUNCTION = themeColor(ANSI_FG_RGB(230, 200, 130));
+  E.theme.COLOR_PARAMETER = themeColor(ANSI_FG_RGB(224, 160, 150));
+  E.theme.COLOR_PROPERTY = themeColor(ANSI_FG_RGB(86, 182, 194));
+  E.theme.COLOR_CONSTANT = themeColor(ANSI_FG_RGB(220, 140, 90));
+  E.theme.HIGHLIGHT_BACKGROUND = themeColor(ANSI_BG_RGB(62, 74, 98));
+  E.theme.HIGHLIGHT_WRITE_BACKGROUND = themeColor(ANSI_BG_RGB(92, 72, 72));
 }
 
 /**

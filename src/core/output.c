@@ -14,6 +14,7 @@
 #include "base/define.h"
 #include "core/editor_op.h"
 #include "dap/debug_ui.h"
+#include "lsp/lsp_highlight.h"
 #include "lsp/lsp_ui.h"
 #include "ui/buffer_switcher.h"
 #include "ui/status_bar.h"
@@ -371,6 +372,28 @@ int editorPaneStickyRows(const EditorPane *pane, const struct buffer_t *buf, int
   return count < 0 ? 0 : count;
 }
 
+/**
+ * @brief Draws what the language server says about the names of a row over
+ * the row as it is about to be printed (syntax colours, selection and inlay
+ * hints in it): semantic tokens and the other uses of the word under the
+ * cursor. Takes over `rendered` (galloc'd) and returns the row to print.
+ * @param hint_at The rendered-character indexes the `hint_n` inlay hints went before
+ */
+static char *applyLspHighlights(const struct buffer_t *buf, const int file_row,
+                                const Utf8Span *span, char *rendered, int *len,
+                                const int *hint_at, const int hint_n, const char *row_bg,
+                                const int selected, const int marks, LspRowOverlay *ov) {
+  char *out;
+  int out_len;
+  if (!lspHighlightRowOverlay(buf, file_row, span->start, span->end, marks, ov))
+    return rendered;
+  out = lspHighlightApplyOverlay(rendered, *len, span->start, span->lead_pad, ov, hint_at,
+                                 hint_n, row_bg, selected, &out_len);
+  gfree(rendered);
+  *len = out_len;
+  return out;
+}
+
 static void editorDrawPane(struct abuf *ab, EditorPane *pane) {
   const char *row_bg = E.theme.BACKGROUND_COLOR; // the current row's background
   int file_row;
@@ -415,6 +438,8 @@ static void editorDrawPane(struct abuf *ab, EditorPane *pane) {
   char *hinted;
   const Diagnostic *diag;
   char *debug_path;
+  LspRowOverlay overlay;
+  int marks_shown;
 
   if (pane == NULL || pane->buffer_id < 0)
     return;
@@ -423,6 +448,7 @@ static void editorDrawPane(struct abuf *ab, EditorPane *pane) {
   if (buf == NULL)
     return;
   paneFitShownBuffer(pane, buf);
+  marks_shown = lspHighlightMarksShown(buf);
 
   // The diagnostic gutter only makes sense for real source files — drawing
   // it for a terminal pane would eat GUTTER_WIDTH columns the PTY was never
@@ -601,6 +627,9 @@ static void editorDrawPane(struct abuf *ab, EditorPane *pane) {
             byte_len_to_print = hinted_len;
             span.columns = hinted_cols;
           }
+          highlighted = applyLspHighlights(buf, file_row, &span, highlighted, &byte_len_to_print,
+                                           hint_at, hint_n, row_bg, has_selection,
+                                           marks_shown && !is_sticky, &overlay);
 
           // Print only up to pane width
           abAppend(ab, highlighted, byte_len_to_print);
@@ -633,6 +662,8 @@ static void editorDrawPane(struct abuf *ab, EditorPane *pane) {
             line_len = hinted_len;
             span.columns = hinted_cols;
           }
+          line = applyLspHighlights(buf, file_row, &span, line, &line_len, hint_at, hint_n,
+                                    row_bg, has_selection, marks_shown && !is_sticky, &overlay);
           abAppend(ab, line, line_len);
           gfree(line);
           line = NULL;

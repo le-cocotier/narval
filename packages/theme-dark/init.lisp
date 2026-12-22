@@ -12,6 +12,12 @@
 ;; status bar: "status-bar" / "status-bar-background" for the bar, and
 ;; "status-bar-accent" / "status-bar-accent-background" for the active
 ;; buffer's block on its left.
+;;
+;; What a language server adds: "function", "parameter", "property" and
+;; "constant" (macros, enumerators) colour the names it says are those
+;; (semantic tokens), and "highlight-background" / "highlight-write-background"
+;; sit behind the other uses of the word under the cursor: read, and
+;; assigned. Types, keywords and comments reuse the roles above.
 
 (editor-set-theme-color "background" 40 44 52)
 (editor-set-theme-color "line-cursor-background" 60 64 72)
@@ -28,3 +34,11 @@
 (editor-set-theme-color "status-bar-background" 33 37 43)
 (editor-set-theme-color "status-bar-accent" 40 44 52)
 (editor-set-theme-color "status-bar-accent-background" 97 175 239)
+;; The names a language server tells apart (semantic tokens), and the other
+;; uses of the word under the cursor, read and written.
+(editor-set-theme-color "function" 230 200 130)
+(editor-set-theme-color "parameter" 224 160 150)
+(editor-set-theme-color "property" 86 182 194)
+(editor-set-theme-color "constant" 220 140 90)
+(editor-set-theme-color "highlight-background" 62 74 98)
+(editor-set-theme-color "highlight-write-background" 92 72 72)

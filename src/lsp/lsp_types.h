@@ -30,6 +30,38 @@ typedef struct
     void (*callback)(struct lsp_client_t* lsp, const char* json);
 } LspPending;
 
+// What a semantic token is drawn as (lsp_highlight.c). NONE is for what the
+// syntax highlighter already does well (strings, numbers, operators) and for
+// kinds the editor has no colour for.
+typedef enum
+{
+    LSP_TOKEN_NONE = 0,
+    LSP_TOKEN_FUNCTION,
+    LSP_TOKEN_PARAMETER,
+    LSP_TOKEN_PROPERTY,
+    LSP_TOKEN_CONSTANT,
+    LSP_TOKEN_TYPE,
+    LSP_TOKEN_DEFAULT,
+    LSP_TOKEN_KEYWORD,
+    LSP_TOKEN_COMMENT,
+} LspTokenRole;
+
+#define LSP_TOKEN_TYPES_MAX 64
+
+// What a server said it can do for document highlights and semantic tokens
+// (its initialize answer).
+typedef struct
+{
+    int document_highlight;
+    int tokens_full;
+    int tokens_range;
+    // The legend's token types, each as the role it is drawn in.
+    unsigned char token_roles[LSP_TOKEN_TYPES_MAX];
+    int token_type_count;
+    // The bit of "deprecated" in a token's modifiers, 0 when the legend has none.
+    unsigned int deprecated_mask;
+} LspHighlightCaps;
+
 // One (extension -> server) mapping registered via the Lisp `lsp-server`
 // builtin, e.g. (lsp-server "py" "python" "pyright-langserver" "--stdio").
 #define LSP_SERVER_MAX_ARGS 8
@@ -108,6 +140,8 @@ struct lsp_client_t
     // UTF-16 code units. See lspDidChange().
     int sync_incremental;
     int utf8_positions;
+    // Document highlights and semantic tokens (lsp_highlight.c).
+    LspHighlightCaps hl;
 };
 
 typedef struct
@@ -136,6 +170,55 @@ typedef struct
     int origin_y; // screen row where popup appears
     char typed[64]; // the word typed so far, highlighted in the labels
 } CompletionPopup;
+
+// One semantic token, positioned in characters of its row.
+typedef struct
+{
+    int line;
+    int col;
+    int len;
+    unsigned char role; // LspTokenRole
+    unsigned char strike;
+    // The row's size and the hash of the token's text when it was answered:
+    // what lets it be drawn, once the text has moved, only where it still is.
+    int row_size;
+    unsigned int hash;
+} LspToken;
+
+// One use of the symbol under the cursor (textDocument/documentHighlight),
+// on one row.
+typedef struct
+{
+    int line;
+    int col;
+    int len;
+    int write; // an assignment, not a read
+} LspMark;
+
+// The highlights a buffer has (lsp_highlight.c).
+typedef struct
+{
+    LspToken *tokens; // sorted by (line, col)
+    int tokens_count;
+    int tokens_numrows;  // rows the buffer had when they were answered
+    int tokens_seq;      // edit_seq + 1 they were asked at; 0 = none, or a refresh wants new ones
+    int tokens_first;    // the rows [first, last) a range answer covers
+    int tokens_last;
+    int tokens_ranged;
+    int tokens_error_seq; // edit_seq + 1 an error ended the request at
+    long long tokens_retry_at; // monotonic ms
+    LspMark *marks; // sorted by (line, col)
+    int marks_count;
+    int marks_seq; // edit_seq + 1 they are for
+    int rest_buffer; // the cursor, and since when it hasn't moved
+    int rest_x;
+    int rest_y;
+    long long rest_since;
+    int asked_x; // where the marks were last asked for; asked_seq 0 = nowhere
+    int asked_y;
+    int asked_seq;
+    long long marks_retry_at;
+} LspHighlightState;
 
 // One symbol of a document (textDocument/documentSymbol) or of the whole
 // project (workspace/symbol).

@@ -173,6 +173,13 @@ sequenceDiagram
    (`lspScheduleCompletion`, `lspCompletionDebounceTick`); document sync 250 ms after *any* edit
    (`lspSyncDebounceTick` compares `edit_seq` with `lsp_synced_seq`); symbols and inlay hints once the
    server has caught up (`lspDecorationsTick`).
+   Document highlights and semantic tokens (`src/lsp/lsp_highlight.c`) follow the same rule from
+   `lspHighlightTick`: tokens per shown buffer after each synced edit (a range around the view for a server
+   that only answers ranges or a file past 20 000 rows), highlights once the cursor has rested 150 ms on a word.
+   An answer is kept only if `edit_seq` still equals the one it was asked at; the tokens carry the hash of their
+   text, so until the next answer each is drawn only where its text still is. `editorDrawPane` applies
+   `lspHighlightApplyOverlay` to the row after selection and inlay hints; columns go through
+   `lspUnitsToIndex`/`lspIndexToUnits` (UTF-8 bytes or UTF-16 units, as the server agreed).
 5. Completion responses go through `lspParseCompletion`, which filters and ranks against the typed prefix
    into `E.lsp_completion`; `lsp_ui.c` draws the popup.
 

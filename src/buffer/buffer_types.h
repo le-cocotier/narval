@@ -197,6 +197,9 @@ typedef struct buffer_t
     LspInlayHint* lsp_layout;
     int lsp_layout_count;
     int lsp_layout_seq;
+    // The other uses of the word under the cursor, and the server's semantic
+    // tokens (lsp_highlight.c).
+    LspHighlightState lsp_hl;
 
     // ── Syntax highlighter: block-comment state cache ────────────────────
     // highlight_line() only ever sees whichever rows are currently on

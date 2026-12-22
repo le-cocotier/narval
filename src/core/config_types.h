@@ -29,6 +29,17 @@ typedef struct theme
     char* STATUS_BAR_BG;
     char* STATUS_ACCENT_FG;
     char* STATUS_ACCENT_BG;
+    // What a language server's semantic tokens colour (see lsp_highlight.c):
+    // the names the syntax highlighter can't tell apart. Types, keywords,
+    // strings, numbers and comments reuse the roles above.
+    char* COLOR_FUNCTION;
+    char* COLOR_PARAMETER;
+    char* COLOR_PROPERTY;
+    char* COLOR_CONSTANT; // macros and enumerators
+    // Behind the other uses of the symbol under the cursor: read, and
+    // written (an assignment).
+    char* HIGHLIGHT_BACKGROUND;
+    char* HIGHLIGHT_WRITE_BACKGROUND;
 } Theme;
 
 // Theme is nothing but these char* fields, freed in a loop (deInitEditor).
@@ -47,6 +58,8 @@ struct const_t
     int BREADCRUMBS;        // (define BREADCRUMBS #t) — "struct › function" in the status bar
     int INLINE_DIAGNOSTICS; // (define INLINE-DIAGNOSTICS #t) — the message after the line
     int INLAY_HINTS;        // (define INLAY-HINTS #t) — parameter names / types inside the line
+    int DOCUMENT_HIGHLIGHT; // (define DOCUMENT-HIGHLIGHT #t) — the other uses of the symbol under the cursor
+    int SEMANTIC_TOKENS;    // (define SEMANTIC-TOKENS #t) — names coloured by what the server says they are
     int DEBUG_INLINE_VALUES; // (define DEBUG-INLINE-VALUES #t) — variables' values after the lines, while paused
     int MOUSE;              // (define MOUSE #t) — wheel scrolling and click-to-place
     int MOUSE_REVERSE_SCROLL; // (define MOUSE-REVERSE-SCROLL #f) — the wheel scrolls the other way

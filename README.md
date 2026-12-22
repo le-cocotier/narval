@@ -26,8 +26,10 @@ on Linux, macOS and Windows.
   still loads.
 - **Language servers (LSP)**: completion, signature help, go to definition, find references,
   diagnostics inline and as a list, document outline, project-wide symbols, inlay hints, sticky
-  scroll and breadcrumbs. One server per language, side by side; narval offers to install a
-  missing one.
+  scroll and breadcrumbs. The other uses of the word under the cursor are highlighted (assignments
+  in another colour), and names are coloured by what the server says they are (function,
+  parameter, field, macro; deprecated ones struck through) over the syntax highlighter's colours.
+  One server per language, side by side; narval offers to install a missing one.
 - **Debugger (DAP)**: gdb, lldb-dap, debugpy or any Debug Adapter Protocol server.
   Breakpoints in the gutter that follow your edits, conditions, hit counts, logpoints, watches,
   inline variable values.

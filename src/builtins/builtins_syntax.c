@@ -37,7 +37,8 @@ static const char *const THEME_ROLES[] = {
     "background", "line-cursor-background", "keyword", "type",    "string",
     "comment",    "number",                 "default", "added",   "removed",
     "debug-line-background", "status-bar", "status-bar-background", "status-bar-accent",
-    "status-bar-accent-background"};
+    "status-bar-accent-background", "function", "parameter", "property", "constant",
+    "highlight-background", "highlight-write-background"};
 
 #define THEME_ROLE_COUNT ((int)(sizeof(THEME_ROLES) / sizeof(THEME_ROLES[0])))
 
@@ -58,6 +59,12 @@ static char **themeSlot(const char *role) {
          : !strcmp(role, "status-bar-background")  ? &E.theme.STATUS_BAR_BG
          : !strcmp(role, "status-bar-accent")      ? &E.theme.STATUS_ACCENT_FG
          : !strcmp(role, "status-bar-accent-background") ? &E.theme.STATUS_ACCENT_BG
+         : !strcmp(role, "function")               ? &E.theme.COLOR_FUNCTION
+         : !strcmp(role, "parameter")              ? &E.theme.COLOR_PARAMETER
+         : !strcmp(role, "property")               ? &E.theme.COLOR_PROPERTY
+         : !strcmp(role, "constant")               ? &E.theme.COLOR_CONSTANT
+         : !strcmp(role, "highlight-background")   ? &E.theme.HIGHLIGHT_BACKGROUND
+         : !strcmp(role, "highlight-write-background") ? &E.theme.HIGHLIGHT_WRITE_BACKGROUND
                                                    : NULL;
 }
 
@@ -104,7 +111,10 @@ Lisp editorThemeColors(Lisp args, LispError *e, LispContext ctx) {
  * "comment", "number", "default", "added", "removed" (diff lines),
  * "debug-line-background" (where the debugger stopped), "status-bar",
  * "status-bar-background", "status-bar-accent" and
- * "status-bar-accent-background" (the status bar); r/g/b
+ * "status-bar-accent-background" (the status bar), "function", "parameter",
+ * "property" and "constant" (the names a language server's semantic tokens
+ * colour) and "highlight-background" / "highlight-write-background" (the
+ * other uses of the symbol under the cursor); r/g/b
  * are 0-255. Writes straight into
  * E.theme, replacing whatever the fallback (or an earlier-loaded theme package)
  * set — lets a theme be an ordinary package (packages/theme-dark,

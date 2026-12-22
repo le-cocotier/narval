@@ -14,6 +14,7 @@
 #include "buffer/buffer.h"
 #include "builtins/builtins.h"
 #include "lsp/completion.h"
+#include "lsp/lsp_highlight.h"
 #include "lsp/lsp_install.h"
 #include "dap/dap.h"
 #include "core/data.h"
@@ -265,6 +266,7 @@ void editorTick(void) {
     lspCompletionDebounceTick();
     lspSyncDebounceTick();
     lspDecorationsTick();
+    lspHighlightTick();
     lspInstallTick();
   }
   dapTick();

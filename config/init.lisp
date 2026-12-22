@@ -91,10 +91,19 @@
 ;; BREADCRUMBS: the status bar shows where the cursor is, "point > main".
 ;; INLINE-DIAGNOSTICS: an error's message after the line it's about.
 ;; INLAY-HINTS: parameter names before arguments, "add(a: 1, b: 2)".
+;; DOCUMENT-HIGHLIGHT: the other uses of the word under the cursor get a
+;; background once it has rested on it (another one where it is assigned).
+;; SEMANTIC-TOKENS: names coloured by what the server says they are
+;; (function, parameter, field, macro, ...) over the syntax highlighter's
+;; guess; a deprecated one is struck through. The colours are the theme's
+;; "function", "parameter", "property" and "constant" roles, the backgrounds
+;; its "highlight-background" and "highlight-write-background".
 (define STICKY-SCROLL #t)
 (define BREADCRUMBS #t)
 (define INLINE-DIAGNOSTICS #t)
 (define INLAY-HINTS #t)
+(define DOCUMENT-HIGHLIGHT #t)
+(define SEMANTIC-TOKENS #t)
 ;; DEBUG-INLINE-VALUES: while the debugger is paused, the variables' values
 ;; after the lines that use them, "total += i   total = 3, i = 2".
 (define DEBUG-INLINE-VALUES #t)

@@ -15,6 +15,8 @@
  */
 
 #include "lsp/completion.h"
+#include "lsp/lsp_highlight.h"
+#include "base/cJSON.h"
 #include "base/galloc.h"
 #include "../test.h"
 
@@ -49,6 +51,33 @@ static Buffer *openFuzzFile(void) {
   return buf;
 }
 
+// The input as JSON, taken for a semanticTokens "data" array and for a
+// documentHighlight result: the decoders must refuse what is not one.
+static void decodeAsHighlights(const uint8_t *data, size_t size, const Buffer *buf) {
+  LspHighlightCaps caps;
+  LspToken *tokens;
+  LspMark *marks;
+  cJSON *tree;
+  char *text = galloc(size + 1);
+  memcpy(text, data, size);
+  text[size] = '\0';
+  tree = cJSON_Parse(text);
+  gfree(text);
+  if (!tree)
+    return;
+  memset(&caps, 0, sizeof(caps));
+  caps.token_type_count = 4;
+  caps.token_roles[0] = LSP_TOKEN_FUNCTION;
+  caps.token_roles[1] = LSP_TOKEN_TYPE;
+  caps.token_roles[3] = LSP_TOKEN_COMMENT;
+  caps.deprecated_mask = 2;
+  lspDecodeSemanticTokens(&caps, (int)(size & 1), tree, buf, &tokens);
+  gfree(tokens);
+  lspDecodeHighlights((int)(size & 1), tree, buf, &marks);
+  gfree(marks);
+  cJSON_Delete(tree);
+}
+
 int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size) {
   LspClient *lsp;
   size_t split;
@@ -71,6 +100,7 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size) {
     split = 1;
   lspFeed(lsp, (const char *)data + 1, split - 1);
   lspFeed(lsp, (const char *)data + split, size - split);
+  decodeAsHighlights(data + 1, size - 1, buf);
   E.lsp_clients[0] = NULL;
   E.number_of_lsp_clients = 0;
   E.buffers = NULL;

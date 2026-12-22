@@ -45,6 +45,19 @@ static void check(const char *text, const char *expected) {
   gfree(out);
 }
 
+// The row `a "bc" d` from its fourth column on: the string's opening quote
+// is off the edge.
+static void checkScrolledString(void) {
+  Buffer *buf = testBufferFromText("a \"bc\" d");
+  int len;
+  char *out;
+  syntaxHighlighterSeed(0);
+  out = highlight_line(&buf->row[0], &len, 3, 200, &lang);
+  CHECK_STR(out, DF COLOR_RESET "<st>bc\"" COLOR_RESET " " DF "d" COLOR_RESET);
+  gfree(out);
+  bufferFree(buf);
+}
+
 int main(void) {
   testInit();
   E.theme.COLOR_KEYWORD = (char *)KW;
@@ -97,6 +110,15 @@ int main(void) {
   check("a * b *", DF "a " DF "* " DF "b " DF "*");
   check("x*y*", DF "x" DF "*" DF "y" DF "*");
   check("**open", DF "*" DF "*" DF "open");
+
+  // A string whose opening quote is scrolled off the left edge: the quote is
+  // not printed (it used to be, and every column after it was one off).
+  memset(&lang, 0, sizeof(lang));
+  strcpy(lang.extension, "c");
+  lang.quote_chars[0] = '"';
+  lang.num_quote_chars = 1;
+  E.theme.COLOR_STRING = (char *)"<st>";
+  checkScrolledString();
 
   return testDone();
 }

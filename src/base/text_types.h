@@ -41,6 +41,7 @@ typedef struct term_cell_attr_t
     unsigned char reverse : 1;
     unsigned char italic : 1;
     unsigned char dim : 1;
+    unsigned char strike : 1; // struck through (SGR 9): a deprecated name
 } TermCellAttr;
 
 #define TERM_COLOR_RGB 0x1000000u

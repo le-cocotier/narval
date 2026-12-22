@@ -597,7 +597,6 @@ char *highlight_line(const Row *row, int *length, int x_offset, int width,
     int quote_idx;
     int q;
     unsigned char quote;
-    char qbuf[2];
     int start;
     char word[256];
     int word_byte_len;
@@ -729,10 +728,11 @@ char *highlight_line(const Row *row, int *length, int x_offset, int width,
         if (quote_idx >= 0)
         {
             quote = (unsigned char) lang->quote_chars[quote_idx];
-            qbuf[0] = (char) quote;
-            qbuf[1] = '\0';
-            result_pos += snprintf(&result[result_pos], buf_size - result_pos, "%s%s", E.theme.COLOR_STRING, qbuf);
-            i++;
+            // The opening quote is a character like the others: off the
+            // pane's left edge it is not printed, or every column after
+            // it in the row would be one off.
+            result_pos += snprintf(&result[result_pos], buf_size - result_pos, "%s", E.theme.COLOR_STRING);
+            copy_utf8_char(result, &result_pos, chars, &i, x_start, x_end);
             while (i < row->size && !(chars[i].length == 1 && chars[i].character[0] == quote))
             {
                 if (isAsciiChar(&chars[i], '\\'))

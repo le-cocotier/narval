@@ -16,6 +16,8 @@ void editorOpen(struct buffer_t *buffer);
 void editorReloadFrom(struct buffer_t *buffer, const Utf8Char *path);
 
 void editorSave();
+// The same for `buffer`, whichever pane shows it (or none).
+void editorSaveBuffer(struct buffer_t *buffer);
 
 // Files changed on disk by another program. editorOpen() and a save record
 // the file's mtime and size; fileCheckDiskChanges(), called from the run

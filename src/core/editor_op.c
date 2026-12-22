@@ -23,6 +23,7 @@
 #include "core/input.h"
 #include "core/lisp_gc.h"
 #include "core/output.h"
+#include "project/compile.h"
 #include "project/project.h"
 #include "project/session.h"
 #include "process/pty_session.h"
@@ -179,6 +180,7 @@ void editorWatchStreams(RunLoopWatch *w, OsStream **streams, int *n_streams,
   *n_streams += w->dap_count;
 
   *n_streams += asyncProcessStreams(streams + *n_streams, max - *n_streams);
+  *n_streams += compileStreams(streams + *n_streams, max - *n_streams);
 }
 
 // TERMINAL-SCROLLBACK for `b`: that of the project it was opened in, whatever
@@ -267,6 +269,7 @@ void editorHandleStreams(const RunLoopWatch *w, const int *ready) {
   // Before keys: a finished process's callback (e.g. a refresh after
   // a push) should land before the next keystroke acts on its buffer.
   asyncProcessPoll();
+  compilePoll(); // the build's output, a bounded amount per pass
 }
 
 void editorTick(void) {
@@ -287,6 +290,8 @@ void editorTick(void) {
   autosaveTick();
   sessionTick();
   fileCheckDiskChanges();
+  // A build whose program has ended but whose pipe a child still holds.
+  compilePoll();
   // Last: shows what the ticks above logged.
   debugLogTick();
 }

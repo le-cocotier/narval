@@ -184,6 +184,7 @@
 (add-package "dired")    ; CTRL-x d, CTRL-x CTRL-j — and CTRL-x c p below
 (add-package "git")      ; CTRL-x g: status, stage, commit, push/pull, log, branches
 (add-package "dashboard") ; CTRL-x D: the project at a glance, and at startup in a project
+(add-package "compile")   ; CTRL-x C: build and task runner, errors to jump to (CTRL-x n / N)
 
 ;; Themes: exactly one should be loaded (the second one just overwrites
 ;; whatever colors the first one set). Fork one as a starting point for
@@ -252,6 +253,9 @@
 ;;                                          the startup files are open
 ;;   "config-reloaded" ()                 - config-reload (CTRL-x c r) has
 ;;                                          loaded the config again
+;;   "compilation-finished" (command exit-code errors warnings)
+;;                                        - a command run by CTRL-x C c ended
+;;                                          (exit-code is -1 when it was killed)
 ;;
 ;; Example: log every save to the status bar.
 ;; (add-hook "after-save" (lambda (filename) (editor-set-prefix "no-prefix")))

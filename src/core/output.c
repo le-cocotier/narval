@@ -24,6 +24,7 @@
 #include "ui/which_key.h"
 #include "term/screen_diff.h"
 #include "ui/split_screen.h"
+#include "project/compile.h"
 #include "buffer/syntax_highlighter.h"
 #include "term/term_render.h"
 #include "base/utf8.h"
@@ -440,6 +441,7 @@ static void editorDrawPane(struct abuf *ab, EditorPane *pane) {
   char *debug_path;
   LspRowOverlay overlay;
   int marks_shown;
+  const char *row_tone;
 
   if (pane == NULL || pane->buffer_id < 0)
     return;
@@ -664,6 +666,10 @@ static void editorDrawPane(struct abuf *ab, EditorPane *pane) {
           }
           line = applyLspHighlights(buf, file_row, &span, line, &line_len, hint_at, hint_n,
                                     row_bg, has_selection, marks_shown && !is_sticky, &overlay);
+          // *compilation*: errors, warnings and notes in their own colours.
+          row_tone = compileRowColor(buf, file_row);
+          if (row_tone)
+            abAppend(ab, row_tone, (int) strlen(row_tone));
           abAppend(ab, line, line_len);
           gfree(line);
           line = NULL;

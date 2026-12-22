@@ -37,6 +37,9 @@ on Linux, macOS and Windows.
   inline variable values.
 - **git**: status, hunk staging, commits, push and pull, log and branches, colored diffs.
 - **Package manager**: `use-package` with versions, a lockfile and dependencies.
+- **Build and task runner**: `CTRL-x C c` runs a build, a test run or any command in a pane below, for
+  any language; errors are coloured and `CTRL-x n` / `N` (or ENTER) jump to them. Tasks come from
+  make, meson, cmake, cargo, go, npm and pytest, or from the project's config.
 - **Projects**: per-project config, project search, query-replace across a project, a file finder.
 - **Daemon mode**: several terminal windows on one editor, a project per window.
 - **Terminal panes** that run full-screen programs, keyboard macros, mouse support, autosave and

@@ -22,6 +22,7 @@
 #include "core/lisp_gc.h"
 #include "lisp/lisp_lib.h"
 #include "core/macro.h"
+#include "project/compile.h"
 #include "project/packages.h"
 #include "project/project.h"
 #include "project/session.h"
@@ -94,6 +95,7 @@ void initBuiltins(void) {
   // project-root, project-list, project-trust, ... (project.c)
   projectRegisterBuiltins();
   sessionRegisterBuiltins(); // session-save, ... (session.c)
+  compileRegisterBuiltins();
   statusBarRegisterBuiltins();
 }
 
@@ -700,6 +702,9 @@ void deInitEditor() {
 
   // free the project-search result list
   projectSearchFree();
+
+  // the build runner: ends a running command, frees its errors
+  compileFree();
 
   // The debug session ends before the Lisp interpreter does.
   dapFree();

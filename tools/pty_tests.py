@@ -25,6 +25,7 @@ from pty_harness import Narval, Skip, run_tests  # noqa: E402
 CTRL_X = '\x18'
 UP = '\x1b[A'
 DOWN = '\x1b[B'
+UP = '\x1b[A'
 DEBUG = (CTRL_X, 'B')  # the debugger's prefix: DEBUG + ('b',) toggles a breakpoint
 
 DEBUGGEE = """#include <stdio.h>
@@ -2199,6 +2200,464 @@ def session_switch(binary, repo):
         ed.quit()
 
 
+# The command prompt comes filled in with the last command: backspace it away.
+def compile_command(ed, command):
+    """CTRL-x C c, the filled-in command backspaced away, then `command`."""
+    ed.keys(CTRL_X, 'C', 'c', delay=0.5)
+    ed.keys(*(['\x7f'] * 60), delay=0.01)
+    ed.keys(command, '\r', delay=0.3)
+
+
+COMPILE_MAKE = 'all:\n\tcc -Wall -c src/main.c -o main.o\n\tcc -Wall -c src/util.c -o util.o\n'
+COMPILE_MAIN = '#include <stdio.h>\nint main(void) {\n\tint x = ;\n\treturn y;\n}\n'
+
+
+def compile_status(ed):
+    """The status bar's line and column ("Ln 3/5, Col 11"), as numbers."""
+    status = next(row for row in ed.text() if ' Ln ' in row)
+    match = re.search(r'Ln (\d+)/\d+, Col (\d+)', status)
+    assert match, status
+    return int(match.group(1)), int(match.group(2))
+
+
+def compile_errors(binary, repo):
+    """CTRL-x C c runs make in the project's root; the output opens in a
+    *compilation* pane without taking the focus and ends with a summary. CTRL-x n
+    and N jump between the errors from any buffer and wrap around; ENTER in
+    *compilation* opens the place and moves the focus there; q closes the pane.
+    Errors in a file that is not open yet (make -k goes on to util.c) still
+    land where they say once it is loaded, and lines inserted above an error
+    move it along."""
+    if not shutil.which('make') or not shutil.which('cc'):
+        raise Skip('needs make and cc')
+    with Narval(binary, repo, rows=30, cols=110) as ed:
+        os.makedirs(ed.path('proj/src'))
+        os.makedirs(ed.path('proj/.narval'))
+        with open(ed.path('proj/Makefile'), 'w') as f:
+            f.write('all: main.o util.o\n'
+                    '%.o: src/%.c\n\tcc -Wall -c $< -o $@\n')
+        with open(ed.path('proj/src/main.c'), 'w') as f:
+            f.write(COMPILE_MAIN)
+        with open(ed.path('proj/src/util.c'), 'w') as f:
+            f.write('int f(void) {\n    return z;\n}\nint g(void) {\n    return w;\n}\n')
+        ed.start('proj/src/main.c')
+        ed.wait_for('int main')
+        compile_command(ed, 'make -k')
+        ed.wait_for('Compilation FAILED (exit 2)', seconds=20)
+        ed.wait_for('4 errors, 0 warnings')
+        assert '[2 panes]' in ''.join(ed.text()), ed.text()
+        # The focus stayed in the file.
+        assert compile_status(ed) == (1, 1), ed.text()
+        # The next error, with its message in the status line.
+        ed.keys(CTRL_X, 'n', delay=0.4)
+        ed.wait_for('[1/4] src/main.c:3:')
+        assert compile_status(ed)[0] == 3, ed.text()
+        ed.keys(CTRL_X, 'n', delay=0.4)
+        ed.wait_for('[2/4] src/main.c:4:')
+        assert compile_status(ed)[0] == 4, ed.text()
+        # util.c is not open: loading it must not move what was recorded.
+        ed.keys(CTRL_X, 'n', delay=0.6)
+        ed.wait_for('[3/4] src/util.c:2:')
+        assert compile_status(ed)[0] == 2, ed.text()
+        assert 'util.c' in ''.join(ed.text()[-4:]), ed.text()
+        ed.keys(CTRL_X, 'n', delay=0.4)
+        ed.wait_for('[4/4] src/util.c:5:')
+        assert compile_status(ed)[0] == 5, ed.text()
+        ed.keys(CTRL_X, 'n', delay=0.4)
+        ed.wait_for('[1/4] (wrapped)')
+        assert compile_status(ed)[0] == 3, ed.text()
+        assert 'main.c' in ''.join(ed.text()[-4:]), ed.text()
+        ed.keys(CTRL_X, 'N', delay=0.4)
+        ed.wait_for('[4/4] (wrapped)')
+        # Two lines in front of main.c's errors: they follow.
+        ed.keys(CTRL_X, 'n', delay=0.4)
+        ed.wait_for('[1/4] (wrapped)')
+        ed.keys(*([UP] * 6), '\x01', '\r', '\r', delay=0.3)  # top of the file, two new lines
+        ed.keys(CTRL_X, 'n', delay=0.4)
+        ed.wait_for('[2/4] src/main.c:4:')
+        assert compile_status(ed)[0] == 6, ed.text()
+        ed.keys(CTRL_X, 'N', delay=0.4)
+        ed.wait_for('[1/4] src/main.c:3:')
+        assert compile_status(ed)[0] == 5, ed.text()
+        # CTRL-x C b goes into the output: n there keeps the focus, ENTER
+        # opens the file.
+        ed.keys(CTRL_X, 'C', 'b', delay=0.4)
+        assert '*compilation*' in next(r for r in ed.text() if ' Ln ' in r), ed.text()
+        ed.keys('n', delay=0.4)
+        ed.wait_for('[2/4]')
+        assert '*compilation*' in next(r for r in ed.text() if ' Ln ' in r), ed.text()
+        ed.keys('\r', delay=0.4)
+        status = next(r for r in ed.text() if ' Ln ' in r)
+        assert 'RO' not in status and compile_status(ed)[0] == 6, ed.text()
+        ed.keys(CTRL_X, 'C', 'b', delay=0.4)
+        ed.keys('q', delay=0.4)
+        ed.wait_for('Pane closed')
+        assert '[2 panes]' not in ''.join(ed.text())
+        ed.keys(CTRL_X, '\x13', delay=0.3)  # save main.c
+        ed.quit()
+
+
+def compile_formats(binary, repo):
+    """The places in the output of other tools: a Python traceback, a Rust
+    arrow, a Node stack and a path with parentheses, found whatever the
+    tool, for files that exist only (no compiler needed)."""
+    with Narval(binary, repo, rows=30, cols=110) as ed:
+        os.makedirs(ed.path('proj/.narval'))
+        os.makedirs(ed.path('proj/src'))
+        for name in ('a.py', 'lib.rs', 'app.js', 'Foo.cs'):
+            with open(ed.path('proj/src/' + name), 'w') as f:
+                f.write(''.join('line %d of %s\n' % (n, name) for n in range(1, 40)))
+        with open(ed.path('proj/out.txt'), 'w') as f:
+            f.write('Traceback (most recent call last):\n'
+                    '  File "src/a.py", line 7, in <module>\n'
+                    '    boom()\n'
+                    'NameError: boom\n'
+                    'error[E0425]: cannot find value `x`\n'
+                    ' --> src/lib.rs:12:5\n'
+                    '    at run (src/app.js:20:3)\n'
+                    'src/Foo.cs(30,9): error CS1002: ; expected\n'
+                    'src/nothere.c:5:1: error: gone\n')
+        ed.start('proj/src/a.py')
+        ed.wait_for('line 1 of a.py')
+        compile_command(ed, 'cat out.txt')
+        ed.wait_for('Compilation finished (exit 0)', seconds=20)
+        ed.keys(CTRL_X, 'n', delay=0.4)
+        ed.wait_for('[1/4] ')
+        assert compile_status(ed)[0] == 7, ed.text()
+        ed.keys(CTRL_X, 'n', delay=0.4)
+        ed.wait_for('[2/4] ')
+        assert compile_status(ed) == (12, 5), ed.text()
+        # A stack frame is a note: n goes past it, to the C# error.
+        ed.keys(CTRL_X, 'n', delay=0.4)
+        ed.wait_for('[4/4] ')
+        assert compile_status(ed) == (30, 9), ed.text()
+        # The frame is a place all the same: ENTER on its row, the one above.
+        ed.keys(CTRL_X, 'C', 'b', delay=0.4)
+        ed.keys(UP, '\r', delay=0.5)
+        ed.wait_for('[3/4] ')
+        assert compile_status(ed) == (20, 3), ed.text()
+        # A line naming a file that does not exist is no place to jump to.
+        ed.keys(CTRL_X, 'n', delay=0.4)
+        ed.wait_for('[4/4] ')
+        ed.keys(CTRL_X, 'n', delay=0.4)
+        ed.wait_for('[1/4] (wrapped)')
+        assert compile_status(ed)[0] == 7, ed.text()
+        ed.quit()
+
+
+def screen_fg(ed, needle):
+    """The foreground colour of the first character of the first screen row
+    that has `needle` in it (text rows only: not the status line)."""
+    rows = ed.screen.display
+    for y in range(len(rows) - 3):
+        x = rows[y].find(needle)
+        if x >= 0:
+            return ed.screen.buffer[y][x].fg
+    raise AssertionError('%r is not on screen:\n%s' % (needle, '\n'.join(ed.text())))
+
+
+def compile_output(binary, repo):
+    """What the pane makes of raw output: colours of the severities, escape
+    sequences and carriage returns taken out of the text (while the place
+    still resolves), and a row cap that keeps the editor responsive and the
+    errors after it reachable."""
+    with Narval(binary, repo, rows=30, cols=110) as ed:
+        os.makedirs(ed.path('proj/.narval'))
+        os.makedirs(ed.path('proj/src'))
+        with open(ed.path('proj/src/a.c'), 'w') as f:
+            f.write('int a;\nint b;\nint c = 1 +;\nint d;\n')
+        with open(ed.path('proj/levels.sh'), 'w') as f:
+            f.write("echo 'src/a.c:1:1: error: it broke'\n"
+                    "echo 'src/a.c:2:1: warning: it may break'\n"
+                    "echo 'src/a.c:3:1: note: here is why'\n"
+                    "echo plain words\n")
+        with open(ed.path('proj/raw.sh'), 'w') as f:
+            f.write("printf '\\033[1;31msrc/a.c:3:5: error: colourful\\033[0m\\n'\n"
+                    "printf 'progress 10%%\\rprogress 55%%\\rprogress 100%%\\n'\n"
+                    "printf 'tab\\there\\n'\n")
+        ed.start('proj/src/a.c')
+        ed.wait_for('int a;')
+        compile_command(ed, 'sh levels.sh')
+        ed.wait_for('Compilation finished (exit 0): 1 error, 1 warning', seconds=20)
+        error = screen_fg(ed, 'src/a.c:1:1')
+        warning = screen_fg(ed, 'src/a.c:2:1')
+        note = screen_fg(ed, 'src/a.c:3:1')
+        plain = screen_fg(ed, 'plain words')
+        assert len({error, warning, note}) == 3, (error, warning, note)
+        assert plain != error and plain != warning, (plain, error, warning)
+        # Raw output.
+        compile_command(ed, 'sh raw.sh')
+        ed.wait_for('progress 100%', seconds=20)
+        shown = ''.join(ed.text())
+        assert '\x1b' not in shown and '[1;31m' not in shown and '[0m' not in shown, ed.text()
+        assert 'progress 10%progress' not in shown and 'progress 55%' not in shown, ed.text()
+        ed.keys(CTRL_X, 'n', delay=0.4)
+        ed.wait_for('colourful')
+        assert compile_status(ed) == (3, 5), ed.text()
+        ed.quit()
+    with Narval(binary, repo, rows=30, cols=110) as ed:
+        os.makedirs(ed.path('proj/.narval'))
+        os.makedirs(ed.path('proj/src'))
+        with open(ed.path('proj/src/a.c'), 'w') as f:
+            f.write('int a;\nint b;\nint c = 1 +;\nint d;\n')
+        ed.start('proj/src/a.c')
+        ed.wait_for('int a;')
+        # More rows than the editor keeps: the first are dropped, the error
+        # after them is found, and keys are not lost on the way.
+        compile_command(ed, "seq 30000; echo 'src/a.c:3:1: error: late'; exit 1")
+        ed.wait_for('Compilation FAILED (exit 1)', seconds=60)
+        ed.keys('xy', delay=0.3)
+        ed.wait_for('xyint a;')
+        ed.keys(CTRL_X, 'n', delay=0.5)
+        ed.wait_for('[1/1] src/a.c:3:1: error: late')
+        assert compile_status(ed)[0] == 3, ed.text()
+        pane = ed.text()[:-2]
+        assert any('error: late' in row for row in pane), ed.text()
+        ed.keys(CTRL_X, '\x13', delay=0.3)
+        ed.quit()
+
+
+def compile_follow(binary, repo):
+    """The unfocused pane follows output that is longer than it is; with
+    the cursor moved up inside it, it stays where the reader is. A child
+    left running in the background does not hold the summary back."""
+    with Narval(binary, repo, rows=30, cols=110) as ed:
+        os.makedirs(ed.path('proj/.narval'))
+        with open(ed.path('proj/notes.txt'), 'w') as f:
+            f.write('hello\n')
+        ed.start('proj/notes.txt')
+        ed.wait_for('hello')
+        compile_command(ed, 'for i in $(seq 1 60); do echo row$i; sleep 0.05; done')
+        ed.wait_for('row60', seconds=20)  # followed to the end, unfocused
+        ed.wait_for('Compilation finished (exit 0)')
+        assert not any('row1 ' in row or row.endswith('row1') for row in ed.text()), ed.text()
+        # Up in the pane, during a run: the rest of the output no longer
+        # drags it along.
+        compile_command(ed, 'for i in $(seq 1 60); do echo row$i; sleep 0.1; done')
+        ed.wait_for('row10')
+        ed.keys(CTRL_X, 'C', 'b', delay=0.4)
+        ed.keys('a', delay=0.3)  # the top
+        ed.wait_for('Compilation finished (exit 0)', seconds=20)
+        shown = ed.text()
+        assert any('$ for i in' in row for row in shown), shown
+        assert not any('row60' in row for row in shown), shown
+        ed.keys('z', delay=0.3)  # the bottom: following again
+        assert any('row60' in row for row in ed.text()), ed.text()
+        ed.quit()
+    with Narval(binary, repo, rows=30, cols=110) as ed:
+        os.makedirs(ed.path('proj/.narval'))
+        with open(ed.path('proj/notes.txt'), 'w') as f:
+            f.write('hello\n')
+        ed.start('proj/notes.txt')
+        ed.wait_for('hello')
+        started = time.time()
+        compile_command(ed, 'sleep 30 & echo hi')
+        ed.wait_for('Compilation finished (exit 0)', seconds=10)
+        assert time.time() - started < 15, 'the summary waited for the background child'
+        ed.quit()
+
+
+def compile_saves(binary, repo):
+    """Modified files under the project are written before a run (the build
+    sees what is in the editor); a file outside the project is left alone;
+    compile-save-first #f turns it off."""
+    with Narval(binary, repo, rows=30, cols=110) as ed:
+        os.makedirs(ed.path('proj/.narval'))
+        os.makedirs(ed.path('other'))
+        with open(ed.path('proj/a.txt'), 'w') as f:
+            f.write('one\n')
+        with open(ed.path('other/b.txt'), 'w') as f:
+            f.write('outside\n')
+        with open(ed.path('.narval/packages/personal-config/init.lisp'), 'a') as f:
+            f.write('\n(define (open-outside) (editor-open-file-path "%s"))\n'
+                    '(map-key "CTRL-o" open-outside "no-prefix")\n' % ed.path('other/b.txt'))
+        ed.start('proj/a.txt')
+        ed.wait_for('one')
+        ed.keys('A', delay=0.3)  # a.txt: "Aone"
+        ed.keys('\x0f', delay=0.5)
+        ed.wait_for('outside')
+        ed.keys('B', delay=0.3)  # b.txt: "Boutside"
+        ed.keys(CTRL_X, 'b', delay=0.5)
+        ed.keys('a.txt', '\r', delay=0.5)
+        ed.wait_for('Aone')
+        compile_command(ed, 'cat a.txt')
+        ed.wait_for('Compilation finished (exit 0)', seconds=20)
+        ed.wait_for('Aone')
+        with open(ed.path('proj/a.txt')) as f:
+            assert f.read() == 'Aone\n'
+        with open(ed.path('other/b.txt')) as f:
+            assert f.read() == 'outside\n', 'a file outside the project was written'
+        ed.keys(CTRL_X, '\x13', delay=0.3)
+        ed.keys(CTRL_X, 'k', delay=0.3)
+        ed.quit()
+    with Narval(binary, repo, rows=30, cols=110) as ed:
+        os.makedirs(ed.path('proj/.narval'))
+        with open(ed.path('proj/a.txt'), 'w') as f:
+            f.write('one\n')
+        with open(ed.path('proj/.narval/init.lisp'), 'w') as f:
+            f.write('(define compile-save-first #f)\n')
+        ed.start('proj/a.txt')
+        ed.wait_for('one')
+        ed.keys(CTRL_X, 'p', 't', delay=0.5)
+        ed.wait_for('trusted')
+        ed.keys('A', delay=0.3)
+        compile_command(ed, 'cat a.txt')
+        ed.wait_for('Compilation finished (exit 0)', seconds=20)
+        with open(ed.path('proj/a.txt')) as f:
+            assert f.read() == 'one\n', 'saved although compile-save-first is #f'
+        ed.keys(CTRL_X, '\x13', delay=0.3)
+        ed.quit()
+
+
+def compile_detected_tasks(binary, repo):
+    """The task picker without compile-tasks: what the project's files
+    say. A package.json's scripts (braces inside them included) and not the
+    other objects; an empty scripts object lists nothing; make's targets;
+    cargo's commands."""
+    with Narval(binary, repo, rows=40, cols=110) as ed:
+        os.makedirs(ed.path('proj/.narval'))
+        with open(ed.path('proj/notes.txt'), 'w') as f:
+            f.write('hello\n')
+        with open(ed.path('proj/package.json'), 'w') as f:
+            f.write('{\n  "name": "x",\n  "scripts": {\n'
+                    '    "lint": "eslint \'src/**/*.{js,ts}\'",\n'
+                    '    "build": "echo ${HOME}",\n'
+                    '    "test": "echo t"\n'
+                    '  },\n  "dependencies": {\n    "left-pad": "1"\n  }\n}\n')
+        with open(ed.path('proj/Makefile'), 'w') as f:
+            f.write('CC = cc\nall: app\napp:\n\ttrue\nclean:\n\trm -f app\n')
+        with open(ed.path('proj/Cargo.toml'), 'w') as f:
+            f.write('[package]\nname = "x"\n')
+        ed.start('proj/notes.txt')
+        ed.wait_for('hello')
+        ed.keys(CTRL_X, 'C', 't', delay=0.6)
+        ed.wait_for('npm run lint')
+        for label in ('npm run build', 'npm test', 'make clean', 'make app', 'cargo build'):
+            ed.wait_for(label)
+        assert 'left-pad' not in ''.join(ed.text()), ed.text()
+        ed.keys('\x1b', delay=0.3)
+        ed.quit()
+    with Narval(binary, repo, rows=40, cols=110) as ed:
+        os.makedirs(ed.path('proj/.narval'))
+        with open(ed.path('proj/notes.txt'), 'w') as f:
+            f.write('hello\n')
+        with open(ed.path('proj/package.json'), 'w') as f:
+            f.write('{\n  "scripts": {},\n  "dependencies": {\n    "left-pad": "1",\n'
+                    '    "other": "2"\n  }\n}\n')
+        with open(ed.path('proj/Makefile'), 'w') as f:
+            f.write('all:\n\ttrue\n')
+        ed.start('proj/notes.txt')
+        ed.wait_for('hello')
+        ed.keys(CTRL_X, 'C', 't', delay=0.6)
+        ed.wait_for('make')
+        assert 'left-pad' not in ''.join(ed.text()), ed.text()
+        assert 'npm' not in ''.join(ed.text()), ed.text()
+        ed.keys('\x1b', delay=0.3)
+        ed.quit()
+
+
+def compile_directories(binary, repo):
+    """make -C into a subdirectory prints paths relative to it; "Entering
+    directory" tells where they start. A file name that two directories
+    share is the one of the directory make is in."""
+    if not shutil.which('make') or not shutil.which('cc'):
+        raise Skip('needs make and cc')
+    with Narval(binary, repo, rows=30, cols=110) as ed:
+        os.makedirs(ed.path('proj/sub'))
+        os.makedirs(ed.path('proj/.narval'))
+        with open(ed.path('proj/Makefile'), 'w') as f:
+            f.write('all:\n\t$(MAKE) -w -C sub\n')
+        with open(ed.path('proj/sub/Makefile'), 'w') as f:
+            f.write('all:\n\tcc -c bad.c -o bad.o\n')
+        with open(ed.path('proj/sub/bad.c'), 'w') as f:
+            f.write('int a;\nint b;\nint c = ;\n')
+        with open(ed.path('proj/bad.c'), 'w') as f:
+            f.write('int top;\n')
+        ed.start('proj/bad.c')
+        ed.wait_for('int top')
+        ed.keys(CTRL_X, 'C', 'c', delay=0.5)
+        ed.keys('\r', delay=0.3)
+        ed.wait_for('Compilation FAILED', seconds=20)
+        ed.keys(CTRL_X, 'n', delay=0.4)
+        ed.wait_for('[1/')
+        assert compile_status(ed)[0] == 3, ed.text()
+        assert 'int c' in ''.join(ed.text()), ed.text()
+        ed.quit()
+
+
+def compile_project_settings(binary, repo):
+    """A trusted project's .narval/init.lisp sets the command CTRL-x C c
+    offers, its directory and its tasks (CTRL-x C t), and a hook hears of the
+    end of every run."""
+    with Narval(binary, repo, rows=30, cols=110) as ed:
+        os.makedirs(ed.path('proj/.narval'))
+        os.makedirs(ed.path('proj/sub'))
+        with open(ed.path('proj/notes.txt'), 'w') as f:
+            f.write('hello\n')
+        with open(ed.path('proj/.narval/init.lisp'), 'w') as f:
+            f.write('(define compile-command "echo built here")\n'
+                    '(define compile-directory "sub")\n'
+                    '(define compile-tasks (quote (("t" "Check" "pwd; exit 3")'
+                    ' ("b" "Build" "echo second task"))))\n'
+                    '(add-hook "compilation-finished" (lambda (command code errors warnings)\n'
+                    '  (write-file "%s/hook.txt" (string-append command " " (number->string code) "\\n"))))\n' % ed.path('proj/.narval'))
+        ed.start('proj/notes.txt')
+        ed.wait_for('hello')
+        ed.keys(CTRL_X, 'p', 't', delay=0.5)
+        ed.wait_for('trusted')
+        ed.keys(CTRL_X, 'C', 'c', delay=0.5)
+        ed.wait_for('Compile: echo built here')
+        ed.keys('\r', delay=0.3)
+        ed.wait_for('Compilation finished (exit 0)', seconds=20)
+        ed.wait_for('built here')
+        ed.keys(CTRL_X, 'C', 'b', delay=0.3)
+        ed.wait_for('proj/sub')  # the directory it ran in
+        ed.keys('q', delay=0.3)
+        # The picker lists the tasks; the first runs and fails with 3.
+        ed.keys(CTRL_X, 'C', 't', delay=0.5)
+        ed.wait_for('Check')
+        ed.wait_for('Build')
+        ed.keys('\r', delay=0.3)
+        ed.wait_for('Compilation FAILED (exit 3)', seconds=20)
+        # recompile: the same command again.
+        ed.keys(CTRL_X, 'C', 'r', delay=0.5)
+        ed.wait_for('Compilation FAILED (exit 3)')
+        deadline = 5
+        hook = ed.path('proj/.narval/hook.txt')
+        for _ in range(deadline * 4):
+            if os.path.exists(hook):
+                break
+            ed.pump(0.25)
+        with open(hook) as f:
+            assert f.read() == 'pwd; exit 3 3\n'
+        ed.quit()
+
+
+def compile_kill(binary, repo):
+    """CTRL-x C k ends a command that is still running, and the editor stays
+    usable while it runs."""
+    with Narval(binary, repo, rows=30, cols=110) as ed:
+        os.makedirs(ed.path('proj/.narval'))
+        with open(ed.path('proj/notes.txt'), 'w') as f:
+            f.write('hello\n')
+        ed.start('proj/notes.txt')
+        ed.wait_for('hello')
+        compile_command(ed, 'echo started; sleep 60')
+        ed.wait_for('started')
+        ed.keys('abc', delay=0.3)  # typing still works
+        ed.wait_for('abchello')
+        ed.keys(CTRL_X, 'C', 'k', delay=0.5)
+        ed.wait_for('Compilation killed')
+        # Starting a command while one runs replaces it.
+        compile_command(ed, 'sleep 60')
+        compile_command(ed, 'echo replaced')
+        ed.wait_for('Compilation finished (exit 0)', seconds=20)
+        # Quitting with one still running ends it.
+        compile_command(ed, 'sleep 60')
+        ed.wait_for('$ sleep 60')
+        ed.quit()
+
+
 TESTS = [
     ('breakpoint-gutter', breakpoint_gutter),
     ('pane-cursors', pane_cursors),
@@ -2260,6 +2719,15 @@ TESTS = [
     ('lsp-highlight-edit', lsp_highlight_edit),
     ('lsp-highlight-range', lsp_highlight_range),
     ('lsp-highlight-refresh', lsp_highlight_refresh),
+    ('compile-errors', compile_errors),
+    ('compile-formats', compile_formats),
+    ('compile-output', compile_output),
+    ('compile-follow', compile_follow),
+    ('compile-saves', compile_saves),
+    ('compile-detected-tasks', compile_detected_tasks),
+    ('compile-directories', compile_directories),
+    ('compile-project-settings', compile_project_settings),
+    ('compile-kill', compile_kill),
 ]
 
 

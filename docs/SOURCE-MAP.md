@@ -179,6 +179,8 @@ call upwards is an undefined reference. Both run in `meson test`.
 | `src/project/project_search.c` | 920 | 6 | grep into `*search*`, jump to hit |
 | `src/project/session.c` | 783 | 30 | a project's session: open files, cursors and panes, saved and reopened; `session-*` builtins |
 | `src/project/jumplist.c` | 193 | 4 | the **jump list**: where LSP jumps started, `jump-back` / `jump-forward` (ALT-a / ALT-z) |
+| `src/project/compile.c` | 1601 | 56 | the build runner: one command streamed into `*compilation*`, errors to jump to, line shifting, the `compile-*` builtins and the `compilation-finished` hook |
+| `src/project/compile_parse.c` | 660 | 0 | what one line of build output says: location (many formats), severity, make's directory changes, tab-aware columns. No editor state |
 | `src/base/project_files.c` | 72 | 0 | file listing for finder and search. Base layer |
 
 ## Daemon

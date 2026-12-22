@@ -244,7 +244,7 @@ real gdb, lldb-dap and debugpy (`debugger-gdb`, `-attach`, `-lldb`, `-python-in-
 ## 6. Projects
 
 **Files:** `src/project/project.c`, `src/project/project.h`, `src/project/project_search.c`, `src/base/project_files.c`,
-`src/ui/file_finder.c`, `packages/dashboard`.
+`src/ui/file_finder.c`, `packages/dashboard`, `packages/compile`.
 
 * A project is the **nearest directory above a file** that holds a marker: `.narval`, `.beluga` (legacy),
   `.git`, `compile_commands.json`, plus `(project-add-marker ...)`.
@@ -282,7 +282,7 @@ real gdb, lldb-dap and debugpy (`debugger-gdb`, `-attach`, `-lldb`, `-python-in-
   updating, locking and removing is Lisp** in `packages/package/init.lisp`: `use-package`, a lockfile
   of exact commits (`personal-config/packages.lock`), `CTRL-x c l`. `narval --sync-packages` is the
   headless entry for a new machine.
-* Bundled packages: `package`, `smart_delimiters`, `outline`, `explorer`, `dired`, `git`, `dashboard`,
+* Bundled packages: `package`, `smart_delimiters`, `outline`, `explorer`, `dired`, `git`, `dashboard`, `compile`,
   `themes` + six themes (`theme-dark|light|nord|gruvbox|dracula|solarized-light`), and the language
   packages `c`, `python`, `rust`, `php`, `latex`, `yaml`, `nodejs`, `angular`, `lisp`, `markdown`, `stm32`.
 * A language package registers: `lsp-server`, `lsp-server-install`, `dap-adapter`,

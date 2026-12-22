@@ -284,6 +284,8 @@ workflows are `.gitea/workflows/release-windows.yml` and `.github/workflows/rele
 | change when the server is told about edits | `lspSyncDebounceTick` in `lsp_client.c`, `LSP_SYNC_DEBOUNCE_MS` in `define.h` |
 | change the M-x matching | `whichKeyCommandPick` in `which_key.c` |
 | change project detection | `hasMarker`, `project-add-marker` in `project.c` |
+| change what counts as an error location in build output | `compile_parse.c` (and its test, `test/test_compile.c`) |
+| change how the build runner shows or follows output | `compile.c`; the keys and task detection are in `packages/compile/init.lisp` |
 | change how packages load | `loadPackage` in `packages.c` |
 | change how the config is read or reloaded | `config_load.c`, `editorReloadConfig` in `init.c` |
 | make narval-gui look different | `src/gui/` |

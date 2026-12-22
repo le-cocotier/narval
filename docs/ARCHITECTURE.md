@@ -224,8 +224,9 @@ Facts to keep in mind:
 7. `editorHandleStreams`: feed terminal output through `ansiParserFeed`, `lspPoll`, `dapPoll`, finished
    background processes.
 8. If a key is ready: `editorProcessKeypress()`.
-9. `editorTick()`: `lspFlushWrites`, the completion/sync/decoration debounces, `lspInstallTick`, `dapTick`,
-   `autosaveTick`, `fileCheckDiskChanges`, `debugLogTick`.
+9. `editorTick()`: `lspFlushWrites`, the completion/sync/decoration debounces, `lspInstallTick`,
+   `wordCompletionTick` / `wordIndexTick` (the project's words, read a few ms per tick), `projectSearchTick`
+   (the background `git grep`), `dapTick`, `autosaveTick`, `fileCheckDiskChanges`, `debugLogTick`.
 10. `editorRefreshScreen()` (unless an exit was requested).
 
 Because the wait is 50 ms and nothing else is timer-driven, **all time-based behaviour is a debounce
@@ -239,7 +240,8 @@ checked in `editorTick`**, using `os_monotonic_ms()`.
    `readUtf8Char()` (`key_reader.c`), which turns xterm escape sequences into one `Utf8Char`.
    Modified keys become `MOD_KEY` + modifier bits + base key; `keyToString()` names them (`"CTRL-ALT-x"`).
 2. **Modal consumers get the key first**, in this order: buffer switcher, generic list popup, file finder,
-   LSP completion popup (ENTER accepts), LSP hover/signature popup.
+   completion popup (ENTER accepts, unless it holds only the project's words and nothing was picked with
+   CTRL-n / CTRL-p yet), LSP hover/signature popup.
 3. Mouse reports: a binding for `"WHEEL-UP"` / `"MOUSE-LEFT"` / `"MOUSE-DRAG"` wins, else `mouseDefault`
    (a click, double/triple click and drag build the selection as the buffer's mark and cursor).
 4. **`executeKeyBind(keyToString(c))`**: finds the binding whose `key_sequence` matches and whose prefix is
@@ -250,7 +252,8 @@ checked in `editorTick`**, using `os_monotonic_ms()`.
 6. A terminal buffer forwards the key to its shell (`ptyForwardKey`); a half-typed chord is consumed first.
 7. A pending prefix with no match swallows the key (it must not be typed into the file).
 8. Else a printable key is inserted (`bufferInsertChar`) and, with LSP on, completion is scheduled
-   (debounced, 120 ms).
+   (debounced, 120 ms); a word character also starts the word-completion timer (`WORD-COMPLETION`), whose
+   words fill what the server left of the popup, or are all of it without a server.
 
 To add a command you almost never touch this file; you add a builtin and a `map-key` line
 (see [WHERE-TO-CHANGE.md](WHERE-TO-CHANGE.md)).

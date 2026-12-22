@@ -7,6 +7,7 @@
  */
 
 #include "lsp/completion.h"
+#include "lsp/word_completion.h"
 #include "lsp/lsp_internal.h"
 #include "builtins/builtins.h"
 #include "buffer/snippet.h"
@@ -40,7 +41,7 @@ extern EditorConfig E;
  * the completion list is filtered on. Same word lspAcceptCompletion()
  * replaces when an item has no range ('#' ends it, see there).
  */
-static void lspTypedWord(char *out, const size_t out_size)
+void lspTypedWord(char *out, const size_t out_size)
 {
     EditorPane *active = splitScreenGetActivePane();
     struct buffer_t *buf = bufferFindById(active->buffer_id);
@@ -91,10 +92,24 @@ static void lsp_on_completion_response(LspClient *lsp, const char *result_json)
         return;
     }
 
+    // A late answer doesn't replace the words someone is already picking from:
+    // ENTER would take another item than the one they chose.
+    if (E.lsp_completion.visible && E.lsp_completion.words_only && E.lsp_completion.selected >= 0)
+    {
+        lsp->completion_requested = 0;
+        return;
+    }
+
     lspTypedWord(typed, sizeof(typed));
     lspParseCompletion(result_json, &E.lsp_completion,
                            lsp->completion_cursor_x, lsp->completion_cursor_y,
                            typed);
+    // The words of the project fill what the server left of the popup (all
+    // of it, when it answered with nothing).
+    {
+        EditorPane *active = splitScreenGetActivePane();
+        wordCompletionFill(&E.lsp_completion, bufferFindById(active->buffer_id), typed);
+    }
     lsp->completion_just_arrived = 1;
     lsp->completion_requested = 0;
 }

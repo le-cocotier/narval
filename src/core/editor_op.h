@@ -49,6 +49,9 @@ void editorHandleStreams(const RunLoopWatch *w, const int *ready);
 // Time-driven work (LSP debounces, autosave, files changed on disk),
 // once per tick.
 void editorTick(void);
+// How long the run loop waits for something to happen: a tick (50 ms), less
+// while the project is being read or searched a slice per tick.
+int editorWaitMs(void);
 // Ends every terminal pane's shell (on the way out).
 void editorCloseTerminals(void);
 // The window is now rows x cols: resizes the panes and their shells.

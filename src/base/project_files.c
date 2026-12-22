@@ -70,3 +70,101 @@ int projectWalkFiles(const char *root, const ProjectFileVisitor visit, void *ctx
 {
     return walk(root, "", visit, ctx);
 }
+
+// ─── The same walk, a step at a time ────────────────────────────────────────
+
+struct ProjectWalk
+{
+    char *root;
+    char **dirs; // relative paths of the directories still to read, a stack
+    int n_dirs;
+    int cap_dirs;
+    char *dir; // the one being read
+    OsDirEntry *entries;
+    int count;
+    int next;
+};
+
+static int walkPush(ProjectWalk *w, char *rel)
+{
+    char **grown;
+    if (!rel)
+        return 0;
+    if (w->n_dirs == w->cap_dirs)
+    {
+        grown = grealloc(w->dirs, (size_t) (w->cap_dirs ? w->cap_dirs * 2 : 64) * sizeof(char *));
+        if (!grown)
+        {
+            gfree(rel);
+            return 0;
+        }
+        w->dirs = grown;
+        w->cap_dirs = w->cap_dirs ? w->cap_dirs * 2 : 64;
+    }
+    w->dirs[w->n_dirs++] = rel;
+    return 1;
+}
+
+ProjectWalk *projectWalkOpen(const char *root)
+{
+    ProjectWalk *w = gcalloc(1, sizeof(*w));
+    if (!w)
+        return NULL;
+    w->root = gstrdup(root);
+    if (!w->root || !walkPush(w, gstrdup("")))
+    {
+        projectWalkClose(w);
+        return NULL;
+    }
+    return w;
+}
+
+int projectWalkNext(ProjectWalk *w, char *rel, const size_t size)
+{
+    char path[OS_PATH_MAX];
+    OsFileInfo info;
+    const OsDirEntry *e;
+
+    if (!w->entries)
+    {
+        if (w->n_dirs == 0)
+            return -1;
+        gfree(w->dir);
+        w->dir = w->dirs[--w->n_dirs];
+        snprintf(path, sizeof(path), "%s%s%s", w->root, *w->dir ? "/" : "", w->dir);
+        w->count = 0;
+        w->next = 0;
+        w->entries = os_list_dir(path, &w->count);
+        return 0;
+    }
+    if (w->next >= w->count)
+    {
+        os_free_dir(w->entries, w->count);
+        w->entries = NULL;
+        return 0;
+    }
+    e = &w->entries[w->next++];
+    snprintf(rel, size, "%s%s%s", w->dir, *w->dir ? "/" : "", e->name);
+    if (!e->is_dir)
+        return 1;
+    snprintf(path, sizeof(path), "%s/%s", w->root, rel);
+    // Not into symbolic links to directories: they can loop.
+    if (!isPruned(e->name) && os_file_info(path, &info) == 0 && !info.is_link)
+        walkPush(w, gstrdup(rel));
+    return 0;
+}
+
+void projectWalkClose(ProjectWalk *w)
+{
+    int i;
+    if (!w)
+        return;
+    if (w->entries)
+        os_free_dir(w->entries, w->count);
+    for (i = 0; i < w->n_dirs; i++)
+        gfree(w->dirs[i]);
+    gfree(w->dirs);
+    gfree(w->dir);
+    gfree(w->root);
+    gfree(w);
+}

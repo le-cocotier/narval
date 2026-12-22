@@ -15,6 +15,8 @@
 #include "buffer/syntax_highlighter.h"
 #include "builtins/builtins.h"
 #include "lsp/completion.h"
+#include "lsp/word_completion.h"
+#include "project/word_index.h"
 #include "lsp/lsp_highlight.h"
 #include "lsp/lsp_install.h"
 #include "dap/dap.h"
@@ -26,6 +28,7 @@
 #include "project/compile.h"
 #include "project/project.h"
 #include "project/session.h"
+#include "project/project_search.h"
 #include "process/pty_session.h"
 #include "ui/split_screen.h"
 #include "core/terminal.h"
@@ -181,6 +184,13 @@ void editorWatchStreams(RunLoopWatch *w, OsStream **streams, int *n_streams,
 
   *n_streams += asyncProcessStreams(streams + *n_streams, max - *n_streams);
   *n_streams += compileStreams(streams + *n_streams, max - *n_streams);
+  // Read by their ticks (editorTick()); here they only end the wait.
+  *n_streams += projectSearchStreams(streams + *n_streams, max - *n_streams);
+  *n_streams += wordIndexStreams(streams + *n_streams, max - *n_streams);
+}
+
+int editorWaitMs(void) {
+  return projectSearchBusy() || wordIndexBusy() ? 10 : 50;
 }
 
 // TERMINAL-SCROLLBACK for `b`: that of the project it was opened in, whatever
@@ -286,6 +296,10 @@ void editorTick(void) {
     lspHighlightTick();
     lspInstallTick();
   }
+  // Word completion needs no language server.
+  wordCompletionTick();
+  wordIndexTick();
+  projectSearchTick();
   dapTick();
   autosaveTick();
   sessionTick();
@@ -380,7 +394,7 @@ void editorRunLoop(void) {
     streams[n_streams++] = os_term_input();
     editorWatchStreams(&watch, streams, &n_streams, RUN_LOOP_MAX_STREAMS);
 
-    if (screenWait(streams, n_streams, 50, ready) > 0) { // 50ms tick
+    if (screenWait(streams, n_streams, editorWaitMs(), ready) > 0) { // 50ms tick
       editorHandleStreams(&watch, ready);
       if (ready[0])
         editorProcessKeypress();

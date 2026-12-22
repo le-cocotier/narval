@@ -21,6 +21,7 @@
 #include "base/galloc.h"
 
 #include "buffer/buffer.h"
+#include "buffer/syntax_highlighter.h"
 #include "builtins/builtins.h"
 #include "core/data.h"
 #include "core/editor_op.h"
@@ -47,8 +48,8 @@ extern EditorConfig E;
 // A search that matches half the tree is a mistake, not a query — these
 // caps keep one from turning into a multi-second freeze or a buffer with
 // more rows than the file it came from.
-#define SEARCH_MAX_HITS 2000
-#define SEARCH_MAX_OUTPUT (4 * 1024 * 1024)
+#define SEARCH_MAX_HITS 5000
+#define SEARCH_MAX_OUTPUT (8 * 1024 * 1024)
 #define SEARCH_TIMEOUT_MS 5000
 #define SEARCH_MAX_TEXT 300
 #define SEARCH_MAX_PATTERN 256
@@ -96,20 +97,81 @@ static void clearHits(void) {
   s_row_count = 0;
 }
 
-void projectSearchFree(void) { clearHits(); }
+static void jobCancel(void);
+
+void projectSearchFree(void) {
+  jobCancel();
+  clearHits();
+}
 
 // ─── Building the command ───────────────────────────────────────────────────
+
+// What a search looks for beyond the literal text.
+#define SEARCH_UNTRACKED 1 // files git doesn't track yet (not the ignored ones)
+#define SEARCH_WORD 2      // whole words only
+#define SEARCH_SMART_CASE 4 // no capital in the pattern: any case matches
+
+/**
+ * @brief SEARCH_SMART_CASE: a pattern without a capital letter ignores case, one
+ * with a capital matches it exactly. Typing "parsearg" finds ParseArg.
+ */
+static int searchIgnoresCase(const char *pattern, const int flags) {
+  if (!(flags & SEARCH_SMART_CASE))
+    return 0;
+  for (; *pattern; pattern++)
+    if (*pattern >= 'A' && *pattern <= 'Z')
+      return 0;
+  return 1;
+}
+
+static int foldByte(const int c) { return (c >= 'A' && c <= 'Z') ? c + 32 : c; }
+
+static int isWordByte(const unsigned char c) {
+  return (c >= '0' && c <= '9') || (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') ||
+         c == '_' || c >= 0x80;
+}
+
+/**
+ * @brief Does `line` contain `pattern` literally, as the search flags say?
+ */
+static int lineMatches(const char *line, const size_t line_len, const char *pattern,
+                       const size_t pattern_len, const int flags, const int fold) {
+  size_t i;
+  size_t k;
+  if (pattern_len == 0 || line_len < pattern_len)
+    return 0;
+  for (i = 0; i + pattern_len <= line_len; i++) {
+    for (k = 0; k < pattern_len; k++) {
+      const int a = (unsigned char)line[i + k];
+      const int b = (unsigned char)pattern[k];
+      if (fold ? foldByte(a) != foldByte(b) : a != b)
+        break;
+    }
+    if (k < pattern_len)
+      continue;
+    if ((flags & SEARCH_WORD) &&
+        ((i > 0 && isWordByte((unsigned char)line[i - 1])) ||
+         (i + pattern_len < line_len && isWordByte((unsigned char)line[i + pattern_len]))))
+      continue;
+    return 1;
+  }
+  return 0;
+}
 
 // ─── Searching without git ──────────────────────────────────────────────────
 
 typedef struct {
   const char *pattern;
   size_t pattern_len;
+  int flags;
+  int fold;
   long long deadline;
   char *out; // "path:line:text\n"..., galloc'd
   size_t len;
   size_t cap;
-  int stop; // cap or deadline reached
+  int hits;
+  int max_hits; // 0: no limit but the output size
+  int stop;     // cap or deadline reached
 } PlainSearch;
 
 static void plainSearchAppend(PlainSearch *ps, const char *rel,
@@ -144,6 +206,9 @@ static void plainSearchAppend(PlainSearch *ps, const char *rel,
   ps->len += text_len;
   ps->out[ps->len++] = '\n';
   ps->out[ps->len] = '\0';
+  // One more than is shown: parseResults() then knows there were more.
+  if (++ps->hits > ps->max_hits && ps->max_hits > 0)
+    ps->stop = 1;
 }
 
 /**
@@ -192,7 +257,7 @@ static int plainSearchFile(const char *rel, const char *full, void *ctx) {
     line_len = (size_t)(end - line);
     if (line_len > 0 && line[line_len - 1] == '\r')
       line_len--;
-    if (utilMemmem(line, line_len, ps->pattern, ps->pattern_len))
+    if (lineMatches(line, line_len, ps->pattern, ps->pattern_len, ps->flags, ps->fold))
       plainSearchAppend(ps, rel, line_no, line, line_len);
   }
   gfree(data);
@@ -200,41 +265,66 @@ static int plainSearchFile(const char *rel, const char *full, void *ctx) {
 }
 
 /**
+ * @brief The git grep command line for `pattern`, NULL-terminated, in `argv`
+ * (room for 16).
+ */
+static void gitGrepArgv(char **argv, const char *pattern, const char *root, const int flags) {
+  int n = 0;
+  argv[n++] = "git";
+  argv[n++] = "-C";
+  argv[n++] = (char *)root;
+  argv[n++] = "grep";
+  argv[n++] = "-I";
+  argv[n++] = "-n";
+  argv[n++] = "--no-color";
+  argv[n++] = "-F";
+  if (flags & SEARCH_UNTRACKED)
+    argv[n++] = "--untracked";
+  if (searchIgnoresCase(pattern, flags))
+    argv[n++] = "-i";
+  if (flags & SEARCH_WORD)
+    argv[n++] = "-w";
+  argv[n++] = "-e";
+  argv[n++] = (char *)pattern;
+  argv[n] = NULL;
+}
+
+/**
  * @brief Runs the search and returns raw "path:line:text" output, paths
- * relative to `root`.
+ * relative to `root`; *truncated is set when a limit (time, output size)
+ * cut it short, so the results are not all there is.
  * @details The pattern is literal: someone typing "a[0]" into a search
  * prompt means those four characters, not a regex character class. In a
- * git repository, git grep: tracked files only, .gitignore honored,
- * binaries skipped (-I). Elsewhere, the same search done here, over every
- * file the project walker visits.
+ * git repository, git grep: tracked files, the untracked ones with
+ * SEARCH_UNTRACKED, .gitignore honored, binaries skipped (-I). Elsewhere,
+ * the same search done here, over every file the project walker visits.
  */
-static char *runSearchIn(const char *pattern, const char *root, const int untracked) {
-  char *argv[] = {"git",        "-C", (char *)root, "grep",          "-I", "-n",
-                  "--no-color", "-F", "-e",         (char *)pattern, NULL, NULL};
+static char *runSearchEx(const char *pattern, const char *root, const int flags,
+                         int *truncated) {
+  char *argv[16];
   PlainSearch ps;
+  int status = 0;
+  char *out;
 
+  *truncated = 0;
   if (projectIsGitRepo(root)) {
-    if (untracked) {
-      // Before the pattern's -e: git grep takes options first.
-      memmove(&argv[5], &argv[4], 6 * sizeof(char *));
-      argv[4] = "--untracked";
-    }
-    return runArgvCaptureQuiet(argv, SEARCH_TIMEOUT_MS, SEARCH_MAX_OUTPUT,
-                               NULL);
+    gitGrepArgv(argv, pattern, root, flags);
+    out = runArgvCaptureQuiet(argv, SEARCH_TIMEOUT_MS, SEARCH_MAX_OUTPUT, &status);
+    *truncated = status == -1; // killed: time or size
+    return out;
   }
 
   memset(&ps, 0, sizeof(ps));
   ps.pattern = pattern;
   ps.pattern_len = strlen(pattern);
+  ps.flags = flags;
+  ps.fold = searchIgnoresCase(pattern, flags);
   ps.deadline = os_monotonic_ms() + SEARCH_TIMEOUT_MS;
   if (ps.pattern_len == 0)
     return NULL;
   projectWalkFiles(root, plainSearchFile, &ps);
+  *truncated = ps.stop;
   return ps.out;
-}
-
-static char *runSearch(const char *pattern, const char *root) {
-  return runSearchIn(pattern, root, 0);
 }
 
 // ─── Parsing ────────────────────────────────────────────────────────────────
@@ -479,58 +569,71 @@ static Buffer *openResultsBuffer(void) {
   return buf;
 }
 
-int projectSearchRun(const char *pattern, const char *root) {
-  char resolved[PATH_MAX];
+/** @brief `root` (NULL or "": the current project) made absolute, with no trailing slash. */
+static int resolveRoot(const char *root, char *resolved, const size_t size) {
   char *cwd;
   size_t rlen;
-  char *output;
-  Buffer *buf;
-  EditorPane *active;
-  struct prefix_t prefix;
-  if (!pattern || !*pattern)
-    return -1;
-
   if (root && *root)
-    snprintf(resolved, sizeof(resolved), "%s", root);
+    snprintf(resolved, size, "%s", root);
   else {
     cwd = projectRootOrCwd();
     if (!cwd)
-      return -1;
-    snprintf(resolved, sizeof(resolved), "%s", cwd);
+      return 0;
+    snprintf(resolved, size, "%s", cwd);
     gfree(cwd);
   }
-
-  // Strip a trailing slash so the "is this path under the root" prefix
-  // test below (and the rel_path it produces) doesn't double up on it.
+  // So the "is this path under the root" prefix test in parseResults() (and
+  // the rel_path it produces) doesn't double up on a slash.
   rlen = strlen(resolved);
   while (rlen > 1 && resolved[rlen - 1] == '/')
     resolved[--rlen] = '\0';
+  return 1;
+}
+
+/**
+ * @brief Parses and shows what a search found.
+ * @details `truncated`: a limit cut the search short — the results are
+ * shown, and said to be incomplete rather than passed off as all of them.
+ * `take_pane`: put them in the active pane; else only *search* is filled.
+ * @return the number of matches.
+ */
+static int showSearchResults(const char *pattern, const char *resolved, char *output,
+                             const int truncated, const int flags, const int take_pane) {
+  Buffer *buf;
+  EditorPane *active;
+  struct prefix_t prefix;
+  const char *what = (flags & SEARCH_WORD) ? "whole word " : "";
+
   snprintf(s_root, sizeof(s_root), "%s", resolved);
-
   clearHits();
-  s_truncated = 0;
-
-  output = runSearch(pattern, resolved);
-  if (!output) {
-    editorSetStatusMessage("No matches for \"%s\"", pattern);
-    return 0;
-  }
-
-  parseResults(output, resolved);
+  s_truncated = truncated;
+  if (output)
+    parseResults(output, resolved);
   gfree(output);
 
   if (s_hit_count == 0) {
-    editorSetStatusMessage("No matches for \"%s\"", pattern);
+    if (truncated)
+      editorSetStatusMessage("Search for \"%s\" stopped at its time/size limit: no matches yet",
+                             pattern);
+    else
+      editorSetStatusMessage("No matches for \"%s\"", pattern);
     return 0;
   }
 
   buf = openResultsBuffer();
   if (!buf)
     return -1;
-  snprintf(s_title, sizeof(s_title), "%d match%s for \"%s\" in %d file%s%s",
-           s_hit_count, s_hit_count == 1 ? "" : "es", pattern, countFiles(),
+  snprintf(s_title, sizeof(s_title), "%d match%s for %s\"%s\" in %d file%s%s",
+           s_hit_count, s_hit_count == 1 ? "" : "es", what, pattern, countFiles(),
            countFiles() == 1 ? "" : "s", s_truncated ? " (truncated)" : "");
   renderResults(buf);
+
+  if (!take_pane) {
+    editorSetStatusMessage("%d match%s for \"%s\"%s: see the *search* buffer", s_hit_count,
+                           s_hit_count == 1 ? "" : "es", pattern,
+                           s_truncated ? " (truncated)" : "");
+    return s_hit_count;
+  }
 
   active = splitScreenGetActivePane();
   active->buffer_id = s_results_buffer_id;
@@ -543,10 +646,222 @@ int projectSearchRun(const char *pattern, const char *root) {
   if (prefix.prefix_id != -1)
     E.prefix_state = prefix.prefix_id;
 
-  editorSetStatusMessage("%d match%s for \"%s\"%s — ENTER to jump", s_hit_count,
-                         s_hit_count == 1 ? "" : "es", pattern,
-                         s_truncated ? " (truncated)" : "");
+  if (s_truncated)
+    editorSetStatusMessage("%d match%s for \"%s\" (truncated: the search hit its limit, "
+                           "narrow it) — ENTER to jump",
+                           s_hit_count, s_hit_count == 1 ? "" : "es", pattern);
+  else
+    editorSetStatusMessage("%d match%s for \"%s\" — ENTER to jump", s_hit_count,
+                           s_hit_count == 1 ? "" : "es", pattern);
   return s_hit_count;
+}
+
+static int searchNow(const char *pattern, const char *root, const int flags) {
+  char resolved[PATH_MAX];
+  char *output;
+  int truncated;
+  if (!pattern || !*pattern)
+    return -1;
+  if (!resolveRoot(root, resolved, sizeof(resolved)))
+    return -1;
+  output = runSearchEx(pattern, resolved, flags, &truncated);
+  return showSearchResults(pattern, resolved, output, truncated, flags, 1);
+}
+
+int projectSearchRun(const char *pattern, const char *root) {
+  return searchNow(pattern, root, SEARCH_UNTRACKED | SEARCH_SMART_CASE);
+}
+
+// ─── Searching in the background ────────────────────────────────────────────
+// The prompt's search must not freeze the editor on a large project: git
+// grep runs as a child process whose output is read a slice per tick of the
+// run loop (projectSearchTick()), or, outside a repository, the files are
+// searched a slice per tick. The results appear when it ends.
+
+typedef struct {
+  OsProc *proc;      // git grep, or NULL:
+  ProjectWalk *walk; // the files still to search here
+  PlainSearch found; // the output so far, git's too
+  int flags;
+  char pattern[SEARCH_MAX_PATTERN + 1];
+  char root[PATH_MAX];
+  // What was in front of the user when it started (jobMayTakePane()).
+  int pane;
+  int buffer_id;
+  int edit_seq;
+} SearchJob;
+
+static SearchJob *s_job = NULL;
+
+#define SEARCH_JOB_TIMEOUT_MS 60000
+// Spent per tick, so neither a flood of output nor a big tree holds the loop.
+#define SEARCH_JOB_SLICE_MS 10
+
+static void jobCancel(void) {
+  if (!s_job)
+    return;
+  if (s_job->proc)
+    os_proc_free(s_job->proc); // kills it if it is still running
+  projectWalkClose(s_job->walk);
+  gfree(s_job->found.out);
+  gfree(s_job);
+  s_job = NULL;
+}
+
+/**
+ * @brief Is the user still where they asked for the search? Results that
+ * come after they went on (typed, changed buffer or pane, opened a popup,
+ * began a key chord) must not take the pane from under their hands.
+ */
+static int jobMayTakePane(const SearchJob *job) {
+  const EditorPane *active = splitScreenGetActivePane();
+  const Buffer *buf = bufferFindById(active->buffer_id);
+  return E.layout.active_pane == job->pane && active->buffer_id == job->buffer_id && buf &&
+         buf->edit_seq == job->edit_seq &&
+         (E.prefix_state == 0 || E.prefix[E.prefix_state].sticky) &&
+         !E.buffer_switcher.visible && !E.list_popup.visible && !E.file_finder.visible;
+}
+
+static void jobFinish(const int truncated) {
+  SearchJob *job = s_job;
+  char *output = job->found.out;
+  size_t len = job->found.len;
+  s_job = NULL;
+  job->found.out = NULL;
+  if (job->proc)
+    os_proc_free(job->proc);
+  projectWalkClose(job->walk);
+  while (len > 0 && (output[len - 1] == '\n' || output[len - 1] == '\r'))
+    output[--len] = '\0';
+  showSearchResults(job->pattern, job->root, output, truncated, job->flags,
+                    jobMayTakePane(job));
+  gfree(job);
+}
+
+int projectSearchStart(const char *pattern, const char *root, const int whole_word) {
+  char *argv[16];
+  OsSpawn spawn;
+  SearchJob *job;
+  const EditorPane *active = splitScreenGetActivePane();
+  const Buffer *buf = bufferFindById(active->buffer_id);
+  if (!pattern || !*pattern)
+    return -1;
+  if (strlen(pattern) > SEARCH_MAX_PATTERN) {
+    editorSetStatusMessage("Search text too long (%d bytes at most)", SEARCH_MAX_PATTERN);
+    return -1;
+  }
+  jobCancel();
+  job = gcalloc(1, sizeof(*job));
+  if (!job)
+    return -1;
+  s_job = job;
+  if (!resolveRoot(root, job->root, sizeof(job->root))) {
+    jobCancel();
+    return -1;
+  }
+  snprintf(job->pattern, sizeof(job->pattern), "%s", pattern);
+  job->flags = SEARCH_UNTRACKED | (whole_word ? SEARCH_WORD : SEARCH_SMART_CASE);
+  job->pane = E.layout.active_pane;
+  job->buffer_id = active->buffer_id;
+  job->edit_seq = buf ? buf->edit_seq : 0;
+  job->found.pattern = job->pattern;
+  job->found.pattern_len = strlen(job->pattern);
+  job->found.flags = job->flags;
+  job->found.fold = searchIgnoresCase(job->pattern, job->flags);
+  job->found.max_hits = SEARCH_MAX_HITS;
+  job->found.deadline = os_monotonic_ms() + SEARCH_JOB_TIMEOUT_MS;
+
+  if (projectIsGitRepo(job->root)) {
+    gitGrepArgv(argv, job->pattern, job->root, job->flags);
+    memset(&spawn, 0, sizeof(spawn));
+    spawn.argv = (const char *const *)argv;
+    spawn.stderr_mode = OS_STDERR_DISCARD;
+    spawn.no_prompt = 1;
+    job->proc = os_proc_spawn(&spawn);
+  }
+  if (!job->proc)
+    job->walk = projectWalkOpen(job->root);
+  if (!job->proc && !job->walk) {
+    jobCancel();
+    return -1;
+  }
+  editorSetStatusMessage("Searching for \"%s\" ...", pattern);
+  return 0;
+}
+
+int projectSearchBusy(void) { return s_job && s_job->walk; }
+
+int projectSearchStreams(OsStream **streams, const int max) {
+  if (!s_job || !s_job->proc || max < 1)
+    return 0;
+  streams[0] = os_proc_output(s_job->proc);
+  return 1;
+}
+
+/** @brief Adds git's output to the job's; 0 once a limit is reached. */
+static int jobAppend(PlainSearch *ps, const char *data, const size_t n) {
+  char *grown;
+  size_t cap;
+  size_t i;
+  if (ps->len + n + 1 > SEARCH_MAX_OUTPUT)
+    return 0;
+  if (ps->len + n + 1 > ps->cap) {
+    cap = ps->cap ? ps->cap : 16384;
+    while (ps->len + n + 1 > cap)
+      cap *= 2;
+    grown = grealloc(ps->out, cap);
+    if (!grown)
+      return 0;
+    ps->out = grown;
+    ps->cap = cap;
+  }
+  memcpy(ps->out + ps->len, data, n);
+  ps->len += n;
+  ps->out[ps->len] = '\0';
+  for (i = 0; i < n; i++)
+    ps->hits += data[i] == '\n';
+  return ps->hits <= ps->max_hits; // more than can be shown: enough
+}
+
+void projectSearchTick(void) {
+  const long long slice_end = os_monotonic_ms() + SEARCH_JOB_SLICE_MS;
+  char chunk[16384];
+  char rel[OS_PATH_MAX];
+  char full[OS_PATH_MAX];
+  long n;
+  int found;
+  if (!s_job)
+    return;
+  do {
+    if (s_job->proc) {
+      n = os_stream_read(os_proc_output(s_job->proc), chunk, sizeof(chunk), 0);
+      if (n < 0) { // the end of the output
+        jobFinish(0);
+        return;
+      }
+      if (n == 0)
+        break;
+      if (!jobAppend(&s_job->found, chunk, (size_t)n)) {
+        jobFinish(1);
+        return;
+      }
+    } else {
+      found = projectWalkNext(s_job->walk, rel, sizeof(rel));
+      if (found < 0) {
+        jobFinish(0);
+        return;
+      }
+      if (found == 0)
+        continue;
+      snprintf(full, sizeof(full), "%s/%s", s_job->root, rel);
+      if (plainSearchFile(rel, full, &s_job->found)) {
+        jobFinish(1);
+        return;
+      }
+    }
+  } while (os_monotonic_ms() < slice_end);
+  if (os_monotonic_ms() > s_job->found.deadline)
+    jobFinish(1);
 }
 
 void projectSearchPrompt(void) {
@@ -561,8 +876,46 @@ void projectSearchPrompt(void) {
     return;
 
   if (*pattern)
-    projectSearchRun(pattern, NULL);
+    projectSearchStart(pattern, NULL, 0);
   gfree(pattern);
+}
+
+void projectSearchWord(void) {
+  EditorPane *active = splitScreenGetActivePane();
+  Buffer *buf = bufferFindById(active->buffer_id);
+  const Row *row;
+  char word[SEARCH_MAX_PATTERN + 1];
+  int start;
+  int end;
+  int i;
+  int k;
+  size_t n = 0;
+  if (!buf || buf->type == TERMINAL_BUFF || buf->y < 0 || buf->y >= buf->numrows) {
+    editorSetStatusMessage("No word to search for here");
+    return;
+  }
+  row = &buf->row[buf->y];
+  start = buf->x > row->size ? row->size : buf->x;
+  end = start;
+  // The word the cursor is in or at the end of ('#' belongs to is_word_char(), not to names).
+  while (start > 0 && is_word_char(&row->characters[start - 1]) &&
+         row->characters[start - 1].character[0] != '#')
+    start--;
+  while (end < row->size && is_word_char(&row->characters[end]) &&
+         row->characters[end].character[0] != '#')
+    end++;
+  for (i = start; i < end; i++) {
+    if (n + (size_t)row->characters[i].length >= sizeof(word))
+      break;
+    for (k = 0; k < row->characters[i].length; k++)
+      word[n++] = (char)row->characters[i].character[k];
+  }
+  word[n] = '\0';
+  if (n == 0) {
+    editorSetStatusMessage("No word under the cursor");
+    return;
+  }
+  projectSearchStart(word, NULL, 1);
 }
 
 /**
@@ -756,7 +1109,7 @@ void projectSearchShowLocations(const char *title, const SearchLocation *locs,
 // ─── For project-wide replace ───────────────────────────────────────────────
 
 int projectSearchFiles(const char *pattern, const char *root,
-                       char ***out_files) {
+                       char ***out_files, int *truncated) {
   char resolved[PATH_MAX];
   char abs[PATH_MAX];
   char *cwd;
@@ -774,6 +1127,7 @@ int projectSearchFiles(const char *pattern, const char *root,
   size_t rlen;
 
   *out_files = NULL;
+  *truncated = 0;
   if (!pattern || !*pattern)
     return -1;
   if (root && *root)
@@ -789,9 +1143,11 @@ int projectSearchFiles(const char *pattern, const char *root,
   while (rlen > 1 && resolved[rlen - 1] == '/')
     resolved[--rlen] = '\0';
 
-  // Same search as project-search (and the same caps), but the hits stay
-  // out of s_hits: the *search* buffer keeps pointing at its own results.
-  output = runSearch(pattern, resolved);
+  // Same search as project-search, but the hits stay out of s_hits: the
+  // *search* buffer keeps pointing at its own results. And narrower, since
+  // these files get edited: the exact text, in files git tracks (and so can
+  // give back).
+  output = runSearchEx(pattern, resolved, 0, truncated);
   if (!output)
     return 0;
 
@@ -843,6 +1199,7 @@ int projectGrep(const char *pattern, const char *root, const int max,
   ProjectGrepHit *grown;
   int n = 0;
   size_t rlen;
+  int truncated;
 
   *out_hits = NULL;
   if (!pattern || !*pattern || max == 0)
@@ -864,7 +1221,7 @@ int projectGrep(const char *pattern, const char *root, const int max,
   // to the caller and *search* keeps its own results. Files not added to
   // git yet are searched too (not the ignored ones): a new file's TODOs
   // are as much the project's as anyone's.
-  output = runSearchIn(pattern, resolved, 1);
+  output = runSearchEx(pattern, resolved, SEARCH_UNTRACKED, &truncated);
   if (!output)
     return 0;
 

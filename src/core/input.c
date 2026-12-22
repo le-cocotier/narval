@@ -4,6 +4,7 @@
 #include "buffer/snippet.h"
 #include "builtins/builtins.h"
 #include "lsp/completion.h"
+#include "lsp/word_completion.h"
 #include "core/data.h"
 #include "base/define.h"
 #include "core/editor_op.h"
@@ -799,21 +800,22 @@ void editorProcessKeypress() {
   active = splitScreenGetActivePane();
   buf = bufferFindById(active->buffer_id);
 
-  if (E.constantes.LSP && buf->b_lsp_open) {
+  // The completion popup: the server's items, the project's words, or both.
+  // A popup of words alone hasn't been picked from yet (selected is -1):
+  // ENTER then stays a newline.
+  if (E.lsp_completion.visible) {
+    if (*c->character == '\r' && E.lsp_completion.selected >= 0 &&
+        E.lsp_completion.selected < E.lsp_completion.count) {
+      item = &E.lsp_completion.items[E.lsp_completion.selected];
+      lspAcceptCompletion(buf, item);
+      E.lsp_completion.visible = 0;
+      gfree(c);
+      return;
+    }
 
-    if (lspClientForBuffer(buf) && E.lsp_completion.visible) {
-      if (*c->character == '\r') {
-        item = &E.lsp_completion.items[E.lsp_completion.selected];
-        lspAcceptCompletion(buf, item);
-        E.lsp_completion.visible = 0;
-        gfree(c);
-        return;
-      }
-
-      if (lspUiHandleKey(&E.lsp_completion, c)) {
-        gfree(c);
-        return;
-      }
+    if (lspUiHandleKey(&E.lsp_completion, c)) {
+      gfree(c);
+      return;
     }
   }
 
@@ -976,4 +978,11 @@ void editorProcessKeypress() {
     else
       lspCancelScheduledCompletion();
   }
+
+  // The project's words, with or without a server: a word character typed
+  // in a file starts the timer, anything else stops it.
+  if (buf->type == FILE_BUFF && is_printable && is_word)
+    wordCompletionSchedule();
+  else
+    wordCompletionCancel();
 }

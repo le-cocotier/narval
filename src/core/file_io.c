@@ -29,6 +29,7 @@
 #include "base/utf8.h"
 #include "builtins/builtins.h"
 #include "project/project.h"
+#include "project/word_index.h"
 
 /***********************************************************************************************************************
  *
@@ -474,6 +475,7 @@ void editorSaveBuffer(struct buffer_t *buffer) {
   buffer->dirty = 0;
   autosaveDiscard(buffer);
   fileRememberDiskState(buffer);
+  wordIndexFileSaved(string_path);
   buffer_id = buffer->buffer_id;
   // Before the hooks, so a message one of them leaves wins.
   editorSetStatusMessage("File saved");

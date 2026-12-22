@@ -260,8 +260,14 @@ real gdb, lldb-dap and debugpy (`debugger-gdb`, `-attach`, `-lldb`, `-python-in-
   `SESSION-RESTORE #f` turns it off.
 * Services keyed by project: LSP root (`projectLspRoot`, `LSP-ROOT` setting), the debugger session,
   terminal start directory, find-file / grep root, the dashboard.
-* Project search shells out to `git grep` (or `grep -r`), file finding to `git ls-files` (or `find`),
-  into a read-only `*search*` buffer whose `focus_prefix` is `search`.
+* Project search runs `git grep` (or searches the files itself outside a repository), file finding
+  `git ls-files` (or the walker), into a read-only `*search*` buffer whose `focus_prefix` is `search`. The
+  prompt's search and `project-search-word` run in the background (`projectSearchTick()`); results that come
+  after the user went on don't take the pane. `project-search "text"`, `project-grep` and project-wide
+  replace wait (5 s at most). Replace only gets the exact text in tracked files.
+* The word index (`word_index.c`) reads each project once, in the background, 8 ms per tick, and keeps the
+  last four projects. Files over 1 MB and words past 400,000 are left out; a save adds the file's new words,
+  a change from outside (a `git pull`) is only seen at the next start.
 
 **Tests:** `test_project_grep.c`, `test_settings.c`, `test_session.c`; pty tests `session-*`, `project-root-start`, `project-config`,
 `dashboard*`, `project-switch`.

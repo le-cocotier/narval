@@ -14,6 +14,7 @@ const char *lspStateName(LspState state);
 Lisp l_queryReplace(Lisp args, LispError *e, LispContext ctx);
 Lisp l_projectQueryReplace(Lisp args, LispError *e, LispContext ctx);
 Lisp l_projectSearchGoto(Lisp args, LispError *e, LispContext ctx);
+Lisp l_projectSearchWord(Lisp args, LispError *e, LispContext ctx);
 Lisp l_findFile(Lisp args, LispError *e, LispContext ctx);
 Lisp editorPromptLisp(Lisp args, LispError *e, LispContext ctx);
 

@@ -27,6 +27,7 @@
 #include "project/project.h"
 #include "project/session.h"
 #include "project/project_search.h"
+#include "project/word_index.h"
 #include "ui/split_screen.h"
 #include "buffer/syntax_highlighter.h"
 #include "ui/status_bar.h"
@@ -702,6 +703,7 @@ void deInitEditor() {
 
   // free the project-search result list
   projectSearchFree();
+  wordIndexReset();
 
   // the build runner: ends a running command, frees its errors
   compileFree();

@@ -26,6 +26,10 @@ int lspUiHandleKey(CompletionPopup *popup, const Utf8Char *key);
 void lspParseCompletion(const char *json, CompletionPopup *popup,
                         int screen_x, int screen_y, const char *typed);
 
+// The word before the cursor of the active buffer, as UTF-8: what the
+// completion list is filtered on.
+void lspTypedWord(char *out, size_t out_size);
+
 // 0/1/2 for how well `candidate` matches `typed` (exact-case prefix,
 // prefix, subsequence), -1 when it doesn't.
 int lspCompletionMatchScore(const char *candidate, const char *typed);

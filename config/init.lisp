@@ -24,11 +24,16 @@
 
 ;; Mouse: the wheel scrolls the pane under the pointer (3 lines a notch,
 ;; the cursor rides along only if it would leave the pane) and a left click
-;; puts the cursor where you clicked. The keys are "WHEEL-UP", "WHEEL-DOWN"
-;; and "MOUSE-LEFT" if you'd rather map-key them to something else (see
-;; editor-scroll-view, mouse-set-cursor, mouse-position). While it's on, the
-;; terminal's own text selection needs Shift held (Option in iTerm2 and
-;; Terminal.app). Omitting this leaves it on.
+;; puts the cursor where you clicked. Dragging selects (the selection is the
+;; region: CTRL-w cuts it, ALT-w copies it), a double click selects the word
+;; and a triple click the line (dragging after them grows it by words or
+;; lines), and Shift+click extends the selection to the pointer. The keys are
+;; "WHEEL-UP", "WHEEL-DOWN", "MOUSE-LEFT" and "MOUSE-DRAG" if you'd rather
+;; map-key them to something else (see editor-scroll-view, mouse-set-cursor,
+;; mouse-position). While it's on, the terminal's own text selection needs
+;; Shift held (Option in iTerm2 and Terminal.app), which is also why
+;; Shift+click only reaches narval in the GUI window and in terminals that
+;; pass it on. Omitting this leaves it on.
 (define MOUSE #t)
 
 ;; The wheel and the trackpad scroll the way the system is set to (macOS's

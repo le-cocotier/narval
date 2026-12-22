@@ -107,6 +107,7 @@ static void plainKeyName(const unsigned char c, char *out, const size_t size)
     case WHEEL_DOWN:  snprintf(out, size, "WHEEL-DOWN");  return;
     case MOUSE_LEFT:  snprintf(out, size, "MOUSE-LEFT");  return;
     case MOUSE_OTHER: snprintf(out, size, "MOUSE-OTHER"); return;
+    case MOUSE_DRAG:  snprintf(out, size, "MOUSE-DRAG");  return;
     case '\x1b':      snprintf(out, size, "ESCAPE");      return;
     default:
         break;

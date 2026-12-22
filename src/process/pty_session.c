@@ -8,10 +8,13 @@
 #include "core/editor_op.h"
 #include "project/project.h"
 #include "base/galloc.h"
+#include "core/data.h"
 #include "core/terminal.h"
 #include "ui/split_screen.h"
 
 #include <string.h>
+
+extern EditorConfig E;
 
 static const char* const* s_next_argv;
 static const char* s_next_cwd;
@@ -44,6 +47,7 @@ int ptySessionSpawn(struct buffer_t* buf, const char* shell_path, const int rows
     buf->term_state.state = TPARSE_GROUND;
     buf->term_state.pane_height = splitScreenGetActivePane()->height;
     buf->term_state.pane_width = cols;
+    buf->term_state.owner_project = E.current_project + 1;
     return 0;
 }
 

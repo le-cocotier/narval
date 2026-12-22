@@ -60,7 +60,7 @@ static Setting s_settings[] = {
     {"DEBUG-INLINE-VALUES", SETTING_BOOL, 1, 0, &E.constantes.DEBUG_INLINE_VALUES,
      "While the debugger is paused, show the variables' values after the lines that use them."},
     {"MOUSE", SETTING_BOOL, 1, 0, &E.constantes.MOUSE,
-     "Mouse wheel scrolls the pane under the pointer, a left click places the cursor."},
+     "Mouse wheel scrolls the pane under the pointer, a left click places the cursor, dragging selects."},
     {"MOUSE-REVERSE-SCROLL", SETTING_BOOL, 0, 0, &E.constantes.MOUSE_REVERSE_SCROLL,
      "Scroll the other way from the wheel or trackpad (else the way the system is set to)."},
     {"EXTENDED-KEYS", SETTING_BOOL, 1, 0, &E.constantes.EXTENDED_KEYS,

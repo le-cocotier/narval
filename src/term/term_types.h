@@ -58,6 +58,9 @@ typedef struct term_parser_state_t
     // whoever keeps row numbers into this buffer (a pane's scroll).
     int scrollback_max;
     long rows_dropped;
+    // The project the terminal was opened in, as an index into E.projects
+    // plus 1 (0: none): its TERMINAL-SCROLLBACK is the one that applies.
+    int owner_project;
     // Where the last character went: the cursor's column, on row
     // col_cache_y, starts at character col_cache_idx (see putChar()).
     int col_cache_valid;

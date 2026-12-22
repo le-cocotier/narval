@@ -209,6 +209,15 @@ static void collect(void) {
   lisp_collect(lisp_null(), E.ctx);
 }
 
+// Forms the file splitter must keep whole: #t and #f on their own, and a
+// #( vector.
+static void testHashForms(void) {
+  writeFile("config/init.lisp", "#t\n#f\n#(1 2 3)\n'#(4 5)\n(define hash-end 1)\n");
+  CHECK_INT(editorReloadConfig(), 0);
+  CHECK_INT(configErrorCount(), 0);
+  CHECK(defined("hash-end"));
+}
+
 int main(void) {
   const char *home = getenv("NARVAL_HOME");
   testInit();
@@ -238,5 +247,7 @@ int main(void) {
   testReloadBack();
   collect();
   testDeferred();
+  collect();
+  testHashForms();
   return testDone();
 }

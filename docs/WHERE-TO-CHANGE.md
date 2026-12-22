@@ -80,7 +80,7 @@ A setting is a Lisp `(define NAME value)` that C reads into `E.constantes`.
   `config/init.lisp`. `command` is a function symbol (`editor-save`) or a quoted call
   (`'(move-cursor "up")`). A binding with an extension list wins over a global one for those files.
 * Key names: `CTRL-x`, `ALT-x`, `ENTER`, `TAB`, `BACKSPACE`, `ARROW-UP`, `PAGE-DOWN`, `F5`, `WHEEL-UP`,
-  `MOUSE-LEFT`, with modifiers in the order `CTRL-ALT-SHIFT-` (`CTRL-ALT-k`, `SHIFT-TAB`). `CTRL-x h k`
+  `MOUSE-LEFT`, `MOUSE-DRAG`, with modifiers in the order `CTRL-ALT-SHIFT-` (`CTRL-ALT-k`, `SHIFT-TAB`). `CTRL-x h k`
   (`describe-key`) tells you what a key is called.
 * **Prefixes** (`(add-prefix "name" [sticky])`) must exist **before** any `map-key` uses them. Ids 0–3 are
   reserved by `initEditor`: `no-prefix` = 0, `search` = 1, `*` = 2 (global), `memory` = 3. C code assumes

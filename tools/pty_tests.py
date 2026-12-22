@@ -23,6 +23,7 @@ import pty_harness  # noqa: E402
 from pty_harness import Narval, Skip, run_tests  # noqa: E402
 
 CTRL_X = '\x18'
+UP = '\x1b[A'
 DOWN = '\x1b[B'
 DEBUG = (CTRL_X, 'B')  # the debugger's prefix: DEBUG + ('b',) toggles a breakpoint
 
@@ -367,6 +368,70 @@ def mouse_wheel_and_click(binary, repo):
         ed.quit()
         ed.pump(0.2)
         assert MOUSE_MODE not in ed.screen.mode, sorted(ed.screen.mode)
+
+
+def mouse_select(binary, repo):
+    """Dragging selects from where the button went down to the pointer
+    (backwards too), a double click takes a word, a triple click the line,
+    Shift+click extends the selection, and a plain click drops it. The
+    selection is the region: CTRL-w cuts it."""
+    def press(row, col, extra=0):
+        return '\x1b[<%d;%d;%dM' % (extra, col, row)
+
+    def release(row, col):
+        return '\x1b[<0;%d;%dm' % (col, row)
+
+    def drag(row, col):
+        return '\x1b[<32;%d;%dM' % (col, row)
+
+    with Narval(binary, repo) as ed:
+        with open(ed.path('s.txt'), 'w') as f:
+            f.write('alpha beta gamma\nsecond line here\nthird line\n')
+        ed.start('s.txt')
+        ed.wait_for('third line')
+        # The text starts at screen column 7 (1-based): after the gutter.
+        ed.keys(press(1, 13), drag(1, 15), drag(2, 12), release(2, 12), delay=0.1)
+        ed.pump(0.2)
+        ed.keys('\x17', delay=0.2)  # CTRL-w
+        lines = [line[6:].rstrip() for line in ed.text()[:2]]
+        assert lines == ['alpha d line here', 'third line'], lines
+        ed.keys(CTRL_X, 'u', delay=0.2)
+        # Backwards, and from another line.
+        ed.keys(press(2, 12), drag(1, 9), release(1, 9), delay=0.1)
+        ed.pump(0.2)
+        ed.keys('\x17', delay=0.2)
+        lines = [line[6:].rstrip() for line in ed.text()[:2]]
+        assert lines == ['ald line here', 'third line'], lines
+        ed.keys(CTRL_X, 'u', delay=0.2)
+        # A double click: the word under the pointer.
+        ed.keys(press(2, 15), release(2, 15), press(2, 15), release(2, 15), delay=0.03)
+        ed.pump(0.3)
+        ed.keys('\x17', delay=0.2)
+        assert ed.text()[1][6:].rstrip() == 'second  here', ed.text()[1]
+        ed.keys(CTRL_X, 'u', delay=0.2)
+        # A triple click: the whole line, newline included.
+        ed.keys(press(2, 15), release(2, 15), press(2, 15), release(2, 15),
+                press(2, 15), release(2, 15), delay=0.03)
+        ed.pump(0.3)
+        ed.keys('\x17', delay=0.2)
+        assert ed.text()[1][6:].rstrip() == 'third line', ed.text()[1]
+        ed.keys(CTRL_X, 'u', delay=0.2)
+        # Shift+click extends from the cursor.
+        ed.keys(press(1, 7), release(1, 7), delay=0.1)
+        ed.pump(0.5)
+        ed.keys(press(1, 13, 4), release(1, 13), delay=0.1)
+        ed.pump(0.2)
+        ed.keys('\x17', delay=0.2)
+        assert ed.text()[0][6:].rstrip() == 'beta gamma', ed.text()[0]
+        ed.keys(CTRL_X, 'u', delay=0.2)
+        # A plain click drops the selection: nothing left to cut.
+        ed.keys(press(1, 7), drag(1, 11), release(1, 11), delay=0.1)
+        ed.pump(0.5)
+        ed.keys(press(2, 7), release(2, 7), delay=0.1)
+        ed.pump(0.2)
+        ed.keys('\x17', delay=0.2)
+        assert ed.text()[0][6:].rstrip() == 'alpha beta gamma', ed.text()[0]
+        ed.quit()
 
 
 def mouse_split_panes(binary, repo):
@@ -1523,6 +1588,15 @@ def memory_inspector(binary, repo):
         ed.wait_for('per block')
         ed.keys('B', 'v', delay=0.5)
         ed.wait_for('per site')
+        # A refresh (r) and a new sort order (s) leave the cursor on its row.
+        ed.keys(DOWN, DOWN, DOWN, delay=0.5)
+        ed.wait_for('Ln 4/')
+        ed.keys('r', delay=0.5)
+        ed.wait_for('Ln 4/')
+        ed.keys('s', delay=0.5)
+        ed.wait_for('Ln 4/')
+        ed.keys('s', 's', UP, UP, UP, delay=0.5)  # the first order again
+        ed.wait_for('Ln 1/')
         rows = ed.text()
         first = next(i for i, row in enumerate(rows) if 'allocated at' in row) + 1
         site = re.search(r'(\S+):(\d+) \(', rows[first])
@@ -1788,6 +1862,7 @@ TESTS = [
     ('breakpoint-gutter', breakpoint_gutter),
     ('pane-cursors', pane_cursors),
     ('mouse-wheel-and-click', mouse_wheel_and_click),
+    ('mouse-select', mouse_select),
     ('mouse-split-panes', mouse_split_panes),
     ('close-panes', close_panes),
     ('daemon-mouse', daemon_mouse),

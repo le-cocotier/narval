@@ -427,6 +427,10 @@ static Page *page_create(size_t capacity) {
 #else
   Page *page = galloc(sizeof(Page) + capacity);
 #endif
+  if (!page) { // no caller can go on without it: say why, then stop
+    fprintf(stderr, "lisp: out of memory (%zu bytes)\n", capacity);
+    abort();
+  }
   page->capacity = capacity;
   page->size = 0;
   page->next = NULL;

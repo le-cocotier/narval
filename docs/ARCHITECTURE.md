@@ -240,7 +240,8 @@ checked in `editorTick`**, using `os_monotonic_ms()`.
    Modified keys become `MOD_KEY` + modifier bits + base key; `keyToString()` names them (`"CTRL-ALT-x"`).
 2. **Modal consumers get the key first**, in this order: buffer switcher, generic list popup, file finder,
    LSP completion popup (ENTER accepts), LSP hover/signature popup.
-3. Mouse reports: a binding for `"WHEEL-UP"` / `"MOUSE-LEFT"` wins, else `mouseDefault`.
+3. Mouse reports: a binding for `"WHEEL-UP"` / `"MOUSE-LEFT"` / `"MOUSE-DRAG"` wins, else `mouseDefault`
+   (a click, double/triple click and drag build the selection as the buffer's mark and cursor).
 4. **`executeKeyBind(keyToString(c))`**: finds the binding whose `key_sequence` matches and whose prefix is
    the pending `E.prefix_state` or the global `"*"` prefix; a binding scoped to the buffer's file
    extension beats a global one. It evaluates the stored Lisp value as a call. Afterwards the prefix is

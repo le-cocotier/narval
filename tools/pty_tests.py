@@ -914,9 +914,9 @@ def modified_keys(binary, repo):
         ed.wait_for('k.txt')
         assert b'\x1b[>4;1m' in ed.output, ed.output[-200:]
         ed.keys('\x1bq', '\x1b[27;5;49~', '\x1b[1;5A', '\x1b\x0b', '\x1b[Z', '\x1bP',
-                '\x1b[97;6u', '\x1b\x1b[15~', '\x1bz', '\x1b[1;5C', 'y', delay=0.3)
-        # Unbound: Alt+z types "z", Ctrl+Right moves right like Right.
-        ed.wait_for('ABCDEFGHzy')
+                '\x1b[97;6u', '\x1b\x1b[15~', '\x1bj', '\x1b[1;5C', 'y', delay=0.3)
+        # Unbound: Alt+j types "j", Ctrl+Right moves right like Right.
+        ed.wait_for('ABCDEFGHjy')
         for _ in range(10):
             ed.keys(CTRL_X, 'u', delay=0.1)
         ed.quit()

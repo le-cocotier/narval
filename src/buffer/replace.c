@@ -288,6 +288,7 @@ void projectQueryReplacePrompt(void) {
   int count = 0;
   int n;
   int touched = 0;
+  int truncated = 0;
   ReplaceMode mode = REPLACE_ASK;
   struct buffer_t *buf;
   EditorPane *active;
@@ -296,9 +297,10 @@ void projectQueryReplacePrompt(void) {
   if (!promptFromTo("Replace in project", &from, &to))
     return;
 
-  n_files = projectSearchFiles(from, NULL, &files);
+  n_files = projectSearchFiles(from, NULL, &files, &truncated);
   if (n_files <= 0) {
-    editorSetStatusMessage("No matches in the project");
+    editorSetStatusMessage(truncated ? "The search took too long: nothing replaced"
+                                     : "No matches in the project");
     gfree(from);
     gfree(to);
     return;
@@ -319,9 +321,10 @@ void projectQueryReplacePrompt(void) {
       touched++;
   }
 
-  editorSetStatusMessage("Replaced %d occurrence%s in %d file%s (not saved)",
+  editorSetStatusMessage("Replaced %d occurrence%s in %d file%s (not saved)%s",
                          count, count == 1 ? "" : "s", touched,
-                         touched == 1 ? "" : "s");
+                         touched == 1 ? "" : "s",
+                         truncated ? " - the search was cut short, there may be more" : "");
   for (i = 0; i < n_files; i++)
     gfree(files[i]);
   gfree(files);

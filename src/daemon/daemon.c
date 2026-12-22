@@ -821,7 +821,7 @@ static void daemonRunLoop(void) {
     // its completion popup, its status line.
     clientSwitchTo(s_focused);
 
-    if (os_wait(streams, n_streams, 50, ready) > 0) { // 50ms tick
+    if (os_wait(streams, n_streams, editorWaitMs(), ready) > 0) { // 50ms tick
       editorHandleStreams(&watch, ready);
       if (ready[0])
         acceptClients();

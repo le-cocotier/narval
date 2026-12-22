@@ -2745,6 +2745,135 @@ def project_search_background(binary, repo):
         ed.quit()
 
 
+def popup_rows(ed):
+    """The completion popup's rows, without its frame."""
+    return [line.split('│')[1].strip('▎ ') for line in ed.text() if line.count('│') >= 2]
+
+
+def word_completion_project(ed):
+    os.makedirs(ed.path('proj/.narval'))
+    with open(ed.path('proj/b.zz'), 'w') as f:
+        f.write('greeting_total\ncounter_total\n')
+    with open(ed.path('proj/a.zz'), 'w') as f:
+        f.write('\n')
+    start_fake_lsp(ed)
+    ed.start('proj/a.zz')
+    answer_fake_lsp_start(ed)
+
+
+def word_completion_with_server(binary, repo):
+    """With a language server, its items come first and ENTER takes one; the
+    project's words follow. Where it has nothing, the words are offered
+    alone, and ENTER stays a newline."""
+    with Narval(binary, repo, cols=100) as ed:
+        word_completion_project(ed)
+        ed.write('gree')
+        ed.wait_for('greeting_total')
+        rows = popup_rows(ed)
+        assert len(rows) == 2 and 'greet ' in rows[0] + ' ' and 'greeting_total' in rows[1], rows
+        ed.write('\r')
+        ed.pump(0.5)
+        assert any('greet(name, times)' in line for line in ed.text()), ed.text()
+        ed.quit()
+    with Narval(binary, repo, cols=100) as ed:
+        word_completion_project(ed)
+        ed.write('coun')
+        ed.wait_for('counter_total')
+        assert len(popup_rows(ed)) == 1, ed.text()
+        ed.write('\rx')
+        ed.pump(0.5)
+        text = ed.text()
+        assert text[0].endswith(' coun') and text[1].endswith(' x'), text
+        ed.quit()
+
+
+def word_completion_slow_server(binary, repo):
+    """A server that takes its time: the words come first, its answer joins
+    them, and doesn't replace a word already being picked."""
+    with Narval(binary, repo, cols=100) as ed:
+        ed.extra_env = {'FAKE_LSP_COMPLETION_DELAY_MS': '1500'}
+        word_completion_project(ed)
+        ed.write('gree')
+        ed.wait_for('greeting_total', 5)
+        assert len(popup_rows(ed)) == 1, ed.text()
+        ed.pump(2.0)
+        rows = popup_rows(ed)
+        assert len(rows) == 2 and 'greeting_total' in rows[1], rows
+        ed.keys('\x1b', delay=0.3)
+        ed.write('t')
+        ed.wait_for('greeting_total', 5)
+        ed.write('\x0e')
+        ed.pump(2.0)
+        rows = popup_rows(ed)
+        assert len(rows) == 1 and 'greeting_total' in rows[0], rows
+        ed.write('\r')
+        ed.pump(0.4)
+        assert ed.text()[0].endswith(' greeting_total'), ed.text()
+        ed.quit()
+
+
+def project_search_while_working(binary, repo):
+    """Results that come after the user went on typing don't take the pane;
+    a second search replaces the first; quitting doesn't wait for one; and
+    outside a repository the search is the same."""
+    real_git = shutil.which('git')
+    if not real_git:
+        raise Skip('git is not installed')
+    with Narval(binary, repo, cols=120) as ed:
+        os.makedirs(ed.path('proj'))
+        os.makedirs(ed.path('bin'))
+        with open(ed.path('bin/git'), 'w') as f:
+            f.write('#!/bin/sh\ncase " $* " in *" grep "*) sleep 2;; esac\nexec "%s" "$@"\n'
+                    % real_git)
+        os.chmod(ed.path('bin/git'), 0o755)
+        ed.extra_env = {'PATH': ed.path('bin') + ':' + os.environ.get('PATH', '')}
+        with open(ed.path('proj/main.c'), 'w') as f:
+            f.write('first_needle\nsecond_needle\n')
+        git('-C', ed.path('proj'), 'init', '-q')
+        ed.start('proj/main.c')
+
+        def search(what):
+            ed.keys(CTRL_X, 's', delay=0.3)
+            ed.wait_for('Search project:')
+            ed.write(what + '\r')
+
+        search('first_needle')
+        ed.wait_for('Searching for')
+        ed.write('zq ')
+        ed.wait_for('see the *search* buffer', 10)
+        assert any('zq first_needle' in line for line in ed.text()), ed.text()
+        search('first_needle')
+        ed.pump(0.3)
+        search('second_needle')
+        ed.wait_for('1 match for "second_needle"', 10)
+        ed.pump(2.5)
+        assert any('for "second_needle" in 1 file' in line for line in ed.text()), ed.text()
+        search('first_needle')
+        ed.pump(0.3)
+        started = time.time()
+        os.kill(ed.pid, 0)
+        ed.write('\x18\x03')
+        ed.pump(0.5)
+        if any('(y/n)' in line or 'unsaved' in line.lower() for line in ed.text()):
+            ed.write('y\r')
+        ed.write('\x18\x03')
+        ed.wait_exit(10)
+        assert time.time() - started < 5
+    with Narval(binary, repo, cols=120) as ed:
+        os.makedirs(ed.path('proj/.narval'))
+        os.makedirs(ed.path('proj/sub/deep'))
+        with open(ed.path('proj/main.c'), 'w') as f:
+            f.write('x\n')
+        with open(ed.path('proj/sub/deep/other.c'), 'w') as f:
+            f.write('int Needle_Unique;\n')
+        ed.start('proj/main.c')
+        ed.keys(CTRL_X, 's', delay=0.3)
+        ed.wait_for('Search project:')
+        ed.write('needle_unique\r')
+        ed.wait_for('1 match for "needle_unique" in 1 file', 10)
+        ed.quit()
+
+
 TESTS = [
     ('breakpoint-gutter', breakpoint_gutter),
     ('pane-cursors', pane_cursors),
@@ -2816,6 +2945,9 @@ TESTS = [
     ('compile-project-settings', compile_project_settings),
     ('compile-kill', compile_kill),
     ('word-completion', word_completion),
+    ('word-completion-with-server', word_completion_with_server),
+    ('word-completion-slow-server', word_completion_slow_server),
+    ('project-search-while-working', project_search_while_working),
     ('project-search-background', project_search_background),
 ]
 

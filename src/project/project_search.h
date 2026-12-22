@@ -1,6 +1,8 @@
 #ifndef PROJECT_SEARCH_H_
 #define PROJECT_SEARCH_H_
 
+#include "os/os.h"
+
 // ─── Project-wide search ────────────────────────────────────────────────────
 // Grep the whole project, put the hits in a buffer, and jump from a hit to
 // the place in the file it came from. The results buffer is an ordinary
@@ -13,17 +15,20 @@
 // "*search*" buffer with the hits and shows it in the active pane.
 void projectSearchPrompt(void);
 
-// The same search, not waiting for it: in a git repository `git grep` runs
-// in the background (the editor stays usable) and the results appear when it
-// ends — see projectSearchTick(). `whole_word`: only whole words match.
-// Elsewhere it is done at once. Starting one drops the one still running.
-// Returns 0 when started, the number of matches when done at once, -1 on
-// failure.
+// The same search, not waiting for it: `git grep` runs in the background, or
+// outside a repository the files are read a slice per tick, and the results
+// appear when it ends: in the active pane if the user is still where they
+// were, else only in "*search*", with a message. `whole_word`: only whole
+// words match, in the case given; otherwise a pattern without a capital
+// matches any case. Starting one drops the one still running.
+// Returns 0 when started, -1 on failure.
 int projectSearchStart(const char *pattern, const char *root, int whole_word);
-int projectSearchRunning(void);
-// Called every run-loop tick: reads what the background search has written,
-// and shows the results once it has finished.
+// Called every run-loop tick: carries the background search on.
 void projectSearchTick(void);
+// Does it have work for the next tick already (files to read)?
+int projectSearchBusy(void);
+// The stream it is waiting for; returns how many (0 or 1).
+int projectSearchStreams(OsStream **streams, int max);
 // Searches the whole word under the cursor, in the background.
 void projectSearchWord(void);
 
@@ -52,10 +57,12 @@ typedef struct {
 // "*search*" buffer, with the same ENTER-to-jump, under `title`.
 void projectSearchShowLocations(const char *title, const SearchLocation *locs, int n);
 
-// The files (absolute paths, galloc'd, in grep's order) containing
-// `pattern`, searched like projectSearchRun() but without touching the
-// "*search*" results. Returns how many, or -1. Free each path and the array.
-int projectSearchFiles(const char *pattern, const char *root, char ***out_files);
+// The files (absolute paths, galloc'd, in grep's order) containing exactly
+// `pattern`, for project-wide replace: in a repository the tracked ones only,
+// which git can give back. "*search*" is left alone. *truncated: a limit cut
+// the search short, there may be more. Returns how many, or -1. Free each
+// path and the array.
+int projectSearchFiles(const char *pattern, const char *root, char ***out_files, int *truncated);
 
 // The id of a buffer showing `abs_path`, opening the file if no buffer has
 // it yet. -1 if it can't be opened.
@@ -68,7 +75,7 @@ typedef struct {
   char *text; // the line, leading blanks dropped, tabs as spaces, capped
 } ProjectGrepHit;
 
-// The lines containing `pattern` (literally), searched like
+// The lines containing `pattern` (literally, in that case), searched like
 // projectSearchRun() — git grep in a repository (untracked files
 // included, ignored ones not), the project walker elsewhere — but
 // returned instead of shown: "*search*" is left alone.

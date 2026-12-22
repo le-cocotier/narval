@@ -92,6 +92,14 @@ static void lsp_on_completion_response(LspClient *lsp, const char *result_json)
         return;
     }
 
+    // A late answer doesn't replace the words someone is already picking from:
+    // ENTER would take another item than the one they chose.
+    if (E.lsp_completion.visible && E.lsp_completion.words_only && E.lsp_completion.selected >= 0)
+    {
+        lsp->completion_requested = 0;
+        return;
+    }
+
     lspTypedWord(typed, sizeof(typed));
     lspParseCompletion(result_json, &E.lsp_completion,
                            lsp->completion_cursor_x, lsp->completion_cursor_y,

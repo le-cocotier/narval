@@ -1,6 +1,8 @@
 #ifndef PROJECT_FILES_H_
 #define PROJECT_FILES_H_
 
+#include <stddef.h>
+
 // ─── Walking a project ──────────────────────────────────────────────────────
 // Shared by the file finder and project search: is a directory in a git
 // work tree, and every file under one that isn't. Both work the same way
@@ -18,5 +20,14 @@ typedef int (*ProjectFileVisitor)(const char *rel_path, const char *full_path, v
 // wants in a project listing (.git, node_modules, build, dist, .narval).
 // Returns what the visitor stopped with, or 0.
 int projectWalkFiles(const char *root, ProjectFileVisitor visit, void *ctx);
+
+// The same files, one step per call, for work spread over the run loop's
+// ticks (the word index, the background search). projectWalkNext() returns
+// 1 with a file's relative path in `rel`, 0 when this step found none (call
+// again), -1 at the end.
+typedef struct ProjectWalk ProjectWalk;
+ProjectWalk *projectWalkOpen(const char *root);
+int projectWalkNext(ProjectWalk *w, char *rel, size_t size);
+void projectWalkClose(ProjectWalk *w);
 
 #endif

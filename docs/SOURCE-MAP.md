@@ -148,6 +148,7 @@ call upwards is an undefined reference. Both run in `meson test`.
 | `src/lsp/lsp_internal.h` | 66 | – | what the four `lsp_*.c` files share (`lsp_send`, `lsp_track_pending`, the URI and position helpers, ...); not for the rest of the editor |
 | `src/lsp/completion.h` | 149 | – | the **public** LSP client API (the header kept its old name) |
 | `src/lsp/lsp_ui.c` | 967 | 27 | completion/hover popups, diagnostics list and inline text, enclosing-symbol lookup for sticky scroll |
+| `src/lsp/word_completion.c` | 200 | 8 | completion from open buffers + project words, merged into / instead of the server's popup |
 | `src/lsp/lsp_install.c` | 417 | 1 | install-a-missing-server flow |
 | `src/base/jsonrpc_stream.c` | 118 | 0 | Content-Length framing, shared with DAP. Base layer |
 | `src/base/cJSON.c` | 2875 | 0 | vendored JSON |
@@ -176,14 +177,13 @@ call upwards is an undefined reference. Both run in `meson test`.
 | file | lines | E refs | role |
 |---|---:|---:|---|
 | `src/project/project.c` | 1245 | 107 | project detection, list, per-project config and settings, trust, LSP roots, `project-*` builtins |
-| `src/project/project_search.c` | 1220 | 8 | grep into `*search*` (smart case, untracked files, background `git grep`, says when a limit cut it short), jump to hit |
-| `src/project/word_index.c` | 375 | 14 | the project's words (hash set, scanned a slice per tick) and the best-match picker |
-| `src/lsp/word_completion.c` | 200 | 8 | completion from open buffers + project words, merged into / instead of the server's popup |
+| `src/project/project_search.c` | 1278 | 8 | grep into `*search*` (smart case, untracked files, background `git grep`, says when a limit cut it short), jump to hit |
+| `src/project/word_index.c` | 493 | 14 | the project's words (hash set, scanned a slice per tick) and the best-match picker |
 | `src/project/session.c` | 783 | 30 | a project's session: open files, cursors and panes, saved and reopened; `session-*` builtins |
 | `src/project/jumplist.c` | 193 | 4 | the **jump list**: where LSP jumps started, `jump-back` / `jump-forward` (ALT-a / ALT-z) |
 | `src/project/compile.c` | 1601 | 56 | the build runner: one command streamed into `*compilation*`, errors to jump to, line shifting, the `compile-*` builtins and the `compilation-finished` hook |
 | `src/project/compile_parse.c` | 660 | 0 | what one line of build output says: location (many formats), severity, make's directory changes, tab-aware columns. No editor state |
-| `src/base/project_files.c` | 72 | 0 | file listing for finder and search. Base layer |
+| `src/base/project_files.c` | 170 | 0 | file listing for finder and search. Base layer |
 
 ## Daemon
 

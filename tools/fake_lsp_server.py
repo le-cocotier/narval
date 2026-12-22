@@ -9,9 +9,12 @@ else as plain text), answers go-to-definition with line 3, column 4 of
 `b.zz` in the project root, answers every references request with line 2
 of it, and answers every other request with null.
 LOG_FILE, when given, receives the client's completion capabilities.
+FAKE_LSP_COMPLETION_DELAY_MS in the environment makes completions that late.
 """
 import json
+import os
 import sys
+import time
 
 
 def read_message():
@@ -61,6 +64,7 @@ def main():
                 'definitionProvider': True,
                 'referencesProvider': True}}})
         elif method == 'textDocument/completion':
+            time.sleep(int(os.environ.get('FAKE_LSP_COMPLETION_DELAY_MS', '0')) / 1000)
             if snippets:
                 item = {'label': 'greet', 'kind': 3, 'insertTextFormat': 2,
                         'insertText': 'greet(${1:name}, ${2:times})$0'}

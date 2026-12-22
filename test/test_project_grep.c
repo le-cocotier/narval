@@ -97,12 +97,8 @@ static void checkTodos(const char *root) {
   CHECK_INT(n, 1);
   projectGrepFree(hits, n);
 
-  // Smart case: no capital in the pattern, any case matches; one capital,
-  // exactly that.
+  // In the case given: a Lisp caller's "todo" is not "TODO".
   n = projectGrep("todo", root, -1, &hits);
-  CHECK_INT(n, 2);
-  projectGrepFree(hits, n);
-  n = projectGrep("Todo", root, -1, &hits);
   CHECK_INT(n, 0);
   projectGrepFree(hits, n);
 
@@ -160,6 +156,22 @@ static void testGitTree(void) {
   CHECK(hitFor(hits, n, "/scratch.c") != NULL);
   CHECK(hitFor(hits, n, "/ignored.c") == NULL);
   projectGrepFree(hits, n);
+  {
+    // Project-wide replace edits these files: only the ones git tracks,
+    // and only the exact text.
+    char **files = NULL;
+    int truncated = 1;
+    int i;
+    n = projectSearchFiles("TODO", dir, &files, &truncated);
+    CHECK_INT(n, 2);
+    CHECK_INT(truncated, 0);
+    for (i = 0; i < n; i++) {
+      CHECK(strstr(files[i], "scratch.c") == NULL);
+      gfree(files[i]);
+    }
+    gfree(files);
+    CHECK_INT(projectSearchFiles("todo", dir, &files, &truncated), 0);
+  }
   os_delete_tree(dir, err, sizeof(err));
 #endif
 }

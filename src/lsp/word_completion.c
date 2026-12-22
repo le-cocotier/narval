@@ -36,10 +36,6 @@ extern EditorConfig E;
 static int s_pending = 0;
 static long long s_deadline = 0;
 
-static int asciiWordChar(const unsigned char c) {
-  return wordIsPartByte(c);
-}
-
 /**
  * @brief Offers every word of `buf` to `picker`; the word the cursor is in
  * (`cursor_row`/`cursor_col`, -1 for none) is the one being typed: left out.
@@ -72,7 +68,7 @@ static long scanBuffer(const struct buffer_t *buf, WordPicker *picker, const uns
       ok = 1;
       while (x < row->size) {
         c = &row->characters[x];
-        if (c->length == 1 ? !asciiWordChar(c->character[0]) : !is_word_char(c))
+        if (c->length == 1 ? !wordIsPartByte(c->character[0]) : !is_word_char(c))
           break;
         if (n + c->length > WORD_MAX_LEN)
           ok = 0;
@@ -134,7 +130,7 @@ static int popupHasWord(const CompletionPopup *popup, const char *word) {
 void wordCompletionFill(CompletionPopup *popup, const struct buffer_t *buf, const char *typed) {
   WordPicker picker;
   CompletionItem *it;
-  int from_server = popup->count;
+  const int from_server = popup->count;
   int i;
   s_pending = 0;
   if (!E.constantes.WORD_COMPLETION || !typed || !buf || (int)strlen(typed) < WORD_MIN_TYPED)
@@ -153,8 +149,10 @@ void wordCompletionFill(CompletionPopup *popup, const struct buffer_t *buf, cons
     snprintf(it->detail, sizeof(it->detail), "word");
     it->kind = 1; // Text: what a word-based completion is
   }
-  if (from_server == 0 && popup->count > 0)
+  if (from_server == 0 && popup->count > 0) {
+    popup->words_only = 1;
     popup->selected = -1; // passive until CTRL-n / CTRL-p
+  }
   popup->visible = popup->count > 0;
 }
 
@@ -166,7 +164,9 @@ void wordCompletionSchedule(void) {
   if (!E.constantes.WORD_COMPLETION)
     return;
   buf = bufferFindById(splitScreenGetActivePane()->buffer_id);
-  lsp = buf ? lspClientForBuffer(buf) : NULL;
+  if (!buf || buf->type != FILE_BUFF || buf->state == READ_ONLY)
+    return;
+  lsp = lspClientForBuffer(buf);
   s_pending = 1;
   s_deadline = os_monotonic_ms() +
                (E.constantes.LSP && lsp && lsp->state == LSP_READY ? WORD_AFTER_SERVER_MS

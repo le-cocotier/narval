@@ -167,6 +167,7 @@ typedef struct
     int count;
     int selected; // currently highlighted row
     int visible; // is the popup shown?
+    int words_only; // no item is the server's (word_completion.c)
     int origin_x; // screen col where popup appears
     int origin_y; // screen row where popup appears
     char typed[64]; // the word typed so far, highlighted in the labels

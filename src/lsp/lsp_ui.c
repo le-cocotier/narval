@@ -602,6 +602,7 @@ void lspParseCompletion(const char *json, CompletionPopup *popup,
     if (!typed) typed = "";
     popup->count    = 0;
     popup->selected = 0;
+    popup->words_only = 0;
     popup->origin_x = screen_x + 1;
     popup->origin_y = screen_y + 2;  // one row below cursor
     snprintf(popup->typed, sizeof(popup->typed), "%s", typed);

@@ -157,9 +157,11 @@ Before calling a change finished:
 
 ## 7. Releasing
 
-1. Bump the version in **both** `meson.build` (`project(... version : ...)`) and `src/base/define.h`
-   (`NARVAL_VERSION`), plus any release notes.
-2. Merge to `main`, then tag: `git tag v4.2.2 && git push origin v4.2.2`.
+1. Merge to `main`, plus any release notes.
+2. `tools/release.sh 4.3.0` writes the version in `meson.build`, `src/base/define.h` (`NARVAL_VERSION`),
+   `site/index.html` and the splash screen (`assets/narval.txt`), commits that as `version 4.3.0` and
+   tags the commit `v4.3.0`. `--dry-run` shows the changes first. It works on whatever branch is checked out.
+   It pushes nothing by itself: `git push origin BRANCH v4.3.0`, or pass `--push`.
 3. The tag runs `.gitea/workflows/release-windows.yml`: the Windows zip (`narval.exe`, `narval-gui.exe` with
    its SDL3 DLLs, `install.ps1`, config, packages), `.deb` and `.rpm` for amd64 and arm64, and the source
    tarball. They are attached to the Release (a re-run replaces them), and the zip also goes to Gitea's

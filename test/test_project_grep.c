@@ -97,6 +97,15 @@ static void checkTodos(const char *root) {
   CHECK_INT(n, 1);
   projectGrepFree(hits, n);
 
+  // Smart case: no capital in the pattern, any case matches; one capital,
+  // exactly that.
+  n = projectGrep("todo", root, -1, &hits);
+  CHECK_INT(n, 2);
+  projectGrepFree(hits, n);
+  n = projectGrep("Todo", root, -1, &hits);
+  CHECK_INT(n, 0);
+  projectGrepFree(hits, n);
+
   // max caps the hits.
   n = projectGrep("TODO", root, 1, &hits);
   CHECK_INT(n, 1);

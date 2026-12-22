@@ -42,6 +42,7 @@ static void ab_sgr(struct abuf *ab, const char *codes) {
 // Tag/kind numbers are the LSP CompletionItemKind enum values (1-indexed).
 static const char *kind_tag(const int k) {
     switch (k) {
+        case  1: return "txt";  // Text: a word of the project
         case  2: return "mth";  // Method
         case  3: return "fn ";  // Function
         case  4: return "ctr";  // Constructor
@@ -210,6 +211,16 @@ int lspUiHandleKey(CompletionPopup *popup, const Utf8Char *key) {
     if (is_single && c == '\x1b') { // ESC only — dismiss
         popup->visible = 0;
         return 1;
+    }
+    // A popup nothing was picked from yet (the project's words, no server
+    // item) leaves the arrows to the cursor; CTRL-n / CTRL-p start picking.
+    if (popup->selected < 0) {
+        if (is_single && (c == CTRL_KEY('n') || c == CTRL_KEY('p'))) {
+            popup->selected = c == CTRL_KEY('n') ? 0 : popup->count - 1;
+            return 1;
+        }
+        popup->visible = 0;
+        return 0;
     }
     if (is_single && (c == ARROW_UP || c == CTRL_KEY('p'))) {
         if (popup->selected > 0) popup->selected--;

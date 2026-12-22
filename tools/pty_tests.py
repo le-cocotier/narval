@@ -2658,6 +2658,93 @@ def compile_kill(binary, repo):
         ed.quit()
 
 
+def git_available():
+    return shutil.which('git') is not None
+
+
+def git(*args):
+    subprocess.run(['git'] + list(args), check=True, stdin=subprocess.DEVNULL,
+                   stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+
+
+def word_completion(binary, repo):
+    """No language server: typing the start of a word known to the project
+    (here only in another file, which nobody has opened) offers it. The
+    popup waits to be asked: ENTER stays a newline, CTRL-n then ENTER takes
+    the word."""
+    if not git_available():
+        raise Skip('git is not installed')
+    with Narval(binary, repo, cols=120) as ed:
+        os.makedirs(ed.path('proj'))
+        with open(ed.path('proj/other.c'), 'w') as f:
+            f.write('int calculate_total_price(int n) { return n; }\n')
+        with open(ed.path('proj/main.c'), 'w') as f:
+            f.write('')
+        git('-C', ed.path('proj'), 'init', '-q')
+        ed.start('proj/main.c')
+        # The project is read a few milliseconds per tick: give it a moment.
+        ed.pump(1.0)
+        ed.write('calc')
+        ed.wait_for('calculate_total_price', 8)
+        assert any('word' in line and 'calculate_total_price' in line
+                   for line in ed.text()), ed.text()
+        ed.write('\r')  # nothing was picked: a newline, not the word
+        ed.pump(0.5)
+        text = ed.text()
+        assert not any(line.lstrip().startswith('calculate_total_price') and 'word' not in line
+                       for line in text), text
+        assert any(line.rstrip().endswith('calc') for line in text), text
+        ed.write('calc')
+        ed.wait_for('calculate_total_price', 8)
+        ed.write('\x0e')  # CTRL-n: pick the first
+        ed.pump(0.3)
+        ed.write('\r')
+        ed.pump(0.5)
+        text = [line for line in ed.text() if 'calculate_total_price' in line]
+        assert len(text) == 1 and text[0].lstrip().endswith('calculate_total_price') \
+            or any(line.rstrip().endswith('calculate_total_price') for line in text), text
+        ed.quit()
+
+
+def project_search_background(binary, repo):
+    """The search finds a file git doesn't track yet, ignores case when the
+    pattern has no capital, matches whole words for CTRL-x S, and says so
+    when it stops at its cap instead of passing the results off as all."""
+    if not git_available():
+        raise Skip('git is not installed')
+    with Narval(binary, repo, cols=120) as ed:
+        os.makedirs(ed.path('proj'))
+        with open(ed.path('proj/main.c'), 'w') as f:
+            f.write('len = 1;\nlength = 2;\n')
+        git('-C', ed.path('proj'), 'init', '-q')
+        git('-C', ed.path('proj'), 'add', 'main.c')
+        with open(ed.path('proj/new.c'), 'w') as f:  # untracked
+            f.write('int Needle_Unique = 3;\n')
+        with open(ed.path('proj/many.txt'), 'w') as f:
+            f.write('marker\n' * 6000)
+        ed.start('proj/main.c')
+        ed.keys(CTRL_X, 's', delay=0.4)
+        ed.wait_for('Search project:')
+        ed.write('needle_unique\r')
+        ed.wait_for('1 match for "needle_unique" in 1 file', 10)
+        assert any('new.c' in line for line in ed.text()), ed.text()
+        ed.keys('\x1b', delay=0.2)
+        ed.keys(CTRL_X, 's', delay=0.4)
+        ed.wait_for('Search project:')
+        ed.write('marker\r')
+        ed.wait_for('(truncated)', 10)
+        ed.quit()
+    with Narval(binary, repo, cols=120) as ed:
+        os.makedirs(ed.path('proj'))
+        with open(ed.path('proj/main.c'), 'w') as f:
+            f.write('len = 1;\nlength = 2;\n')
+        git('-C', ed.path('proj'), 'init', '-q')
+        ed.start('proj/main.c')
+        ed.keys(CTRL_X, 'S', delay=0.4)  # the word under the cursor: len
+        ed.wait_for('1 match for whole word "len"', 10)
+        ed.quit()
+
+
 TESTS = [
     ('breakpoint-gutter', breakpoint_gutter),
     ('pane-cursors', pane_cursors),
@@ -2728,6 +2815,8 @@ TESTS = [
     ('compile-directories', compile_directories),
     ('compile-project-settings', compile_project_settings),
     ('compile-kill', compile_kill),
+    ('word-completion', word_completion),
+    ('project-search-background', project_search_background),
 ]
 
 

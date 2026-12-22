@@ -15,6 +15,8 @@
 #include "buffer/syntax_highlighter.h"
 #include "builtins/builtins.h"
 #include "lsp/completion.h"
+#include "lsp/word_completion.h"
+#include "project/word_index.h"
 #include "lsp/lsp_highlight.h"
 #include "lsp/lsp_install.h"
 #include "dap/dap.h"
@@ -26,6 +28,7 @@
 #include "project/compile.h"
 #include "project/project.h"
 #include "project/session.h"
+#include "project/project_search.h"
 #include "process/pty_session.h"
 #include "ui/split_screen.h"
 #include "core/terminal.h"
@@ -286,6 +289,10 @@ void editorTick(void) {
     lspHighlightTick();
     lspInstallTick();
   }
+  // Word completion needs no language server.
+  wordCompletionTick();
+  wordIndexTick();
+  projectSearchTick();
   dapTick();
   autosaveTick();
   sessionTick();

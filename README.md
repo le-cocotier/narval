@@ -24,6 +24,10 @@ on Linux, macOS and Windows.
 - **Configured in Lisp.** `~/.narval/config/init.lisp` is a program: settings, key bindings,
   hooks and whole packages are Lisp. Errors in it are reported with file and line, and the rest
   still loads.
+- **Word completion**: the words of the open files and of the whole project (read in the
+  background) complete a name with or without a language server. Project search (`CTRL-x s`)
+  runs in the background, finds files git doesn't track yet, ignores case unless the pattern has
+  a capital, says when it stopped at a limit, and `CTRL-x S` searches the whole word under the cursor.
 - **Language servers (LSP)**: completion, signature help, go to definition, find references,
   diagnostics inline and as a list, document outline, project-wide symbols, inlay hints, sticky
   scroll and breadcrumbs. The other uses of the word under the cursor are highlighted (assignments

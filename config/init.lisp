@@ -119,6 +119,13 @@
 ;; its "highlight-background" and "highlight-write-background".
 (define STICKY-SCROLL #t)
 (define BREADCRUMBS #t)
+;; WORD-COMPLETION: completes a word from the words of the open files and of
+;; the project (read in the background, a few milliseconds at a time), so a
+;; function is found even where the language server is not: none for the
+;; file, still indexing a large project, slow. With a server its items come
+;; first and the words fill the rest of the popup; without one the popup only
+;; offers, and ENTER stays a newline until CTRL-n / CTRL-p picked an entry.
+(define WORD-COMPLETION #t)
 (define INLINE-DIAGNOSTICS #t)
 (define INLAY-HINTS #t)
 (define DOCUMENT-HIGHLIGHT #t)
@@ -516,7 +523,8 @@
 (map-key "w" editor-copy-region "user")
 (map-key "u" editor-undo "user")
 (map-key "U" editor-redo "user")
-(map-key "s" project-search "user")
+(map-key "s" project-search "user")        ; text, anywhere in the project (smart case)
+(map-key "S" project-search-word "user")   ; the whole word under the cursor
 (map-key "r" query-replace "user")          ; y/n per match, ! rest, q stop
 (map-key "R" project-query-replace "user")  ; same over the project (A = all files)
 ;; Keyboard macros: CTRL-x ( starts recording, CTRL-x ) stops, CTRL-x x

@@ -37,6 +37,8 @@ static Setting s_settings[] = {
      "Extra CTRL-x CTRL-c presses needed to quit with unsaved changes."},
     {"LSP", SETTING_BOOL, 1, 0, &E.constantes.LSP,
      "Offer to start the language server registered for a file's extension."},
+    {"WORD-COMPLETION", SETTING_BOOL, 1, 0, &E.constantes.WORD_COMPLETION,
+     "Complete words from the open files and the project's, filling what the language server leaves (all of it without one)."},
     {"LINE-NUMBERS", SETTING_BOOL, 1, 0, &E.constantes.LINE_NUMBERS,
      "Show the line-number gutter."},
     {"WHICH-KEY", SETTING_BOOL, 1, 0, &E.constantes.WHICH_KEY,

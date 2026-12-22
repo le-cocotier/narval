@@ -1112,10 +1112,9 @@ void editorRefreshScreen() {
   editorDrawStatusBar(&ab);
   editorDrawMessageBar(&ab);
   if (E.constantes.LSP && lspActiveClient() &&
-      lspActiveClient()->state == LSP_READY) {
+      lspActiveClient()->state == LSP_READY)
     lspUiDrawInfo(&ab, &E.lsp_info);
-    lspUiDrawCompletion(&ab, &E.lsp_completion);
-  }
+  lspUiDrawCompletion(&ab, &E.lsp_completion);
   bufferSwitcherDraw(&ab);
   listPopupDraw(&ab);
   fileFinderDraw(&ab);

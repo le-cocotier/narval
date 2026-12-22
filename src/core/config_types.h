@@ -52,6 +52,7 @@ struct const_t
     int LSP;
     int LINE_NUMBERS;  // (define LINE-NUMBERS #t) — draw the line-number gutter
     int WHICH_KEY;     // (define WHICH-KEY #t)    — pending-prefix / M-x help panel
+    int WORD_COMPLETION;    // (define WORD-COMPLETION #t) — complete from the words of the open files and the project
     int LSP_SIGNATURE_HELP; // (define LSP-SIGNATURE-HELP #t) — signature popup on "(" and ","
     int LSP_SNIPPETS;       // (define LSP-SNIPPETS #t) — tell servers snippets are understood: completions get tab stops
     int AUTOSAVE_INTERVAL; // (define AUTOSAVE-INTERVAL 15) — seconds; 0 = off (autosave.c)

@@ -435,6 +435,21 @@ Lisp l_projectQueryReplace(Lisp args, LispError *e, LispContext ctx) {
 }
 
 /**
+ * @brief Lisp function to search the project for the word under the cursor
+ * @details (project-search-word) — whole-word matches only, so "len" does
+ * not find "length". Runs in the background in a git repository.
+ * @param args Lisp arguments (unused)
+ * @return lisp_null()
+ */
+Lisp l_projectSearchWord(Lisp args, LispError *e, LispContext ctx) {
+  (void)args;
+  (void)e;
+  (void)ctx;
+  projectSearchWord();
+  return lisp_null();
+}
+
+/**
  * @brief Lisp function to jump to the search result under the cursor
  * @details (project-search-goto) — bound to ENTER under the "search"
  * prefix, which the results buffer activates when it gets focus. Opens
@@ -635,6 +650,7 @@ void builtinsMoveRegisterBuiltins(void) {
   registerBuiltin("project-search", l_projectSearch);
   registerBuiltin("project-grep", l_projectGrep);
   registerBuiltin("project-search-goto", l_projectSearchGoto);
+  registerBuiltin("project-search-word", l_projectSearchWord);
   registerBuiltin("query-replace", l_queryReplace);
   registerBuiltin("project-query-replace", l_projectQueryReplace);
   registerBuiltin("editor-recenter", l_editorRecenter);

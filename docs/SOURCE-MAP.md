@@ -176,7 +176,9 @@ call upwards is an undefined reference. Both run in `meson test`.
 | file | lines | E refs | role |
 |---|---:|---:|---|
 | `src/project/project.c` | 1245 | 107 | project detection, list, per-project config and settings, trust, LSP roots, `project-*` builtins |
-| `src/project/project_search.c` | 920 | 6 | grep into `*search*`, jump to hit |
+| `src/project/project_search.c` | 1220 | 8 | grep into `*search*` (smart case, untracked files, background `git grep`, says when a limit cut it short), jump to hit |
+| `src/project/word_index.c` | 375 | 14 | the project's words (hash set, scanned a slice per tick) and the best-match picker |
+| `src/lsp/word_completion.c` | 200 | 8 | completion from open buffers + project words, merged into / instead of the server's popup |
 | `src/project/session.c` | 783 | 30 | a project's session: open files, cursors and panes, saved and reopened; `session-*` builtins |
 | `src/project/jumplist.c` | 193 | 4 | the **jump list**: where LSP jumps started, `jump-back` / `jump-forward` (ALT-a / ALT-z) |
 | `src/project/compile.c` | 1601 | 56 | the build runner: one command streamed into `*compilation*`, errors to jump to, line shifting, the `compile-*` builtins and the `compilation-finished` hook |

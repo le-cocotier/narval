@@ -13,6 +13,20 @@
 // "*search*" buffer with the hits and shows it in the active pane.
 void projectSearchPrompt(void);
 
+// The same search, not waiting for it: in a git repository `git grep` runs
+// in the background (the editor stays usable) and the results appear when it
+// ends — see projectSearchTick(). `whole_word`: only whole words match.
+// Elsewhere it is done at once. Starting one drops the one still running.
+// Returns 0 when started, the number of matches when done at once, -1 on
+// failure.
+int projectSearchStart(const char *pattern, const char *root, int whole_word);
+int projectSearchRunning(void);
+// Called every run-loop tick: reads what the background search has written,
+// and shows the results once it has finished.
+void projectSearchTick(void);
+// Searches the whole word under the cursor, in the background.
+void projectSearchWord(void);
+
 // Runs a search without prompting (same result buffer and display).
 // `root` may be NULL, meaning the current project (the working directory
 // without one).

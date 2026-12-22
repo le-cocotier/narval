@@ -126,6 +126,8 @@ src_files = files(
   'src/dap/dap.c',
   'src/dap/debug_ui.c',
   'src/lsp/lsp_ui.c',
+  'src/lsp/word_completion.c',
+  'src/project/word_index.c',
   'src/ui/buffer_switcher.c',
   'src/ui/list_popup.c',
   'src/diagnostics/memory_inspector.c',
@@ -331,7 +333,7 @@ endif
 # narval.exe's manifest too, so file names are UTF-8 for them as well.
 foreach t : ['utf8', 'keys', 'buffer', 'ansi_parser', 'os', 'completion', 'packages', 'highlight', 'lsp_symbols', 'breakpoints', 'lisp_lib',
            'utils', 'jsonrpc_stream', 'daemon_frame', 'macro', 'settings', 'lsp_install', 'lsp_completion', 'lsp_start',
-           'dap', 'debug_log', 'project_grep', 'lsp_highlight', 'session', 'snippet', 'jumplist', 'compile']
+           'dap', 'debug_log', 'project_grep', 'lsp_highlight', 'session', 'snippet', 'jumplist', 'compile', 'word_completion']
   test(t, executable('test_' + t,
     files('test/test_' + t + '.c', 'test/test.c') + extra_sources,
     c_args : core_args,

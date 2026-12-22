@@ -131,7 +131,7 @@
 
 #define ABUF_INIT {NULL, 0, 0}
 
-#define NARVAL_VERSION "4.2.0"
+#define NARVAL_VERSION "4.3.0"
 
 
 

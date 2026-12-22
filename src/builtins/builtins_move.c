@@ -560,8 +560,8 @@ Lisp l_mouseSetCursor(Lisp args, LispError *e, LispContext ctx) {
 
 /**
  * @brief Lisp functions of the jump list (see jumplist.h)
- * @details (jump-push) records the cursor's place, as an LSP jump does before it moves; (jump-back) CTRL-o goes
- * back to where the last jump started, (jump-forward) ALT-o returns. Packages that move the cursor far (a
+ * @details (jump-push) records the cursor's place, as an LSP jump does before it moves; (jump-back) ALT-a goes
+ * back to where the last jump started, (jump-forward) ALT-z returns. Packages that move the cursor far (a
  * search, an outline) can call jump-push first to make the move undoable.
  * @return lisp_null()
  */

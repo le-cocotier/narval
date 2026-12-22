@@ -119,7 +119,7 @@ static void lspJumpToUri(const char *uri, const int line, const int character)
     if (!lspUriToPath(uri, local, sizeof(local)))
         return; // not a local file — nothing this editor can open
 
-    jumpPush(); // CTRL-o comes back here
+    jumpPush(); // ALT-a comes back here
     buffer_id = lsp_find_buffer_id_by_uri(uri);
     if (buffer_id < 0)
     {
@@ -1373,6 +1373,6 @@ void lspRequestFormatting(LspClient *lsp, struct buffer_t *buf)
 
 void lspGotoLocation(const char *path, const int line, const int col)
 {
-    jumpPush(); // CTRL-o comes back here
+    jumpPush(); // ALT-a comes back here
     jumpGoto(path, line, col);
 }

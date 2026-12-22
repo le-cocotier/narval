@@ -52,8 +52,6 @@ first step:
 - [ ] **[feature]** The jump list records LSP jumps and the `*search*` / diagnostics / references lists'
   origin only. Searches, `editor-goto-line`, outline jumps and mouse clicks do not push; a package can
   call `(jump-push)` first. It is per window and not saved between sessions.
-- [ ] **[debt]** CTRL-o moved from the outline package to the jump list: the outline is now `CTRL-x p O`
-  (Markdown files keep CTRL-o for their headings, so `CTRL-x p o` is back there).
 
 ---
 

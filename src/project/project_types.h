@@ -39,7 +39,7 @@ typedef struct
 
 /**
  * @brief The jump list: where LSP jumps (definition, references, ...) came from,
- * so CTRL-o goes back. entries[0..pos) are behind, entries[pos..count) ahead; pos == count at the tip.
+ * so ALT-a goes back. entries[0..pos) are behind, entries[pos..count) ahead; pos == count at the tip.
  */
 typedef struct
 {

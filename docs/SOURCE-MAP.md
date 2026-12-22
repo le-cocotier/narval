@@ -176,7 +176,7 @@ call upwards is an undefined reference. Both run in `meson test`.
 |---|---:|---:|---|
 | `src/project/project.c` | 1245 | 107 | project detection, list, per-project config and settings, trust, LSP roots, `project-*` builtins |
 | `src/project/project_search.c` | 920 | 6 | grep into `*search*`, jump to hit |
-| `src/project/jumplist.c` | 193 | 4 | the **jump list**: where LSP jumps started, `jump-back` / `jump-forward` (CTRL-o / ALT-o) |
+| `src/project/jumplist.c` | 193 | 4 | the **jump list**: where LSP jumps started, `jump-back` / `jump-forward` (ALT-a / ALT-z) |
 | `src/base/project_files.c` | 72 | 0 | file listing for finder and search. Base layer |
 
 ## Daemon

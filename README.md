@@ -28,7 +28,7 @@ on Linux, macOS and Windows.
   diagnostics inline and as a list, document outline, project-wide symbols, inlay hints, sticky
   scroll and breadcrumbs. One server per language, side by side; narval offers to install a
   missing one. Completions with arguments insert as **snippets** (TAB walks the placeholders),
-  and **CTRL-o / ALT-o** go back and forward through where definition, references and symbol
+  and **ALT-a / ALT-z** go back and forward through where definition, references and symbol
   jumps started.
 - **Debugger (DAP)**: gdb, lldb-dap, debugpy or any Debug Adapter Protocol server.
   Breakpoints in the gutter that follow your edits, conditions, hit counts, logpoints, watches,

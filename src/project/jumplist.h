@@ -3,7 +3,7 @@
 
 /**
  * @file jumplist.h
- * @brief The jump list: CTRL-o goes back to where a jump started, ALT-o forward again.
+ * @brief The jump list: ALT-a goes back to where a jump started, ALT-z forward again.
  * @details Every LSP jump (go to definition, a reference, a workspace symbol, a diagnostic) first records the
  * cursor's position, file buffers only. Entries are {path, line, col}; the list keeps the last 100. Recording a
  * place that is already in the list (same path and line) moves it to the end rather than adding a second one,

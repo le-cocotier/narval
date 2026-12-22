@@ -1319,8 +1319,8 @@ def lsp_snippets_off(binary, repo):
 
 
 def jump_list(binary, repo):
-    """Go to definition lands in another file; CTRL-o goes back to where the
-    cursor was and ALT-o forward again (CTRL-x p o / CTRL-x p i too)."""
+    """Go to definition lands in another file; ALT-a goes back to where the
+    cursor was and ALT-z forward again (CTRL-x p o / CTRL-x p i too)."""
     with Narval(binary, repo, rows=30, cols=100) as ed:
         with open(ed.path('a.zz'), 'w') as f:
             f.write('alpha one\nalpha two\nalpha three\n')
@@ -1333,25 +1333,25 @@ def jump_list(binary, repo):
         ed.keys(CTRL_X, 'p', 'd', delay=0.3)  # definition: b.zz, line 3
         ed.wait_for('beta three')
         assert not any('alpha one' in line for line in ed.text()), ed.text()
-        ed.keys('\x0f')  # CTRL-o
+        ed.keys('\x1ba')  # ALT-a
         ed.wait_for('alpha one')
         assert not any('beta one' in line for line in ed.text()), ed.text()
         assert ed.screen.cursor.y == cursor_row_of(ed, 'alpha three'), (ed.screen.cursor.y, ed.text())
-        ed.keys('\x1bo')  # ALT-o
+        ed.keys('\x1bz')  # ALT-z
         ed.wait_for('beta one')
-        ed.keys(CTRL_X, 'p', 'o', delay=0.3)  # the same as CTRL-o
+        ed.keys(CTRL_X, 'p', 'o', delay=0.3)  # the same as ALT-a
         ed.wait_for('alpha one')
         ed.keys(CTRL_X, 'p', 'i', delay=0.3)
         ed.wait_for('beta one')
         # Nowhere further to go forward: the message says so.
-        ed.keys('\x1bo')
+        ed.keys('\x1bz')
         ed.wait_for('nothing ahead')
         ed.quit()
 
 
 def jump_list_references(binary, repo):
-    """The references list opens in *search*: CTRL-o there goes back to where
-    it was asked; so does CTRL-o from the file ENTER opened."""
+    """The references list opens in *search*: ALT-a there goes back to where
+    it was asked; so does ALT-a from the file ENTER opened."""
     with Narval(binary, repo, rows=30, cols=100) as ed:
         with open(ed.path('a.zz'), 'w') as f:
             f.write('alpha one\nalpha two\nalpha three\n')
@@ -1363,16 +1363,16 @@ def jump_list_references(binary, repo):
         ed.keys('\x1b[B')  # down to "alpha two"
         ed.keys(CTRL_X, 'p', 'f', delay=0.3)  # references: *search*
         ed.wait_for('*search*')
-        ed.keys('\x0f')  # CTRL-o, inside the list
+        ed.keys('\x1ba')  # ALT-a, inside the list
         ed.wait_for('alpha one')
         assert any('Ln 2/3' in line for line in ed.text()), ed.text()  # a.zz, line 2
         assert ed.screen.cursor.y == cursor_row_of(ed, 'alpha two'), (ed.screen.cursor.y, ed.text())
-        # The same list, and ENTER on a hit: beta two, CTRL-o to alpha two.
+        # The same list, and ENTER on a hit: beta two, ALT-a to alpha two.
         ed.keys(CTRL_X, 'p', 'f', delay=0.3)
         ed.wait_for('*search*')
         ed.keys('\r')
         ed.wait_for('beta one')
-        ed.keys('\x0f')
+        ed.keys('\x1ba')
         ed.wait_for('alpha one')
         assert ed.screen.cursor.y == cursor_row_of(ed, 'alpha two'), (ed.screen.cursor.y, ed.text())
         ed.quit()

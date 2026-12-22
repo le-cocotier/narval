@@ -158,8 +158,7 @@
 (map-key "ENTER" markdown-newline "no-prefix" markdown--extensions)
 
 ;; ─── Heading outline ────────────────────────────────────────────────────────
-;; CTRL-o in a Markdown file lists its headings (it shadows the jump list's
-;; back there: CTRL-x p o still goes back) instead of the outline
+;; CTRL-o in a Markdown file lists its headings instead of the outline
 ;; package's brace scan, which finds nothing in prose. marksman's symbols
 ;; win when it's running, the same as clangd's do for the outline package;
 ;; without it, the list comes from the "#" lines outside ``` blocks,

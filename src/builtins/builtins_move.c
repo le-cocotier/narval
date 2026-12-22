@@ -12,6 +12,7 @@
 #include "base/galloc.h"
 #include "core/input.h"
 #include "base/project_files.h"
+#include "project/jumplist.h"
 #include "project/project_search.h"
 #include "buffer/replace.h"
 #include "ui/split_screen.h"
@@ -557,6 +558,37 @@ Lisp l_mouseSetCursor(Lisp args, LispError *e, LispContext ctx) {
   return lisp_null();
 }
 
+/**
+ * @brief Lisp functions of the jump list (see jumplist.h)
+ * @details (jump-push) records the cursor's place, as an LSP jump does before it moves; (jump-back) ALT-a goes
+ * back to where the last jump started, (jump-forward) ALT-z returns. Packages that move the cursor far (a
+ * search, an outline) can call jump-push first to make the move undoable.
+ * @return lisp_null()
+ */
+Lisp l_jumpPush(Lisp args, LispError *e, LispContext ctx) {
+  (void)args;
+  (void)e;
+  (void)ctx;
+  jumpPush();
+  return lisp_null();
+}
+
+Lisp l_jumpBack(Lisp args, LispError *e, LispContext ctx) {
+  (void)args;
+  (void)e;
+  (void)ctx;
+  jumpBack();
+  return lisp_null();
+}
+
+Lisp l_jumpForward(Lisp args, LispError *e, LispContext ctx) {
+  (void)args;
+  (void)e;
+  (void)ctx;
+  jumpForward();
+  return lisp_null();
+}
+
 Lisp l_mousePosition(Lisp args, LispError *e, LispContext ctx) {
   (void)args;
   (void)e;
@@ -597,6 +629,9 @@ void builtinsMoveRegisterBuiltins(void) {
   registerBuiltin("buffer-line-count", bufferLineCountLisp);
   registerBuiltin("buffer-filename", bufferFilenameLisp);
   registerBuiltin("editor-goto-line", editorGotoLine);
+  registerBuiltin("jump-push", l_jumpPush);
+  registerBuiltin("jump-back", l_jumpBack);
+  registerBuiltin("jump-forward", l_jumpForward);
   registerBuiltin("project-search", l_projectSearch);
   registerBuiltin("project-grep", l_projectGrep);
   registerBuiltin("project-search-goto", l_projectSearchGoto);

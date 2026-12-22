@@ -611,7 +611,7 @@ int lspStart(LspClient *lsp, const char *project_root, char *const server_argv[]
         comp_caps = cJSON_CreateObject();
         comp_item = cJSON_CreateObject();
 
-        cJSON_AddBoolToObject(comp_item, "snippetSupport", 0);
+        cJSON_AddBoolToObject(comp_item, "snippetSupport", E.constantes.LSP_SNIPPETS ? 1 : 0);
         cJSON_AddBoolToObject(comp_item, "commitCharactersSupport", 0);
         cJSON_AddItemToObject(comp_caps, "completionItem", comp_item);
         cJSON_AddItemToObject(td_caps, "completion", comp_caps);

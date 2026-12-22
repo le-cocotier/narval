@@ -29,7 +29,9 @@ on Linux, macOS and Windows.
   scroll and breadcrumbs. The other uses of the word under the cursor are highlighted (assignments
   in another colour), and names are coloured by what the server says they are (function,
   parameter, field, macro; deprecated ones struck through) over the syntax highlighter's colours.
-  One server per language, side by side; narval offers to install a missing one.
+  One server per language, side by side; narval offers to install a missing one. Completions with
+  arguments insert as **snippets** (TAB walks the placeholders), and **ALT-a / ALT-z** go back and
+  forward through where definition, references and symbol jumps started.
 - **Debugger (DAP)**: gdb, lldb-dap, debugpy or any Debug Adapter Protocol server.
   Breakpoints in the gutter that follow your edits, conditions, hit counts, logpoints, watches,
   inline variable values.

@@ -110,6 +110,7 @@ src_files = files(
   'src/builtins/builtins_debug.c',
   'src/buffer/buffer.c',
   'src/buffer/buffer_undo.c',
+  'src/buffer/snippet.c',
   'src/buffer/buffer_edit.c',
   'src/buffer/buffer_find.c',
   'src/buffer/buffer_git.c',
@@ -136,6 +137,7 @@ src_files = files(
   'src/project/project.c',
   'src/project/project_search.c',
   'src/project/session.c',
+  'src/project/jumplist.c',
   'src/ui/file_finder.c',
   'src/project/packages.c',
   'src/buffer/replace.c',
@@ -327,7 +329,7 @@ endif
 # narval.exe's manifest too, so file names are UTF-8 for them as well.
 foreach t : ['utf8', 'keys', 'buffer', 'ansi_parser', 'os', 'completion', 'packages', 'highlight', 'lsp_symbols', 'breakpoints', 'lisp_lib',
            'utils', 'jsonrpc_stream', 'daemon_frame', 'macro', 'settings', 'lsp_install', 'lsp_completion', 'lsp_start',
-           'dap', 'debug_log', 'project_grep', 'lsp_highlight', 'session']
+           'dap', 'debug_log', 'project_grep', 'lsp_highlight', 'session', 'snippet', 'jumplist']
   test(t, executable('test_' + t,
     files('test/test_' + t + '.c', 'test/test.c') + extra_sources,
     c_args : core_args,

@@ -27,4 +27,26 @@ typedef struct
     struct const_t constantes; // the settings while it's the current project
 } Project;
 
+/**
+ * @brief One place the cursor jumped away from (see jumplist.h).
+ */
+typedef struct
+{
+    char* path; // galloc'd, absolute
+    int line;   // 0-based
+    int col;    // 0-based, in characters
+} JumpEntry;
+
+/**
+ * @brief The jump list: where LSP jumps (definition, references, ...) came from,
+ * so ALT-a goes back. entries[0..pos) are behind, entries[pos..count) ahead; pos == count at the tip.
+ */
+typedef struct
+{
+    JumpEntry* entries;
+    int count;
+    int capacity;
+    int pos; // the entry the last back/forward landed on; count when at the tip
+} JumpList;
+
 #endif // NARVAL_PROJECT_TYPES_H_

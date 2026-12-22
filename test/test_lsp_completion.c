@@ -102,6 +102,82 @@ static void testClangdOrderKept(void) {
   CHECK_STR(popup.items[2].label, "pread(int, void *)");
 }
 
+// The item labelled `label` of the last parse, or NULL.
+static const CompletionItem *itemNamed(const char *label) {
+  int i;
+  for (i = 0; i < popup.count; i++)
+    if (strcmp(popup.items[i].label, label) == 0)
+      return &popup.items[i];
+  CHECK(!"item not in the popup");
+  return NULL;
+}
+
+// insertTextFormat 2 marks snippet source, on the item or once in itemDefaults;
+// a label standing in for a missing insertText is plain text either way.
+static void testSnippetFormat(void) {
+  const CompletionItem *it;
+  lspParseCompletion(
+      "{\"id\":4,\"result\":{\"isIncomplete\":false,\"items\":["
+      "{\"label\":\"printf\",\"insertTextFormat\":2,\"textEdit\":{\"range\":"
+      "{\"start\":{\"line\":0,\"character\":0},\"end\":{\"line\":0,\"character\":2}},"
+      "\"newText\":\"printf(${1:format})$0\"}},"
+      "{\"label\":\"print_it\",\"insertText\":\"print_it(${1})\",\"insertTextFormat\":2},"
+      "{\"label\":\"pr_plain\",\"insertText\":\"pr_plain($1)\",\"insertTextFormat\":1},"
+      "{\"label\":\"pr_none\",\"insertText\":\"pr_none\"}]}}",
+      &popup, 0, 0, "pr");
+  CHECK_INT(popup.count, 4);
+  it = itemNamed("printf");
+  if (it) {
+    CHECK_INT(it->snippet, 1);
+    CHECK_INT(it->has_edit, 1);
+    CHECK_STR(it->insertText, "printf(${1:format})$0");
+  }
+  it = itemNamed("print_it");
+  if (it)
+    CHECK_INT(it->snippet, 1);
+  it = itemNamed("pr_plain");
+  if (it) {
+    CHECK_INT(it->snippet, 0);
+    CHECK_STR(it->insertText, "pr_plain($1)");
+  }
+  it = itemNamed("pr_none");
+  if (it)
+    CHECK_INT(it->snippet, 0);
+
+  lspParseCompletion(
+      "{\"id\":5,\"result\":{\"itemDefaults\":{\"insertTextFormat\":2},\"items\":["
+      "{\"label\":\"foo\",\"insertText\":\"foo($1)\"},"
+      "{\"label\":\"fob\",\"insertText\":\"fob($1)\",\"insertTextFormat\":1},"
+      "{\"label\":\"fox\"}]}}",
+      &popup, 0, 0, "fo");
+  CHECK_INT(popup.count, 3);
+  it = itemNamed("foo");
+  if (it)
+    CHECK_INT(it->snippet, 1); // from the defaults
+  it = itemNamed("fob");
+  if (it)
+    CHECK_INT(it->snippet, 0); // its own format wins
+  it = itemNamed("fox");
+  if (it)
+    CHECK_INT(it->snippet, 0); // just a label
+}
+
+// Snippets for a function with many parameters run past the old 128 bytes.
+static void testLongInsertText(void) {
+  char json[2048];
+  char body[1024];
+  int i;
+  size_t n = 0;
+  for (i = 0; i < 40; i++)
+    n += (size_t)snprintf(body + n, sizeof(body) - n, "${%d:arg%d}, ", i + 1, i);
+  snprintf(json, sizeof(json),
+           "{\"id\":6,\"result\":[{\"label\":\"call\",\"insertTextFormat\":2,\"insertText\":\"call(%.*s)\"}]}",
+           (int)n, body);
+  lspParseCompletion(json, &popup, 0, 0, "ca");
+  CHECK_INT(popup.count, 1);
+  CHECK_INT(strlen(popup.items[0].insertText), strlen("call()") + n);
+}
+
 int main(void) {
   testInit();
   testMatchScore();
@@ -110,5 +186,7 @@ int main(void) {
   testNoMatch();
   testKeepsBestWhenTruncating();
   testClangdOrderKept();
+  testSnippetFormat();
+  testLongInsertText();
   return testDone();
 }

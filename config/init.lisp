@@ -22,6 +22,13 @@
 ;; CTRL-x p s shows it on demand either way. Omitting this leaves it on.
 (define LSP-SIGNATURE-HELP #t)
 
+;; Completions that come with tab stops: accepting `printf` can insert
+;; `printf(${1:format})` with the argument selected, TAB / SHIFT-TAB moving
+;; between the stops and typing replacing the selected text. Read when a
+;; language server starts (restart it after changing it). #f gets the plain
+;; names the servers send then. Omitting this leaves it on.
+(define LSP-SNIPPETS #t)
+
 ;; Mouse: the wheel scrolls the pane under the pointer (3 lines a notch,
 ;; the cursor rides along only if it would leave the pane) and a left click
 ;; puts the cursor where you clicked. Dragging selects (the selection is the
@@ -469,6 +476,11 @@
 ;; Fuzzy project-file picker: type to narrow every file in the project
 ;; (git ls-files / find), ENTER opens the highlight. CTRL-p / CTRL-n also
 ;; move the selection while it's open.
+;; The jump list: every LSP jump (definition, a reference, a symbol, a
+;; diagnostic) remembers where it started. ALT-a goes back there, ALT-z
+;; returns; also CTRL-x p o and CTRL-x p i. (jump-push) records a place by hand.
+(map-key "ALT-a" jump-back "no-prefix")
+(map-key "ALT-z" jump-forward "no-prefix")
 (map-key "CTRL-p" find-file "no-prefix")
 (map-key "CTRL-y" editor-paste "no-prefix")
 (map-key "CTRL-k" editor-cut-end-line "no-prefix")
@@ -621,6 +633,8 @@
 
 ;; project
 (map-key "d" lsp-definition "project")
+(map-key "o" jump-back "project")       ; back to where the last jump started (also ALT-a)
+(map-key "i" jump-forward "project")    ; and forward again (also ALT-z)
 (map-key "f" lsp-references "project")   ; listed in *search*, ENTER jumps
 (map-key "e" lsp-diagnostics "project")  ; every error/warning of the open files
 (map-key "w" lsp-workspace-symbols "project") ; a function/type by name, anywhere
@@ -663,6 +677,9 @@
 (map-key "PAGE-UP" move-cursor-page-up "search")
 (map-key "PAGE-DOWN" move-cursor-page-down "search")
 (map-key "CTRL-x" '(editor-set-prefix "user") "search")
+;; The list opened by lsp-references and friends: back to where it was asked.
+(map-key "ALT-a" jump-back "search")
+(map-key "ALT-z" jump-forward "search")
 
 ;; memory (debug builds only — CTRL-x m to open; ENTER source, v sites/blocks,
 ;; s sort, b baseline, B clear it, r refresh, w export, CTRL-x to leave)

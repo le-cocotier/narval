@@ -7,6 +7,7 @@
 
 #include "buffer/buffer.h"
 #include "buffer/buffer_internal.h"
+#include "buffer/snippet.h"
 #include "core/editor_op.h"
 #include "base/galloc.h"
 #include "base/project_files.h"
@@ -110,6 +111,7 @@ void undoRecord(struct buffer_t *buf, const UndoKind kind, const int row,
   buf->undo_last_kind = kind;
   buf->undo_last_row = row;
   buf->undo_last_col = col;
+  snippetNoteEdit(buf, kind, row, col, NULL); // the tab stops of a live snippet follow the text
 }
 
 void bufferUndoGroupBegin(struct buffer_t *buf) {
@@ -146,6 +148,7 @@ void undoRecordText(struct buffer_t *buf, const UndoKind kind,
   // Typing right after a paste starts its own group.
   buf->undo_group_open = 0;
   buf->undo_last_kind = kind;
+  snippetNoteEdit(buf, kind, row, col, text); // `text` now belongs to the stack, which still holds it
 }
 
 /**
@@ -181,6 +184,10 @@ void bufferUndo(struct buffer_t *buf) {
     editorSetStatusMessage("No further undo information");
     return;
   }
+  // The tab stops can't follow an undo, and typing next would make the stale
+  // ones look current (snippetNoteEdit() re-syncs them with the undo stack).
+  if (snippetActive(buf))
+    snippetEnd();
 
   gid = buf->undo_stack.entries[buf->undo_stack.count - 1].group_id;
   while (buf->undo_stack.count > 0 &&
@@ -237,6 +244,8 @@ void bufferRedo(struct buffer_t *buf) {
     editorSetStatusMessage("No further redo information");
     return;
   }
+  if (snippetActive(buf))
+    snippetEnd(); // as in bufferUndo()
 
   gid = buf->redo_stack.entries[buf->redo_stack.count - 1].group_id;
   while (buf->redo_stack.count > 0 &&

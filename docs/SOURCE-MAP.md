@@ -107,6 +107,7 @@ call upwards is an undefined reference. Both run in `meson test`.
 | `src/buffer/buffer.c` | 1142 | 41 | the text model's core: `bufferCreate/Close/Switch/Save/Free`, the row and character primitives everything edits through (`bufferInsertRow`, `bufferInsertChar`, `rowSplitAt`, ...), `bufferTermScreen` |
 | `src/buffer/buffer_undo.c` | 283 | 0 | **undo/redo**: the entries, grouping a run into one step, replaying it |
 | `src/buffer/buffer_edit.c` | 228 | 0 | the region (mark to cursor), bulk insert, **`bufferApplyTextEdit`** (a list of text edits as one undoable step) |
+| `src/buffer/snippet.c` | 811 | 24 | **snippets**: the parser (`snippetParse`), `snippetInsert`, the session behind TAB / SHIFT-TAB, the stops following edits (`snippetNoteEdit`, called by the undo recorder) |
 | `src/buffer/buffer_find.c` | 277 | 0 | search forward and backward, the word under the cursor |
 | `src/buffer/buffer_git.c` | 161 | 0 | branch name and the per-line added/modified/deleted gutter marks |
 | `src/lsp/buffer_lsp.c` | 291 | 15 | which server a buffer belongs to: `lspClientForBuffer`, `bufferMaybeStartLsp`, per-buffer sync |
@@ -177,6 +178,7 @@ call upwards is an undefined reference. Both run in `meson test`.
 | `src/project/project.c` | 1245 | 107 | project detection, list, per-project config and settings, trust, LSP roots, `project-*` builtins |
 | `src/project/project_search.c` | 920 | 6 | grep into `*search*`, jump to hit |
 | `src/project/session.c` | 783 | 30 | a project's session: open files, cursors and panes, saved and reopened; `session-*` builtins |
+| `src/project/jumplist.c` | 193 | 4 | the **jump list**: where LSP jumps started, `jump-back` / `jump-forward` (ALT-a / ALT-z) |
 | `src/base/project_files.c` | 72 | 0 | file listing for finder and search. Base layer |
 
 ## Daemon

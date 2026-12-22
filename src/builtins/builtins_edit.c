@@ -15,6 +15,7 @@
 
 #include "builtins/builtins.h"
 #include "buffer/buffer.h"
+#include "buffer/snippet.h"
 #include "core/data.h"
 #include "base/galloc.h"
 #include "ui/split_screen.h"
@@ -116,6 +117,40 @@ static void replaceRange(struct buffer_t *buf, int r1, int c1, int r2, int c2,
   bufferApplyTextEdit(buf, r1, c1, r2, c2, text);
   buf->undo_group_open = 0;
   syntaxHighlighterInvalidateAfter(buf, r1 - 1);
+}
+
+/**
+ * @brief (snippet-insert text) — inserts a snippet at the cursor: `$1`, `${2:name}`, `${3|a,b|}` and `$0` mark
+ * the stops, TAB / SHIFT-TAB (or snippet-next / snippet-prev) move between them. See snippet.h.
+ * @return #t if it was inserted.
+ */
+Lisp l_snippetInsert(Lisp args, LispError *e, LispContext ctx) {
+  struct buffer_t *buf = activeBuffer();
+  const char *text;
+  (void)ctx;
+  if (!argString(args, 0, &text, e))
+    return lisp_null();
+  if (!editable(buf))
+    return lisp_make_bool(0);
+  return lisp_make_bool(snippetInsert(buf, buf->y, buf->x, buf->y, buf->x, text));
+}
+
+/**
+ * @brief (snippet-next) / (snippet-prev) — go to the next / previous stop of the snippet being filled in.
+ * @return #t if the cursor moved, #f when no snippet is active or there is no such stop.
+ */
+Lisp l_snippetNext(Lisp args, LispError *e, LispContext ctx) {
+  (void)args;
+  (void)e;
+  (void)ctx;
+  return lisp_make_bool(snippetNext(activeBuffer()));
+}
+
+Lisp l_snippetPrev(Lisp args, LispError *e, LispContext ctx) {
+  (void)args;
+  (void)e;
+  (void)ctx;
+  return lisp_make_bool(snippetPrev(activeBuffer()));
 }
 
 /**
@@ -702,6 +737,9 @@ void builtinsEditRegisterBuiltins(void) {
   registerBuiltin("buffer-text", l_bufferText);
   registerBuiltin("set-cursor", l_setCursor);
   registerBuiltin("region-bounds", l_regionBounds);
+  registerBuiltin("snippet-insert", l_snippetInsert);
+  registerBuiltin("snippet-next", l_snippetNext);
+  registerBuiltin("snippet-prev", l_snippetPrev);
   registerBuiltin("buffer-local-set", l_bufferLocalSet);
   registerBuiltin("buffer-local", l_bufferLocal);
   registerBuiltin("editor-copy-end-line", editorCopyEndLine);

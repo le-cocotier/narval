@@ -1408,6 +1408,138 @@ echo "installed with $answer"
 """
 
 
+def cursor_row_of(ed, needle):
+    """The screen row of the first line holding `needle`."""
+    for row, line in enumerate(ed.text()):
+        if needle in line:
+            return row
+    raise AssertionError('%r is not on the screen:\n%s' % (needle, '\n'.join(ed.text())))
+
+
+def start_fake_lsp(ed, extra_lisp='', log=None):
+    """Registers tools/fake_lsp_server.py for .zz files and answers the
+    start questions, so a .zz file has a running language server."""
+    server = os.path.join(ed.repo, 'tools', 'fake_lsp_server.py')
+    command = '"python3" "%s"' % server
+    if log:
+        command += ' "%s"' % log
+    with open(ed.path('.narval/packages/personal-config/init.lisp'), 'a') as f:
+        f.write('\n(lsp-server "zz" "zz" %s)\n%s\n' % (command, extra_lisp))
+
+
+def answer_fake_lsp_start(ed):
+    ed.wait_for('Start the python3 language server for this project? (y/n)')
+    ed.write('y\r')
+    ed.wait_for('Project root:')
+    ed.write('\r')
+    ed.pump(1.5)  # initialize
+
+
+def lsp_snippet_completion(binary, repo):
+    """A completion that is a snippet: accepting it inserts the text with the
+    first argument selected, TAB moves to the next one, typing replaces the
+    selected text, and the last TAB leaves the cursor after the call."""
+    with Narval(binary, repo, rows=30, cols=100) as ed:
+        log = ed.path('caps.json')
+        with open(ed.path('c.zz'), 'w') as f:
+            f.write('\n')
+        start_fake_lsp(ed, log=log)
+        ed.start('c.zz')
+        answer_fake_lsp_start(ed)
+        assert '"snippetSupport": true' in open(log).read(), open(log).read()
+        ed.keys('g', 'r', 'e')
+        ed.wait_for('greet')
+        ed.write('\r')  # accept
+        ed.wait_for('greet(name, times)')
+        ed.keys('\t')  # on to "times"
+        ed.keys('3')  # replaces it
+        ed.wait_for('greet(name, 3)')
+        ed.keys('\t', ';')  # past the ")"
+        ed.wait_for('greet(name, 3);')
+        assert not any('${' in line or '$1' in line for line in ed.text()), ed.text()
+        ed.quit()
+
+
+def lsp_snippets_off(binary, repo):
+    """(define LSP-SNIPPETS #f): the server is told snippets aren't
+    understood, and accepting a completion inserts plain text."""
+    with Narval(binary, repo, rows=30, cols=100) as ed:
+        log = ed.path('caps.json')
+        with open(ed.path('c.zz'), 'w') as f:
+            f.write('\n')
+        start_fake_lsp(ed, '(define LSP-SNIPPETS #f)', log=log)
+        ed.start('c.zz')
+        answer_fake_lsp_start(ed)
+        assert '"snippetSupport": false' in open(log).read(), open(log).read()
+        ed.keys('g', 'r', 'e')
+        ed.wait_for('greet')
+        ed.write('\r')
+        ed.pump(0.5)
+        ed.keys('!')
+        ed.wait_for('greet!')
+        ed.quit()
+
+
+def jump_list(binary, repo):
+    """Go to definition lands in another file; ALT-a goes back to where the
+    cursor was and ALT-z forward again (CTRL-x p o / CTRL-x p i too)."""
+    with Narval(binary, repo, rows=30, cols=100) as ed:
+        with open(ed.path('a.zz'), 'w') as f:
+            f.write('alpha one\nalpha two\nalpha three\n')
+        with open(ed.path('b.zz'), 'w') as f:
+            f.write('beta one\nbeta two\nbeta three\n')
+        start_fake_lsp(ed)
+        ed.start('a.zz')
+        answer_fake_lsp_start(ed)
+        ed.keys('\x1b[B', '\x1b[B')  # down to "alpha three"
+        ed.keys(CTRL_X, 'p', 'd', delay=0.3)  # definition: b.zz, line 3
+        ed.wait_for('beta three')
+        assert not any('alpha one' in line for line in ed.text()), ed.text()
+        ed.keys('\x1ba')  # ALT-a
+        ed.wait_for('alpha one')
+        assert not any('beta one' in line for line in ed.text()), ed.text()
+        assert ed.screen.cursor.y == cursor_row_of(ed, 'alpha three'), (ed.screen.cursor.y, ed.text())
+        ed.keys('\x1bz')  # ALT-z
+        ed.wait_for('beta one')
+        ed.keys(CTRL_X, 'p', 'o', delay=0.3)  # the same as ALT-a
+        ed.wait_for('alpha one')
+        ed.keys(CTRL_X, 'p', 'i', delay=0.3)
+        ed.wait_for('beta one')
+        # Nowhere further to go forward: the message says so.
+        ed.keys('\x1bz')
+        ed.wait_for('nothing ahead')
+        ed.quit()
+
+
+def jump_list_references(binary, repo):
+    """The references list opens in *search*: ALT-a there goes back to where
+    it was asked; so does ALT-a from the file ENTER opened."""
+    with Narval(binary, repo, rows=30, cols=100) as ed:
+        with open(ed.path('a.zz'), 'w') as f:
+            f.write('alpha one\nalpha two\nalpha three\n')
+        with open(ed.path('b.zz'), 'w') as f:
+            f.write('beta one\nbeta two\nbeta three\n')
+        start_fake_lsp(ed)
+        ed.start('a.zz')
+        answer_fake_lsp_start(ed)
+        ed.keys('\x1b[B')  # down to "alpha two"
+        ed.keys(CTRL_X, 'p', 'f', delay=0.3)  # references: *search*
+        ed.wait_for('*search*')
+        ed.keys('\x1ba')  # ALT-a, inside the list
+        ed.wait_for('alpha one')
+        assert any('Ln 2/3' in line for line in ed.text()), ed.text()  # a.zz, line 2
+        assert ed.screen.cursor.y == cursor_row_of(ed, 'alpha two'), (ed.screen.cursor.y, ed.text())
+        # The same list, and ENTER on a hit: beta two, ALT-a to alpha two.
+        ed.keys(CTRL_X, 'p', 'f', delay=0.3)
+        ed.wait_for('*search*')
+        ed.keys('\r')
+        ed.wait_for('beta one')
+        ed.keys('\x1ba')
+        ed.wait_for('alpha one')
+        assert ed.screen.cursor.y == cursor_row_of(ed, 'alpha two'), (ed.screen.cursor.y, ed.text())
+        ed.quit()
+
+
 def lsp_install(binary, repo):
     """A file whose language server isn't on PATH: narval offers the
     registered install command, runs it in *lsp-install* (where it can be
@@ -2088,6 +2220,10 @@ TESTS = [
     ('terminal-modified-keys', terminal_modified_keys),
     ('tab-completion-list', tab_completion_list),
     ('project-root-start', project_root_start),
+    ('lsp-snippet-completion', lsp_snippet_completion),
+    ('lsp-snippets-off', lsp_snippets_off),
+    ('jump-list', jump_list),
+    ('jump-list-references', jump_list_references),
     ('lsp-install', lsp_install),
     ('lsp-install-declined', lsp_install_declined),
     ('terminal-alternate-screen', terminal_alternate_screen),

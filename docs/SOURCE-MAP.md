@@ -53,7 +53,7 @@ call upwards is an undefined reference. Both run in `meson test`.
 | `packages/` | bundled Lisp packages (see [SUBSYSTEMS §7](SUBSYSTEMS.md#7-packages)) |
 | `assets/` | `narval.txt` splash, fonts (DejaVu Sans Mono), icons |
 | `test/` | unit tests (`test_*.c`), helpers (`test.c`, `test.h`), shell tests, `fuzz/` |
-| `tools/` | `pty_harness.py`, `pty_tests.py` (46 end-to-end tests), `smoke_test.py`, `check_os_boundary.sh`, `check_galloc.sh`, `check_layers.sh`, sanitizer suppressions, icon generator |
+| `tools/` | `pty_harness.py`, `pty_tests.py` (48 end-to-end tests), `smoke_test.py`, `check_os_boundary.sh`, `check_galloc.sh`, `check_layers.sh`, sanitizer suppressions, icon generator |
 | `install.sh`, `install.ps1` | source installers (`--debug`, `--dev`, `-DebugBuild`...) |
 | `packaging/` | `.deb`/`.rpm` (`linux/`), macOS `.app`, Windows zip, source tarball, `.desktop` file |
 | `windows/` | resource files and the UTF-8 manifest for `narval.exe` / `narval-gui.exe` |
@@ -176,6 +176,7 @@ call upwards is an undefined reference. Both run in `meson test`.
 |---|---:|---:|---|
 | `src/project/project.c` | 1245 | 107 | project detection, list, per-project config and settings, trust, LSP roots, `project-*` builtins |
 | `src/project/project_search.c` | 920 | 6 | grep into `*search*`, jump to hit |
+| `src/project/session.c` | 783 | 30 | a project's session: open files, cursors and panes, saved and reopened; `session-*` builtins |
 | `src/base/project_files.c` | 72 | 0 | file listing for finder and search. Base layer |
 
 ## Daemon
@@ -222,8 +223,8 @@ call upwards is an undefined reference. Both run in `meson test`.
 | `highlight` | syntax highlighter |
 | `lsp_symbols`, `lsp_completion`, `lsp_start`, `lsp_install`, fuzz `lsp` | the LSP client with raw JSON |
 | `breakpoints`, `dap`, `debug_log` | debugger store and client |
-| `lisp_lib`, `utils`, `settings`, `config_reload`, `project_grep` | Lisp library, helpers, settings table, reload, grep |
+| `lisp_lib`, `utils`, `settings`, `config_reload`, `project_grep`, `session` | Lisp library, helpers, settings table, reload, grep |
 | `jsonrpc_stream`, `daemon_frame` | framing |
 | `gui` | the window, with SDL's dummy video driver |
-| `smoke`, `pty-*` (46) | end to end in a pseudo-terminal through `pyte` |
+| `smoke`, `pty-*` (48) | end to end in a pseudo-terminal through `pyte` |
 | `os-boundary`, `galloc`, `layers`, `link-base`, `link-lisp`, `link-term` | the repository rules, as tests: no OS headers outside `src/os/`, every allocation through galloc, the library layering (by `#include` and by linking) |

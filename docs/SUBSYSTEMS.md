@@ -254,12 +254,16 @@ real gdb, lldb-dap and debugpy (`debugger-gdb`, `-attach`, `-lldb`, `-python-in-
 * A project may have `<root>/.narval/init.lisp`. It runs only when the project is **trusted**
   (`project-trust`), in an environment that extends the global one (`Project.config_env`), and its
   settings are copied into `Project.constantes`. While the project is current, `E.constantes` is that copy.
+* **Sessions** (`session.c`): started in a project without a file, narval reopens its files, cursors and
+  panes from `~/.narval/sessions/`; `project-switch` does too, saving the one it leaves. One project is
+  followed at a time, saved every 5 s if it changed and on exit. Not in the daemon, nor for `narval file`.
+  `SESSION-RESTORE #f` turns it off.
 * Services keyed by project: LSP root (`projectLspRoot`, `LSP-ROOT` setting), the debugger session,
   terminal start directory, find-file / grep root, the dashboard.
 * Project search shells out to `git grep` (or `grep -r`), file finding to `git ls-files` (or `find`),
   into a read-only `*search*` buffer whose `focus_prefix` is `search`.
 
-**Tests:** `test_project_grep.c`, `test_settings.c`; pty tests `project-root-start`, `project-config`,
+**Tests:** `test_project_grep.c`, `test_settings.c`, `test_session.c`; pty tests `session-*`, `project-root-start`, `project-config`,
 `dashboard*`, `project-switch`.
 
 ---

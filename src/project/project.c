@@ -5,6 +5,7 @@
  */
 
 #include "project/project.h"
+#include "project/session.h"
 #include "buffer/buffer.h"
 #include "builtins/builtins.h"
 #include "base/define.h"
@@ -1171,6 +1172,9 @@ static Lisp projectSwitchSelected(Lisp args, LispError *e, LispContext ctx) {
   buffer_before = active ? active->buffer_id : -1;
   runHooks("project-switch",
            lisp_cons(lisp_make_string2(E.projects[index].root, ctx), lisp_null(), ctx));
+  // After the hooks: what was open there wins over the dashboard.
+  if (sessionProjectSwitched() > 0)
+    return lisp_null();
   active = splitScreenGetActivePane();
   if ((active ? active->buffer_id : -1) == buffer_before)
     fileFinderOpenAt(E.projects[index].root);

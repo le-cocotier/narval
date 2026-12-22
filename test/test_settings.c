@@ -30,6 +30,7 @@ static void testDefaults(void) {
   CHECK_INT(out.TAB_LENGTH, 2);
   CHECK_INT(out.QUIT_TIMES, 1);
   CHECK_INT(out.AUTOSAVE_INTERVAL, 15);
+  CHECK_INT(out.SESSION_RESTORE, 1);
   CHECK_INT(out.LSP, 1);
   CHECK_INT(out.LINE_NUMBERS, 1);
   CHECK_INT(out.MOUSE, 1);

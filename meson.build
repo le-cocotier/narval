@@ -135,6 +135,7 @@ src_files = files(
   'src/lsp/lsp_install.c',
   'src/project/project.c',
   'src/project/project_search.c',
+  'src/project/session.c',
   'src/ui/file_finder.c',
   'src/project/packages.c',
   'src/buffer/replace.c',
@@ -326,7 +327,7 @@ endif
 # narval.exe's manifest too, so file names are UTF-8 for them as well.
 foreach t : ['utf8', 'keys', 'buffer', 'ansi_parser', 'os', 'completion', 'packages', 'highlight', 'lsp_symbols', 'breakpoints', 'lisp_lib',
            'utils', 'jsonrpc_stream', 'daemon_frame', 'macro', 'settings', 'lsp_install', 'lsp_completion', 'lsp_start',
-           'dap', 'debug_log', 'project_grep', 'lsp_highlight']
+           'dap', 'debug_log', 'project_grep', 'lsp_highlight', 'session']
   test(t, executable('test_' + t,
     files('test/test_' + t + '.c', 'test/test.c') + extra_sources,
     c_args : core_args,

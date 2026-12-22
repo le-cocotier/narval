@@ -54,6 +54,7 @@ struct const_t
     int WHICH_KEY;     // (define WHICH-KEY #t)    — pending-prefix / M-x help panel
     int LSP_SIGNATURE_HELP; // (define LSP-SIGNATURE-HELP #t) — signature popup on "(" and ","
     int AUTOSAVE_INTERVAL; // (define AUTOSAVE-INTERVAL 15) — seconds; 0 = off (autosave.c)
+    int SESSION_RESTORE;   // (define SESSION-RESTORE #t) — reopen a project's files and panes (session.c)
     int STICKY_SCROLL;      // (define STICKY-SCROLL #t) — enclosing definitions pinned atop a pane
     int BREADCRUMBS;        // (define BREADCRUMBS #t) — "struct › function" in the status bar
     int INLINE_DIAGNOSTICS; // (define INLINE-DIAGNOSTICS #t) — the message after the line

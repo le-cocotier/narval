@@ -89,6 +89,13 @@
 ;; 0 turns autosave off. Omitting this means 15.
 (define AUTOSAVE-INTERVAL 15)
 
+;; Started in a project without a file, narval reopens what was open there
+;; last time: files, cursors and splits. project-switch (CTRL-x p p) does the
+;; same. `narval file` just opens the file, and leaves the saved session
+;; alone. CTRL-x p S saves the session by hand, CTRL-x p R goes back to the
+;; saved one. #f turns it off, here or in a project's .narval/init.lisp.
+(define SESSION-RESTORE #t)
+
 ;; With a language server (clangd for C), a few things drawn from what it
 ;; knows about the code. Omitting any of these leaves it on.
 ;; STICKY-SCROLL: the function (or struct) the top of a pane is inside stays
@@ -640,6 +647,10 @@
 ;; Starting a language server in a project is asked once and remembered;
 ;; L forgets the answers, so the next session asks again.
 (map-key "L" project-lsp-forget "project")
+;; The project's session (its open files, cursors and splits): S saves it
+;; now, R reopens the saved one. (session-forget) deletes it.
+(map-key "S" session-save "project")
+(map-key "R" session-restore "project")
 
 ;; term
 (map-key "ESCAPE" '(editor-set-prefix "no-prefix") "term")

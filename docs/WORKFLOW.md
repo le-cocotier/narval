@@ -57,7 +57,7 @@ the checkout so a Lisp edit applies after a restart (it then shows in `git statu
 meson test -C build --print-errorlogs          # everything (a few minutes: the pty tests are slow)
 meson test -C build --list                     # every name
 meson test -C build buffer utf8                # just those
-meson test -C build --suite pty                # all 46 end-to-end tests
+meson test -C build --suite pty                # all 48 end-to-end tests
 meson test -C build pty-debugger-gdb -v        # one end-to-end test, verbose
 ```
 

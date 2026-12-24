@@ -1,6 +1,7 @@
 #ifndef NARVAL_PROJECT_H_
 #define NARVAL_PROJECT_H_
 #include "buffer/buffer_types.h"
+#include "lisp/lisp.h"
 #include <stddef.h>
 
 // ─── Projects ───────────────────────────────────────────────────────────────
@@ -68,11 +69,19 @@ void projectSwapLastBuffer(int *other);
 int projectLspRoot(Buffer *buffer, const char *server, char *out,
                    size_t out_size);
 
+// The value project `index` (into E.projects) gives the Lisp variable `name`:
+// its .narval/init.lisp's, else init.lisp's. 0 when neither defines it.
+int projectSettingValue(int index, const char *name, Lisp *out);
+
 // Remembers in ~/.narval/lsp-roots that `server` starts at `lsp_root` in
 // `buffer`'s project, or with NULL that it doesn't. Nothing for a file
 // outside any project.
 void projectLspRemember(Buffer *buffer, const char *server,
                         const char *lsp_root);
+
+// A message for the status line at the next tick, so that what else is said
+// in the meantime (a project trusted, a file opened) doesn't hide it.
+void projectNotice(const char *fmt, ...);
 
 // The current project's root, or NULL when there is none. Owned by the
 // project list.

@@ -196,11 +196,19 @@ sequenceDiagram
   this project? (y/n)" and then for its root. The answer is remembered per project in
   `~/.narval/lsp-roots` (a "no" too), so it isn't asked again; the project's `LSP-ROOT` setting
   (`#f` for never) decides without asking.
+* **Compile commands** (`src/lsp/lsp_compile.c`): a project's `COMPILE-FLAGS` and `COMPILE-COMMANDS` become one
+  command per file, sent to clangd with `workspace/didChangeConfiguration` (its `compilationDatabaseChanges`
+  extension): the opened file's before its `didOpen`, the others' a few per tick. Looked at again every second,
+  so a reloaded config or a new `cmake` run applies by itself. Why not the alternatives: a generated `.clangd` or
+  `compile_commands.json` puts a file in the project, and `--compile-commands-dir` or `fallbackFlags` hold for the
+  whole server, while one clangd serves every project. The cost is that a command sent hides the one clangd would
+  have found, so narval reads `compile_commands.json` itself to add flags to it. clangd can't unlearn a command
+  either: once some were sent, a project keeps getting them, without the flags when those are removed.
 
 **Tests:** `test_lsp_symbols.c`, `test_lsp_completion.c`, `test_lsp_start.c`, `test_lsp_install.c`,
 `test_completion.c` (prompt TAB completion, a different thing), `fuzz_lsp` (frames, JSON, edits to an
-open buffer), pty test `lsp-install`. There is no real server in the tests; they feed raw JSON through
-`lspFeed`.
+open buffer), `test_lsp_compile.c`, pty tests `lsp-install`, `compile-flags-sent`. They feed raw JSON through
+`lspFeed` or use `tools/fake_lsp_server.py`; only `compile-flags-clangd` runs a real server (skipped without clangd).
 
 ---
 
@@ -258,7 +266,7 @@ real gdb, lldb-dap and debugpy (`debugger-gdb`, `-attach`, `-lldb`, `-python-in-
   panes from `~/.narval/sessions/`; `project-switch` does too, saving the one it leaves. One project is
   followed at a time, saved every 5 s if it changed and on exit. Not in the daemon, nor for `narval file`.
   `SESSION-RESTORE #f` turns it off.
-* Services keyed by project: LSP root (`projectLspRoot`, `LSP-ROOT` setting), the debugger session,
+* Services keyed by project: LSP root (`projectLspRoot`, `LSP-ROOT` setting), compile commands, the debugger session,
   terminal start directory, find-file / grep root, the dashboard.
 * Project search runs `git grep` (or searches the files itself outside a repository), file finding
   `git ls-files` (or the walker), into a read-only `*search*` buffer whose `focus_prefix` is `search`. The

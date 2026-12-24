@@ -41,7 +41,7 @@ static int s_marker_count = 0;
 static long s_clock = 0;        // last_used stamps
 static int s_loaded = 0;        // projectInit() has read ~/.narval/projects
 static int s_last_buffer_id = -1; // what projectSyncActive() last saw
-static char s_notice[256];      // shown on the next tick, see setNotice()
+static char s_notice[256];      // shown on the next tick, see projectNotice()
 
 // ─── Paths ─────────────────────────────────────────────────────────────────
 
@@ -268,7 +268,7 @@ static void saveProjects(void) {
  * at startup main() writes its own help line over anything said while
  * the first buffers open.
  */
-static void setNotice(const char *fmt, ...) {
+void projectNotice(const char *fmt, ...) {
   va_list ap;
   va_start(ap, fmt);
   vsnprintf(s_notice, sizeof(s_notice), fmt, ap);
@@ -310,7 +310,7 @@ static void loadConfig(Project *p) {
   if (os_file_info(path, &info) != 0 || info.is_dir)
     return;
   if (!p->trusted) {
-    setNotice("%s has a project config: project-trust (CTRL-x p t) loads it",
+    projectNotice("%s has a project config: project-trust (CTRL-x p t) loads it",
               baseName(p->root));
     return;
   }
@@ -322,7 +322,7 @@ static void loadConfig(Project *p) {
   if (error == LISP_ERROR_NONE)
     lisp_eval2(program, env, &error, E.ctx);
   if (error != LISP_ERROR_NONE)
-    setNotice("%s: %s", path, lisp_error_string(error));
+    projectNotice("%s: %s", path, lisp_error_string(error));
 
   p->config_env = env;
   p->has_config_env = 1;
@@ -716,7 +716,7 @@ int projectLspRoot(Buffer *buffer, const char *server, char *out,
         snprintf(out, out_size, "%s/%s", p->root, dir);
       if (isDir(out))
         return 1;
-      setNotice("LSP-ROOT %s isn't a directory", out);
+      projectNotice("LSP-ROOT %s isn't a directory", out);
     } else if (present && !lisp_is_true(val)) {
       return 0;
     }
@@ -731,6 +731,15 @@ int projectLspRoot(Buffer *buffer, const char *server, char *out,
   }
   snprintf(out, out_size, "%s", p->root);
   return -1;
+}
+
+int projectSettingValue(int index, const char *name, Lisp *out) {
+  const Project *p = &E.projects[index];
+  int present;
+  // The project's environment extends the global one.
+  *out = lisp_env_lookup(p->has_config_env ? p->config_env : lisp_env(E.ctx),
+                         lisp_make_symbol(name, E.ctx), &present);
+  return present;
 }
 
 void projectLspRemember(Buffer *buffer, const char *server,
@@ -866,7 +875,7 @@ static Lisp l_projectTrust(Lisp args, LispError *e, LispContext ctx) {
   E.constantes = p->constantes;
   configPath(p, path, sizeof(path));
   if (!s_notice[0])
-    setNotice(os_file_info(path, &info) == 0
+    projectNotice(os_file_info(path, &info) == 0
                   ? "%s trusted, project config loaded"
                   : "%s trusted (no .narval/init.lisp yet)",
               baseName(p->root));
@@ -895,7 +904,18 @@ static int writeConfigTemplate(const char *path) {
           ";; PROJECT-ROOT, without asking; #f never starts them. Otherwise\n"
           ";; you're asked once and the answer is remembered\n"
           ";; (project-lsp-forget, CTRL-x p L, asks again).\n"
-          ";; (define LSP-ROOT \"\")\n\n");
+          ";; (define LSP-ROOT \"\")\n\n"
+          ";; How this project's C and C++ files are compiled, for clangd: no\n"
+          ";; .clangd to write. The flags as on a command line (or a list, one\n"
+          ";; string per argument), relative paths from PROJECT-ROOT; a first\n"
+          ";; word that isn't a flag is the compiler. They are added to those of\n"
+          ";; compile_commands.json when there is one.\n"
+          ";; (define COMPILE-FLAGS \"-Iinclude -DDEBUG -std=c11\")\n\n"
+          ";; The directory compile_commands.json is in, when that's neither\n"
+          ";; PROJECT-ROOT nor its build/.\n"
+          ";; (define COMPILE-COMMANDS \"out/debug\")\n\n"
+          ";; The build command CTRL-x C c offers (the compile package).\n"
+          ";; (define compile-command \"make -j8\")\n\n");
   settingsWriteTemplate(f);
   return fclose(f) == 0;
 }
@@ -1117,7 +1137,7 @@ static Lisp l_projectAdd(Lisp args, LispError *e, LispContext ctx) {
   activate(index);
   saveProjects();
   if (!s_notice[0])
-    setNotice("Project %s added", baseName(canonical));
+    projectNotice("Project %s added", baseName(canonical));
   return lisp_make_string2(canonical, ctx);
 }
 

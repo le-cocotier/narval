@@ -9,6 +9,10 @@
 ;; xcrun; for Homebrew's llvm instead, (dap-adapter "c" "lldb-dap") in
 ;; personal-config.
 
+;; How a project is compiled (include paths, defines, standard) goes in its
+;; own .narval/init.lisp (CTRL-x p c), not in a .clangd:
+;;   (define COMPILE-FLAGS "-Iinclude -DDEBUG -std=c11")
+;;   (define COMPILE-COMMANDS "out/debug")  ; where compile_commands.json is
 (lsp-server "c" "c" "clangd")
 (lsp-server "h" "c" "clangd")
 ;; Offered when clangd isn't on PATH (see lsp-server-install in

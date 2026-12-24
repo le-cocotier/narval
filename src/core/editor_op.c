@@ -17,6 +17,7 @@
 #include "lsp/completion.h"
 #include "lsp/word_completion.h"
 #include "project/word_index.h"
+#include "lsp/lsp_compile.h"
 #include "lsp/lsp_highlight.h"
 #include "lsp/lsp_install.h"
 #include "dap/dap.h"
@@ -292,6 +293,7 @@ void editorTick(void) {
   if (E.constantes.LSP) {
     lspCompletionDebounceTick();
     lspSyncDebounceTick();
+    lspCompileTick();
     lspDecorationsTick();
     lspHighlightTick();
     lspInstallTick();

@@ -8,6 +8,7 @@
  */
 
 #include "lsp/completion.h"
+#include "lsp/lsp_compile.h"
 #include "lsp/lsp_internal.h"
 #include "lsp/lsp_highlight.h"
 #include "builtins/builtins.h"
@@ -289,6 +290,7 @@ static void lsp_on_initialize_response(LspClient *lsp, const char *result_json)
     gfree(msg);
     cJSON_Delete(root);
 
+    lspCompileForget(lsp); // a new process: it was told nothing yet
     lsp->state = LSP_READY;
     logInfo("[lsp] %s ready", lsp->command);
     runHooks("lsp-ready", lisp_null());
@@ -1023,5 +1025,6 @@ void lspCleanup(LspClient *lsp)
     if (!lsp)
         return;
     lspShutdown(lsp);
+    lspCompileForget(lsp);
     gfree(lsp);
 }

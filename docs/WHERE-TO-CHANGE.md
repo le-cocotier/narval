@@ -282,6 +282,7 @@ workflows are `.gitea/workflows/release-windows.yml` and `.github/workflows/rele
 | add a status-bar segment | `status_bar.c` or `(status-bar-add-segment ...)` from Lisp |
 | change completion ranking | `lspParseCompletion` in `lsp_ui.c` |
 | change when the server is told about edits | `lspSyncDebounceTick` in `lsp_client.c`, `LSP_SYNC_DEBOUNCE_MS` in `define.h` |
+| change the compile command clangd gets for a file | `compileCommandJson` and `compileDbFind` in `lsp_compile.c` |
 | change the M-x matching | `whichKeyCommandPick` in `which_key.c` |
 | change project detection | `hasMarker`, `project-add-marker` in `project.c` |
 | change what counts as an error location in build output | `compile_parse.c` (and its test, `test/test_compile.c`) |

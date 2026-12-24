@@ -44,7 +44,7 @@ on Linux, macOS and Windows.
 - **Build and task runner**: `CTRL-x C c` runs a build, a test run or any command in a pane below, for
   any language; errors are coloured and `CTRL-x n` / `N` (or ENTER) jump to them. Tasks come from
   make, meson, cmake, cargo, go, npm and pytest, or from the project's config.
-- **Projects**: per-project config, project search, query-replace across a project, a file finder.
+- **Projects**: per-project config (compile flags for clangd included), project search, query-replace across a project, a file finder.
 - **Daemon mode**: several terminal windows on one editor, a project per window.
 - **Terminal panes** that run full-screen programs, keyboard macros, mouse support, autosave and
   crash recovery, `describe-key` and friends.
@@ -156,6 +156,26 @@ is on PATH, narval asks to start it. To use your own install command, put it in 
 ```
 
 The os is `"linux"`, `"darwin"`, `"windows"`, `"unix"` (everything but Windows) or `"any"`.
+
+**Compile flags for clangd** are project settings, with no `.clangd` to write:
+
+```lisp
+;; <project>/.narval/init.lisp        CTRL-x p c opens it, CTRL-x p t (re)loads it
+(define COMPILE-FLAGS "-Iinclude -DDEBUG -std=c11")
+(define COMPILE-COMMANDS "out/debug")
+```
+
+- `COMPILE-FLAGS`: the flags, as on a command line, or a list with one string per argument.
+  Relative include paths start at the project's root. A first word that isn't a flag is the
+  compiler (`"arm-none-eabi-gcc -mthumb ..."`). In a project without a `compile_commands.json`
+  every C and C++ file gets them; with one, they are added to its commands.
+- `COMPILE-COMMANDS`: the directory (or file) of a `compile_commands.json` clangd doesn't find by
+  itself. It is only needed when that is neither the project's root nor its `build/`. The file is
+  read again whenever it changes.
+
+Both apply while clangd runs, as soon as the config is loaded, and nothing is written in the
+project. The command that *builds* the project is a setting too: `compile-command`, which
+`CTRL-x C c` offers.
 
 
 ## narval-gui: narval in its own window

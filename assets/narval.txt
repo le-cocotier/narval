@@ -1,4 +1,4 @@
-\                                              NARVAL - VERSION 4.3.0
+\                                              NARVAL - VERSION 4.3.1
 \\
   \\           **######**                      CTRL-x f       open a file
     \\      *##----------##**                  CTRL-p         find by name

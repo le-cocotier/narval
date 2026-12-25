@@ -128,7 +128,9 @@ packages/mylang/init.lisp
   `meson install` (`install_subdir('packages', ...)`); nothing to register in the build.
 * Only the **package manager** knows how to fetch packages from git. A package outside the repo is
   declared with `(use-package "name" "url" "tag")` in `personal-config`.
-* Syntax highlighting has **no built-in language**; if a language has no package, it has no colour.
+* Syntax highlighting has **no built-in language**: the colours come from Lisp. The bundled ones are all
+  in `packages/syntax`, loaded by default and by every language package (`(requires ... ("syntax"))` in its
+  `package.lisp`); it has no server and no keys. A language with neither has no colour.
 
 ## 6. Add a popup, a panel, or a read-only list buffer
 

@@ -154,54 +154,5 @@
 (map-key "j" nodejs-insert-log "user")
 
 ;; ─── Syntax highlighting ────────────────────────────────────────────────────
-;; One word list shared by every extension in the JS/TS family — the same
-;; way the LSP registration above treats them as one language underneath,
-;; even though each gets its own syntax-define-language call (one
-;; extension per call, same as lsp-server).
-
-(define nodejs-keywords
-  (list "if" "else" "while" "do" "for" "switch" "case" "default" "break"
-        "continue" "return" "function" "let" "const" "var" "class" "extends"
-        "implements" "interface" "type" "enum" "export" "import" "from" "as"
-        "new" "delete" "typeof" "instanceof" "in" "of" "try"
-        "catch" "finally" "throw" "async" "await" "yield" "super" "this"
-        "static" "readonly" "abstract" "namespace" "declare" "public"
-        "private" "protected"))
-
-(define nodejs-types
-  (list "string" "number" "boolean" "any" "void" "never" "unknown" "object"
-        "symbol" "bigint" "null" "undefined" "true" "false" "Array"
-        "Promise" "Record" "Partial" "Readonly"))
-
-(define (nodejs--add-keywords ext words)
-  (if (null? words)
-      #f
-      (begin
-        (syntax-add-keyword ext (car words))
-        (nodejs--add-keywords ext (cdr words)))))
-
-(define (nodejs--add-types ext words)
-  (if (null? words)
-      #f
-      (begin
-        (syntax-add-type ext (car words))
-        (nodejs--add-types ext (cdr words)))))
-
-;; "//" line comments, "/* */" block comments, and three quote styles — "
-;; and ' for plain strings, ` for template literals. Interpolation inside
-;; a template literal (${...}) isn't specially recognized: the highlighter
-;; treats the whole backtick-to-backtick span as one string, same
-;; simplification every other language's string handling here makes.
-(define (nodejs--register-syntax ext)
-  (syntax-define-language ext "//" "/*" "*/" "\"'`")
-  (nodejs--add-keywords ext nodejs-keywords)
-  (nodejs--add-types ext nodejs-types))
-
-(nodejs--register-syntax "js")
-(nodejs--register-syntax "mjs")
-(nodejs--register-syntax "cjs")
-(nodejs--register-syntax "jsx")
-(nodejs--register-syntax "ts")
-(nodejs--register-syntax "mts")
-(nodejs--register-syntax "cts")
-(nodejs--register-syntax "tsx")
+;; The colours for JavaScript and TypeScript come from the "syntax" package, which this one
+;; requires (package.lisp): it is on by default, with no server and no keys.

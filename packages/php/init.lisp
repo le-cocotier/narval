@@ -70,46 +70,5 @@
 (map-key "v" php-insert-var-dump "user")
 
 ;; ─── Syntax highlighting ────────────────────────────────────────────────────
-;; PHP had no syntax highlighting at all before this — the highlighter used
-;; to be hardcoded to C and nothing else. Registering it here, the same way
-;; the "c" package now registers its own keyword/type lists, is what lights
-;; up .php files: (syntax-define-language ...) declares the punctuation
-;; (comment/string syntax), then syntax-add-keyword/syntax-add-type build up
-;; the word list one call at a time.
-
-(define php-keywords
-  (list "if" "else" "elseif" "endif" "while" "endwhile" "do" "for" "endfor"
-        "foreach" "endforeach" "switch" "endswitch" "case" "default" "break"
-        "continue" "return" "function" "fn" "class" "interface" "trait"
-        "extends" "implements" "abstract" "final" "public" "private"
-        "protected" "static" "const" "new" "clone" "instanceof" "throw"
-        "try" "catch" "finally" "namespace" "use" "global" "echo" "print"
-        "require" "require_once" "include" "include_once" "match" "yield"
-        "and" "or" "xor" "isset" "unset" "empty" "list" "as"))
-
-(define php-types
-  (list "int" "float" "string" "bool" "array" "object" "callable" "iterable"
-        "void" "mixed" "never" "self" "parent" "null" "true" "false"))
-
-(define (php--add-keywords words)
-  (if (null? words)
-      #f
-      (begin
-        (syntax-add-keyword "php" (car words))
-        (php--add-keywords (cdr words)))))
-
-(define (php--add-types words)
-  (if (null? words)
-      #f
-      (begin
-        (syntax-add-type "php" (car words))
-        (php--add-types (cdr words)))))
-
-;; "//" line comments, "/* */" block comments (both real PHP — "# " is the
-;; other valid line-comment form, but this package's own CTRL-d toggle
-;; already standardized on "//", so highlighting matches that rather than
-;; recognizing a style the toggle itself never produces), both quote styles
-;; open a string.
-(syntax-define-language "php" "//" "/*" "*/" "\"'")
-(php--add-keywords php-keywords)
-(php--add-types php-types)
+;; The colours for PHP come from the "syntax" package, which this one
+;; requires (package.lisp): it is on by default, with no server and no keys.

@@ -127,6 +127,14 @@
 #define EXTENDED_KEYS_OFF_SEQ  "\x1b[>4;0m"
 #define EXTENDED_KEYS_SEQ_LEN  7
 
+// Bracketed paste: the terminal wraps what it pastes in ESC [ 200 ~ and
+// ESC [ 201 ~, so it is inserted as it is instead of being typed, which
+// indented it and closed its brackets. Sent with every frame like
+// MOUSE_ON_SEQ.
+#define BRACKETED_PASTE_ON_SEQ  "\x1b[?2004h"
+#define BRACKETED_PASTE_OFF_SEQ "\x1b[?2004l"
+#define BRACKETED_PASTE_SEQ_LEN 8
+
 #define BACKSPACE    127    // 0x7F (DEL byte many terminals send for Backspace)
 
 #define ABUF_INIT {NULL, 0, 0}

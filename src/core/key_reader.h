@@ -15,4 +15,14 @@
  */
 Utf8Char* readUtf8Char(void);
 
+/**
+ * @brief 1 when the key readUtf8Char() returned last is part of a paste.
+ */
+int keyReaderWasPasted(void);
+
+/**
+ * @brief 1 when more of the same paste is still to be read.
+ */
+int keyReaderPasteContinues(void);
+
 #endif // NARVAL_KEY_READER_H_

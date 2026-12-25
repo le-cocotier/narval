@@ -35,6 +35,7 @@ void die(const char* s)
 {
     os_term_write(MOUSE_OFF_SEQ, MOUSE_SEQ_LEN);
     os_term_write(EXTENDED_KEYS_OFF_SEQ, EXTENDED_KEYS_SEQ_LEN);
+    os_term_write(BRACKETED_PASTE_OFF_SEQ, BRACKETED_PASTE_SEQ_LEN);
     os_term_write("\x1b[2J", 4);
     os_term_write(CURSOR_TOP_LEFT, 3);
     os_term_leave_raw();
@@ -62,6 +63,7 @@ void terminalRestore(void)
         return;
     os_term_write(MOUSE_OFF_SEQ, MOUSE_SEQ_LEN);
     os_term_write(EXTENDED_KEYS_OFF_SEQ, EXTENDED_KEYS_SEQ_LEN);
+    os_term_write(BRACKETED_PASTE_OFF_SEQ, BRACKETED_PASTE_SEQ_LEN);
     os_term_write("\x1b[0m", 4);   // reset colors/attributes
     os_term_write("\x1b[2J", 4);   // clear screen
     os_term_write(CURSOR_TOP_LEFT, 3);
@@ -424,6 +426,8 @@ void keyCanonicalName(const char *name, char *out, const size_t size)
     snprintf(out, size, "%s", keyToString(&key));
 }
 
+static int s_key_pasted; // the key editorReadKey() returned last
+
 /**
  * @note Memory allocated for the return char
  */
@@ -432,14 +436,25 @@ Utf8Char * editorReadKey()
     Utf8Char* c;
 
     // A macro being replayed comes first, then the terminal.
-    c = macroNextReplayedKey();
+    c = macroNextReplayedKey(&s_key_pasted);
     if (c)
         return c;
     c = readUtf8Char();
+    s_key_pasted = keyReaderWasPasted();
     // Not mouse reports: replayed, they'd act wherever the pointer is then.
-    if (c->length != 1 || !IS_MOUSE_KEY(c->character[0]))
-        macroRecordKey(c);
+    if (s_key_pasted || c->length != 1 || !IS_MOUSE_KEY(c->character[0]))
+        macroRecordKey(c, s_key_pasted);
     return c;
+}
+
+int editorKeyWasPasted(void)
+{
+    return s_key_pasted;
+}
+
+int editorPasteContinues(void)
+{
+    return macroNextKeyIsPasted() || keyReaderPasteContinues();
 }
 
 int getWindowSize(int* rows, int* cols)

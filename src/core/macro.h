@@ -20,8 +20,9 @@ int macroIsRecording(void);
 void macroNoteKeySequenceStart(void);
 // editorReadKey()'s side: the next replayed key, if one is pending (NULL
 // otherwise), and recording what was read from the terminal.
-Utf8Char *macroNextReplayedKey(void);
-void macroRecordKey(const Utf8Char *key);
+Utf8Char *macroNextReplayedKey(int *pasted);
+int macroNextKeyIsPasted(void);
+void macroRecordKey(const Utf8Char *key, int pasted);
 // Frees the recorded keys (at exit).
 void macroFree(void);
 

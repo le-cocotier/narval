@@ -341,7 +341,10 @@ static void pasteClipboard(void)
                 continue;
             out[n++] = text[i] == '\n' ? '\r' : text[i];
         }
+        // Bracketed, so it is inserted as it is.
+        queueBytes("\x1b[200~", 6);
         queueBytes(out, n);
+        queueBytes("\x1b[201~", 6);
         gfree(out);
     }
     SDL_free(text);

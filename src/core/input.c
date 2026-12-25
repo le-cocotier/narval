@@ -790,6 +790,62 @@ static void maybeRequestSignatureHelp(struct buffer_t *buf, const Utf8Char *key)
 }
 
 /**
+ * @brief Inserts a paste that starts with `first` into `buf`, all of it at
+ * once: as it is (no key binding, indentation or closing bracket) and
+ * undone in one step.
+ */
+static void insertPaste(struct buffer_t *buf, const Utf8Char *first) {
+  Utf8Char key = *first;
+  Utf8Char *next;
+  char *text = NULL;
+  char *grown;
+  size_t len = 0;
+  size_t cap = 0;
+  int after_cr = 0;
+
+  for (;;) {
+    if (len + sizeof(key.character) + 1 > cap) {
+      cap = cap ? cap * 2 : 256;
+      grown = grealloc(text, cap);
+      if (!grown)
+        break;
+      text = grown;
+    }
+    // A terminal sends Enter's CR for a line break; CRLF is one too.
+    if (key.length == 1 && key.character[0] == '\r')
+      text[len++] = '\n';
+    else if (key.character[0] != 0 &&
+             !(after_cr && key.length == 1 && key.character[0] == '\n')) {
+      memcpy(text + len, key.character, (size_t)key.length);
+      len += (size_t)key.length;
+    }
+    after_cr = key.length == 1 && key.character[0] == '\r';
+    if (!editorPasteContinues())
+      break;
+    next = editorReadKey();
+    key = *next;
+    gfree(next);
+  }
+  if (!text)
+    return;
+  text[len] = '\0';
+
+  E.lsp_completion.visible = 0;
+  E.lsp_info.visible = 0;
+  lspCancelScheduledCompletion();
+  wordCompletionCancel();
+  if (buf->state == READ_ONLY) {
+    bufferInsertChar(&key); // changes nothing, says why
+  } else {
+    snippetReplaceSelection(buf);
+    bufferInsertText(buf, text);
+    buf->b_has_changed = 1;
+    E.quit_times_buffer = E.constantes.QUIT_TIMES;
+  }
+  gfree(text);
+}
+
+/**
  * @brief Processes a single keypress from the user
  * @details Reads a key, checks if it matches any registered keybinding,
  * and either executes the bound command or inserts the character. Resets
@@ -849,6 +905,16 @@ void editorProcessKeypress() {
 
   active = splitScreenGetActivePane();
   buf = bufferFindById(active->buffer_id);
+
+  // A paste goes in whole. Prompts and popups read it key by key, like
+  // typing, and a terminal pane's program gets it that way below.
+  if (editorKeyWasPasted() && buf && buf->type != TERMINAL_BUFF) {
+    if (E.prefix_state != 0 && !E.prefix[E.prefix_state].sticky)
+      E.prefix_state = 0;
+    insertPaste(buf, c);
+    gfree(c);
+    return;
+  }
 
   // The completion popup: the server's items, the project's words, or both.
   // A popup of words alone hasn't been picked from yet (selected is -1):

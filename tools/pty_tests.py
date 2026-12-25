@@ -3299,6 +3299,56 @@ def smart_delimiters(binary, repo):
         assert out == saved, (typed, out)
 
 
+def pasted(text):
+    """`text` as a terminal sends a paste in bracketed paste mode."""
+    return '\x1b[200~' + text + '\x1b[201~'
+
+
+def bracketed_paste(binary, repo):
+    """A paste goes in as it is, with no indentation or closing bracket
+    added, and is undone in one step; typing goes on as before after it."""
+    code = 'int f(void) {\n  if (x) {\n\tg("it\'s", \'[\', "\u00e9");\n  }\n}\n'
+    # A terminal sends CR for a line break; CRLF comes from some clipboards.
+    for name, newline in (('a.c', '\r'), ('b.c', '\r\n'), ('c.c', '\n')):
+        out = edit_and_save(binary, repo, name, b'',
+                            pasted(code[:-1].replace('\n', newline)))
+        assert out == code.encode(), (newline, out)
+    out = edit_and_save(binary, repo, 'd.c', b'', 'a', pasted('(\r  '), 'b(')
+    assert out == b'a(\n  b()\n', out
+    out = edit_and_save(binary, repo, 'e.c', b'kept\n', pasted(code), CTRL_X, 'u')
+    assert out == b'kept\n', out
+    out = edit_and_save(binary, repo, 'f.c', b'', pasted(''), 'x')
+    assert out == b'x\n', out
+
+    with Narval(binary, repo) as ed:
+        for name in ('g.c', 'other.c'):
+            with open(ed.path(name), 'wb') as f:
+                f.write(b'')
+        ed.start('g.c')
+        ed.wait_for('g.c')
+        assert b'\x1b[?2004h' in ed.output
+        # Cut in two on the way (a slow connection), end marker included.
+        for part in ('\x1b[200~if (a) {\r', '  b;\r}', '\x1b[20', '1~'):
+            ed.write(part)
+            ed.pump(0.4)
+        # Recorded in a macro, a paste is still a paste when replayed.
+        ed.keys(CTRL_X, '(', pasted('\r(y'), CTRL_X, ')', CTRL_X, 'x', delay=0.3)
+        ed.keys(CTRL_X, '\x13', delay=0.3)
+        ed.wait_for('File saved')
+        with open(ed.path('g.c'), 'rb') as f:
+            out = f.read()
+        assert out == b'if (a) {\n  b;\n}\n(y\n(y\n', out
+        # A prompt takes it as typed text.
+        ed.keys(CTRL_X, 'f', pasted('other.c'), '\r', delay=0.3)
+        ed.wait_for('other.c')
+        # A terminal pane's program gets the bytes.
+        open_terminal(ed)
+        ed.write(pasted('echo pas""ted-it\r'))
+        ed.wait_for('pasted-it')
+        ed.quit()
+        assert b'\x1b[?2004l' in ed.output
+
+
 def control_characters(binary, repo):
     """Control characters in a file are drawn as pictures: they don't reach
     the terminal, which would obey them."""
@@ -3506,6 +3556,7 @@ TESTS = [
     ('tab-columns', tab_columns),
     ('tab-indentation', tab_indentation),
     ('smart-delimiters', smart_delimiters),
+    ('bracketed-paste', bracketed_paste),
     ('control-characters', control_characters),
     ('word-backward', word_backward),
     ('lisp-errors-reported', lisp_errors_reported),

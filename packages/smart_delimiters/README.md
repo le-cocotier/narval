@@ -25,7 +25,7 @@ Then add the following line to your init file.
 
 ## Quotes
 
-A quote key types a single quote after a letter, a digit, `_` or an escaping `\` (so `it's` stays as typed), and steps over the same quote when it is already under the cursor. Elsewhere it inserts the pair.
+A quote key types a single quote after an escaping `\`, and steps over the same quote when it is already under the cursor. `'` also types a single quote after a letter, a digit or `_`, so `it's` stays as typed. Elsewhere the key inserts the pair.
 
 ## Binding
 

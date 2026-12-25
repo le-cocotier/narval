@@ -3275,6 +3275,8 @@ def smart_delimiters(binary, repo):
         ("x = 'a' + 1", "x = 'a' + 1"),
         ('x = "a" + 1', 'x = "a" + 1'),
         ('""x', '""x'),
+        ('f"', 'f""'),
+        ('f"a"', 'f"a"'),
         ("it's", "it's"),
         ("\u00e9t\u00e9's", "\u00e9t\u00e9's"),
         ('"say \\"hi\\"" x', '"say \\"hi\\"" x'),

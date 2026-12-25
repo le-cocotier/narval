@@ -55,14 +55,16 @@
   (and (string=? (smart-delimiters--char-at (- col 1)) "\\")
        (not (smart-delimiters--escaped? (- col 1)))))
 
-;; Escaped: the quote alone. Before the same quote: step over it. After a
-;; word (the apostrophe of "it's"): the quote alone. Elsewhere: the pair.
+;; Escaped: the quote alone. Before the same quote: step over it. A "'"
+;; after a word (the apostrophe of "it's"): the quote alone. Elsewhere,
+;; '"' after a word included (f"...", L"..."): the pair.
 (define (smart-delimiters--quote q)
   (cond ((smart-delimiters--escaped? (cursor-col))
          (editor-insert-char q))
         ((string=? (smart-delimiters--char-at (cursor-col)) q)
          (move-cursor "right"))
-        ((smart-delimiters--word? (smart-delimiters--char-at (- (cursor-col) 1)))
+        ((and (string=? q "'")
+              (smart-delimiters--word? (smart-delimiters--char-at (- (cursor-col) 1))))
          (editor-insert-char q))
         (else (begin
                 (editor-insert-char q)

@@ -92,6 +92,10 @@ static void testLists(void) {
 }
 
 static void testSort(void) {
+  // Booleans are eq? to each other wherever they were made.
+  checkEval("(eq? (string<? \"a\" \"b\") (string<? \"c\" \"d\"))", "#t");
+  checkEval("(eq? (string<? \"b\" \"a\") (null? '(1)))", "#t");
+  checkEval("(eq? (string-ref \"ab\" 0) (string-ref \"ca\" 1))", "#t");
   checkEval("(sort '(3 1 2 5 4) <)", "(1 2 3 4 5)");
   checkEval("(sort '() <)", "NIL");
   checkEval("(sort (list \"pear\" \"apple\" \"fig\") string<?)",

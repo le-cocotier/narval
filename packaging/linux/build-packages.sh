@@ -16,6 +16,9 @@
 # .gitea/workflows/release-windows.yml on every v* tag, once per architecture.
 
 set -euo pipefail
+# The modes of what is packaged: dpkg-deb refuses a DEBIAN/ that is 777, and
+# a CI container can run its steps with umask 0.
+umask 022
 
 VERSION="${1:?usage: $0 VERSION [OUTDIR]}"
 VERSION="${VERSION#v}"

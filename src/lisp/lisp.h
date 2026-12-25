@@ -776,7 +776,9 @@ Lisp lisp_parse_int(const char *string) {
 }
 
 Lisp lisp_make_bool(int t) {
-  LispVal val;
+  // The whole union, not only char_val: lisp_eq compares ptr_val, which is
+  // wider, and would see whatever the other bytes held.
+  LispVal val = {.ptr_val = NULL};
   val.char_val = t;
   return (Lisp){val, LISP_BOOL};
 }
@@ -1297,6 +1299,7 @@ Lisp lisp_substring(Lisp s, int start, int end, LispContext ctx) {
 Lisp lisp_make_char(int c) {
   Lisp l;
   l.type = LISP_CHAR;
+  l.val.ptr_val = NULL; // as in lisp_make_bool
   l.val.char_val = c;
   return l;
 }

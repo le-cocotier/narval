@@ -2324,7 +2324,7 @@ def lsp_highlight_range(binary, repo):
         assert ranges and ranges[0][0] == '0' and 12 <= int(ranges[0][1]) < 100, ranges
         # Far below what was asked for: the cursor goes there, the view follows.
         ed.write('\x1b[B' * 250)
-        wait_cells(ed, lambda: bool(word_cells(ed, 'foo 25')) and all(
+        wait_cells(ed, lambda: bool(word_cells(ed, 'foo 250')) and all(
             coloured(cells[:3], fg=HL_FUNCTION) for cells in word_cells(ed, 'foo 2')),
             'the rows after the scroll coloured')
         with open(ed.path('ls.log')) as f:
@@ -2495,7 +2495,7 @@ def compile_command(ed, command):
 
 
 COMPILE_MAKE = 'all:\n\tcc -Wall -c src/main.c -o main.o\n\tcc -Wall -c src/util.c -o util.o\n'
-COMPILE_MAIN = '#include <stdio.h>\nint main(void) {\n\tint x = ;\n\treturn y;\n}\n'
+COMPILE_MAIN = '#include <stdio.h>\nint main(void) {\n\tint x = ;\n\treturn x + y;\n}\n'
 
 
 def compile_status(ed):
@@ -2534,43 +2534,44 @@ def compile_errors(binary, repo):
         assert '[2 panes]' in ''.join(ed.text()), ed.text()
         # The focus stayed in the file.
         assert compile_status(ed) == (1, 1), ed.text()
-        # The next error, with its message in the status line.
+        # The next error, with its message in the status line. Not its number:
+        # gcc's notes, which n skips, count in it, and clang prints none here.
         ed.keys(CTRL_X, 'n', delay=0.4)
-        ed.wait_for('[1/4] src/main.c:3:')
+        ed.wait_for('] src/main.c:3:')
         assert compile_status(ed)[0] == 3, ed.text()
         ed.keys(CTRL_X, 'n', delay=0.4)
-        ed.wait_for('[2/4] src/main.c:4:')
+        ed.wait_for('] src/main.c:4:')
         assert compile_status(ed)[0] == 4, ed.text()
         # util.c is not open: loading it must not move what was recorded.
         ed.keys(CTRL_X, 'n', delay=0.6)
-        ed.wait_for('[3/4] src/util.c:2:')
+        ed.wait_for('] src/util.c:2:')
         assert compile_status(ed)[0] == 2, ed.text()
         assert 'util.c' in ''.join(ed.text()[-4:]), ed.text()
         ed.keys(CTRL_X, 'n', delay=0.4)
-        ed.wait_for('[4/4] src/util.c:5:')
+        ed.wait_for('] src/util.c:5:')
         assert compile_status(ed)[0] == 5, ed.text()
         ed.keys(CTRL_X, 'n', delay=0.4)
-        ed.wait_for('[1/4] (wrapped)')
+        ed.wait_for('(wrapped) src/main.c:3:')
         assert compile_status(ed)[0] == 3, ed.text()
         assert 'main.c' in ''.join(ed.text()[-4:]), ed.text()
         ed.keys(CTRL_X, 'N', delay=0.4)
-        ed.wait_for('[4/4] (wrapped)')
+        ed.wait_for('(wrapped) src/util.c:5:')
         # Two lines in front of main.c's errors: they follow.
         ed.keys(CTRL_X, 'n', delay=0.4)
-        ed.wait_for('[1/4] (wrapped)')
+        ed.wait_for('(wrapped) src/main.c:3:')
         ed.keys(*([UP] * 6), '\x01', '\r', '\r', delay=0.3)  # top of the file, two new lines
         ed.keys(CTRL_X, 'n', delay=0.4)
-        ed.wait_for('[2/4] src/main.c:4:')
+        ed.wait_for('] src/main.c:4:')
         assert compile_status(ed)[0] == 6, ed.text()
         ed.keys(CTRL_X, 'N', delay=0.4)
-        ed.wait_for('[1/4] src/main.c:3:')
+        ed.wait_for('] src/main.c:3:')
         assert compile_status(ed)[0] == 5, ed.text()
         # CTRL-x C b goes into the output: n there keeps the focus, ENTER
         # opens the file.
         ed.keys(CTRL_X, 'C', 'b', delay=0.4)
         assert '*compilation*' in next(r for r in ed.text() if ' Ln ' in r), ed.text()
         ed.keys('n', delay=0.4)
-        ed.wait_for('[2/4]')
+        ed.wait_for('] src/main.c:4:')
         assert '*compilation*' in next(r for r in ed.text() if ' Ln ' in r), ed.text()
         ed.keys('\r', delay=0.4)
         status = next(r for r in ed.text() if ' Ln ' in r)

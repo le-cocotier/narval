@@ -1101,6 +1101,14 @@ int bufferUsesTabs(const struct buffer_t *buf) {
   return uses;
 }
 
+/**
+ * @brief Typing in a read-only buffer changes nothing: say why. The start
+ * screen is one, so this is the first thing many people try.
+ */
+static void sayReadOnly(void) {
+  editorSetStatusMessage("This buffer is read-only. CTRL-x f opens a file to edit.");
+}
+
 void bufferInsertChar(Utf8Char *character) {
   EditorPane *active = splitScreenGetActivePane();
   struct buffer_t *buf = bufferFindById(active->buffer_id);
@@ -1120,8 +1128,12 @@ void bufferInsertChar(Utf8Char *character) {
   // directly, regardless of which prefix let the call through.
   // A read-only buffer's rows don't take the character either: moving on as
   // if they had left the cursor past the end of the line.
-  if (!buf || buf->type == TERMINAL_BUFF || buf->state == READ_ONLY)
+  if (!buf || buf->type == TERMINAL_BUFF)
     return;
+  if (buf->state == READ_ONLY) {
+    sayReadOnly();
+    return;
+  }
   snippetReplaceSelection(buf); // typing over a selected snippet placeholder replaces it
   if (buf->y == buf->numrows) {
     END_OF_STRING(end_string);
@@ -1144,8 +1156,12 @@ void bufferDelChar(void) {
   int prev_char_count;
 
   // See bufferInsertChar()'s comments — same reasoning, same risks.
-  if (!buf || buf->type == TERMINAL_BUFF || buf->state == READ_ONLY)
+  if (!buf || buf->type == TERMINAL_BUFF)
     return;
+  if (buf->state == READ_ONLY) {
+    sayReadOnly();
+    return;
+  }
 
   // BACKSPACE on a selected snippet placeholder deletes the placeholder.
   if (snippetReplaceSelection(buf))
@@ -1196,8 +1212,12 @@ void bufferInsertNewLine(void) {
   // read-only file buffer (ENTER isn't a destructive edit to undo), but
   // an EXPLORER_BUFF's rows are meant to be set only by Lisp
   // (editor-scratch-set-lines), never mutated from the keyboard.
-  if (!buf || buf->state == READ_ONLY)
+  if (!buf)
     return;
+  if (buf->state == READ_ONLY) {
+    sayReadOnly();
+    return;
+  }
   // TERMINAL_BUFF is READ_AND_WRITE (the shell writes to it constantly),
   // so the check above doesn't cover it — see bufferInsertChar()'s
   // comment for why splitting a terminal's row here is a real

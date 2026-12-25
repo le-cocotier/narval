@@ -1,22 +1,19 @@
-                         //
-        **####**       ///
-     *#----------#*  ///
-   *#--------------#//
-  #------------@-----#
- #--------------------#        NARVAL - VERSION 4.3.0
- #-------------      #*        An editor you set up in Lisp
- #------------     #*
- *#----------     #   #*       This screen is read-only:
-  *#---------     #*  ##=##*   open a file to start typing.
-    *#--------     *##====*
-       **#########***
-
- Files                              Moving around
- CTRL-x f        open a file        CTRL-x b        switch buffer
- CTRL-p          find by name       CTRL-x o        next pane
- CTRL-x CTRL-s   save               CTRL-x s        search the project
- CTRL-x CTRL-c   leave              CTRL-x t        open a terminal
-
- Help                               Settings
- ALT-x           run a command      CTRL-x c c      edit init.lisp
- CTRL-x h b      list every key     CTRL-x c r      reload it
+\                                              NARVAL - VERSION 4.3.0
+\\
+  \\           **######**                      CTRL-x f       open a file
+    \\      *##----------##**                  CTRL-p         find by name
+     \\    #-----------------##*               CTRL-x CTRL-s  save
+      \\\ #---------==----------##*            CTRL-x CTRL-c  leave
+       \\\#---------@*-------------##
+         \\\-------------------------#*        CTRL-x b       buffers
+         *==--+=---==---------=--------*       CTRL-x o       next pane
+          *#--------------------===----#       CTRL-x s       search files
+            **#===-------==--------=---#       CTRL-x t       terminal
+               *++=-------==-===-==+---#
+               *--===############------#       ALT-x          run command
+                *###*            *+-----#*     CTRL-x h b     list keys
+                                 #--------##   CTRL-x c c     settings
+                               *#----==-----#* CTRL-x c r     reload them
+                              #---##***##----#
+                              ****       ***** Read-only: open a file to
+                                               start typing.

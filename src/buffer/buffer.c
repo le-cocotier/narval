@@ -225,6 +225,86 @@ int bufferSetPath(struct buffer_t *buf, const char *path) {
   return 0;
 }
 
+static int compareDirEntries(const void *a, const void *b) {
+  const OsDirEntry *x = a;
+  const OsDirEntry *y = b;
+  if (x->is_dir != y->is_dir)
+    return y->is_dir - x->is_dir; // folders first
+  return strcmp(x->name, y->name);
+}
+
+/**
+ * @brief What opening a folder as if it were a file does instead
+ * @details `narval some-folder`, CTRL-x CTRL-f on a folder and the file
+ * finder all end in bufferCreate(); reading a folder as text gave an empty
+ * buffer named after it that saved to nothing. It shows the folder's
+ * entries instead: in the dired package (CTRL-x d) when it is loaded, where
+ * ENTER opens the entry under the cursor, else in a read-only listing of
+ * names (folders first, with a trailing slash).
+ * @return the id of the buffer that shows the folder in the active pane
+ */
+static int bufferShowDirectory(const char *path) {
+  int present = 0;
+  int n = 0;
+  int i;
+  int len;
+  int id;
+  OsDirEntry *entries;
+  LispError error = LISP_ERROR_NONE;
+  Lisp open_dir;
+  Lisp call;
+  Utf8Char *title;
+  Utf8Char *line;
+  struct buffer_t *buf;
+  char *text;
+  EditorPane *active;
+
+  open_dir = lisp_env_lookup(lisp_env(E.ctx), lisp_make_symbol("dired-open", E.ctx), &present);
+  if (present && lisp_type(open_dir) == LISP_LAMBDA) {
+    call = lisp_cons(lisp_make_string2(path, E.ctx), lisp_null(), E.ctx);
+    lisp_apply(open_dir, call, &error, E.ctx);
+    if (error == LISP_ERROR_NONE)
+      return splitScreenGetActivePane()->buffer_id;
+    editorSetStatusMessage("dired-open failed: %s", lisp_error_string(error));
+  }
+
+  entries = os_list_dir(path, &n);
+  if (!entries) {
+    editorSetStatusMessage("Error: cannot read the folder %s", path);
+    return -1;
+  }
+  qsort(entries, (size_t)n, sizeof(*entries), compareDirEntries);
+  text = utilFormat("%s/", path);
+  title = stringToUtf8((unsigned char *)text);
+  gfree(text);
+  id = bufferCreate(title, READ_ONLY, EXPLORER_BUFF);
+  gfree(title);
+  buf = id >= 0 ? bufferFindById(id) : NULL;
+  if (buf) {
+    for (i = 0; i < buf->numrows; i++)
+      bufferFreeRow(&buf->row[i]);
+    gfree(buf->row);
+    buf->row = NULL;
+    buf->numrows = 0;
+    buf->x = buf->y = 0;
+    for (i = 0; i < n; i++) {
+      text = utilFormat("%s%s", entries[i].name, entries[i].is_dir ? "/" : "");
+      line = stringToUtf8((unsigned char *)text);
+      gfree(text);
+      len = utf8StringLen(line) - 1; // counts the terminator too
+      bufferInsertRow(buf, buf->numrows, line, len);
+      gfree(line);
+    }
+    buf->dirty = 0;
+    active = splitScreenGetActivePane();
+    active->buffer_id = id;
+    bufferSwitch(id);
+    E.prefix_state = 0; // not the explorer's keys: nothing here to act on
+  }
+  os_free_dir(entries, n);
+  return id;
+}
+
 /**
  * @brief Creates a new buffer for a file or terminal
  * @details Allocates buffer slot, loads file content (file buffers only),
@@ -249,12 +329,24 @@ int bufferCreate(const Utf8Char *path, enum bufferStatus_e state,
   char *fullname_str;
   Lisp hook_args;
   EditorPane *active;
+  OsFileInfo info;
   struct prefix_t prefix;
   struct buffer_t *old_next;
   appDebug("Creating new buffer");
 
   filename = NULL;
   string_filename = NULL;
+
+  if (type == FILE_BUFF && path) {
+    path_str = (char *)utf8ToString(path);
+    existing_id = path_str && path_str[0] && os_file_info(path_str, &info) == 0 && info.is_dir;
+    if (existing_id) {
+      existing_id = bufferShowDirectory(path_str);
+      gfree(path_str);
+      return existing_id;
+    }
+    gfree(path_str);
+  }
 
   if (type == FILE_BUFF) {
     last_slash = lastSlashUtf8(path);

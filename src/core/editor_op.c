@@ -35,6 +35,7 @@
 #include "ui/split_screen.h"
 #include "core/terminal.h"
 #include "base/utf8.h"
+#include "base/utils.h"
 
 extern EditorConfig E;
 
@@ -152,15 +153,40 @@ int editorMoveCursor(const int key) {
   return 1;
 }
 
+// What was cut or copied last, kept here as well: over SSH or without a
+// clipboard tool (xclip, wl-clipboard) the system clipboard takes nothing,
+// and CTRL-k then CTRL-y lost the text.
+static char *s_kill;         // galloc'd, NULL until something is cut
+static int s_kill_only;      // the system clipboard refused it
+static char *s_stale_system; // what the system clipboard held then
+
 // The system clipboard (os_clipboard_*), as galloc'd text the callers
 // gfree(). Line endings are LF on our side whatever the platform uses.
+// narval's own copy stands in when the system has nothing to give, or still
+// holds what it did before it refused the last cut.
 char *editorGetClipboard(void) {
-  return os_clipboard_get();
+  char *text = os_clipboard_get();
+  if (!s_kill)
+    return text;
+  if (text && text[0] &&
+      (!s_kill_only || !s_stale_system || strcmp(text, s_stale_system) != 0))
+    return text;
+  gfree(text);
+  return utilStrdup(s_kill);
 }
 
 void editorSetClipboard(const char *text, const int len) {
-  if (text && len > 0)
-    os_clipboard_set(text, (size_t)len);
+  if (!text || len <= 0)
+    return;
+  gfree(s_kill);
+  s_kill = galloc((size_t)len + 1);
+  if (s_kill) {
+    memcpy(s_kill, text, (size_t)len);
+    s_kill[len] = '\0';
+  }
+  s_kill_only = os_clipboard_set(text, (size_t)len) != 0;
+  gfree(s_stale_system);
+  s_stale_system = s_kill_only ? os_clipboard_get() : NULL;
 }
 
 void editorWatchStreams(RunLoopWatch *w, OsStream **streams, int *n_streams,

@@ -3349,6 +3349,42 @@ def bracketed_paste(binary, repo):
         assert b'\x1b[?2004l' in ed.output
 
 
+def clipboard_without_tool(binary, repo):
+    """CTRL-y brings a cut back when the clipboard tool fails (over SSH) and
+    when it holds nothing new; a working system clipboard still wins. The
+    tools here are stand-ins: the real clipboard isn't touched."""
+    tools = ('pbcopy', 'pbpaste', 'xclip', 'wl-copy', 'wl-paste')
+    broken = dict((name, 'exit 1') for name in tools)
+    # Refuses what is copied to it, but still gives what it held before.
+    stale = dict(broken, pbpaste='printf old', xclip='case "$*" in *-o) printf old;; *) exit 1;; esac')
+    # Takes what is copied, but another program's copy is in it by now.
+    working = dict((name, 'cat >/dev/null') for name in tools)
+    working.update(pbpaste='printf other', xclip='case "$*" in *-o) printf other;; *) cat >/dev/null;; esac')
+    for scripts, expected in ((broken, b'hello\n'), (stale, b'hello\n'),
+                              (working, b'other\n')):
+        with Narval(binary, repo) as ed:
+            bin_dir = ed.path('bin')
+            os.mkdir(bin_dir)
+            for name, script in scripts.items():
+                with open(os.path.join(bin_dir, name), 'w') as f:
+                    f.write('#!/bin/sh\n' + script + '\n')
+                os.chmod(os.path.join(bin_dir, name), 0o755)
+            ed.extra_env = {'PATH': bin_dir + os.pathsep + os.environ['PATH'],
+                            'WAYLAND_DISPLAY': ''}
+            with open(ed.path('a.txt'), 'wb') as f:
+                f.write(b'hello\n')
+            ed.start('a.txt')
+            ed.wait_for('hello')
+            ed.keys('\x0b', delay=0.5)    # CTRL-k
+            ed.keys('\x19', delay=0.5)    # CTRL-y
+            ed.keys(CTRL_X, '\x13', delay=0.3)
+            ed.wait_for('File saved')
+            with open(ed.path('a.txt'), 'rb') as f:
+                out = f.read()
+            ed.quit()
+        assert out == expected, (scripts, out)
+
+
 def control_characters(binary, repo):
     """Control characters in a file are drawn as pictures: they don't reach
     the terminal, which would obey them."""
@@ -3557,6 +3593,7 @@ TESTS = [
     ('tab-indentation', tab_indentation),
     ('smart-delimiters', smart_delimiters),
     ('bracketed-paste', bracketed_paste),
+    ('clipboard-without-tool', clipboard_without_tool),
     ('control-characters', control_characters),
     ('word-backward', word_backward),
     ('lisp-errors-reported', lisp_errors_reported),

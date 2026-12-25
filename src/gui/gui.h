@@ -35,6 +35,9 @@ void guiConfigure(void);
 // applied, `mods` KEY_MOD_* bits (define.h).
 int guiKeyBytes(unsigned int keycode, unsigned int shifted, int mods, char *out, size_t size);
 
+// Both Option keys are Meta (the default on a Mac), or only the left one.
+void guiSetOptionIsMeta(int on);
+
 // Tests: draws the grid now, and the colour (0xRRGGBB) of the pixel at
 // the middle of cell (`row`, `col`), -1 if it can't be read.
 long guiCellPixel(int row, int col);

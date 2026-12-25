@@ -25,6 +25,7 @@
 #include "base/debug_log.h"
 #include "base/define.h"
 #include "core/editor_op.h"
+#include "core/input.h"
 #include "base/galloc.h"
 #include "lisp/lisp.h"
 #include "os/os.h"
@@ -216,6 +217,69 @@ static unsigned char specialKey(const unsigned int keycode)
     return 0;
 }
 
+// Both Option keys are Meta (ALT-x), as the Mac's Terminal.app and iTerm2
+// can be set to (guiOpen() turns it on there). Elsewhere only the left Alt
+// is, the right one being AltGr.
+static int optionIsMeta = 0;
+
+void guiSetOptionIsMeta(const int on)
+{
+    optionIsMeta = on;
+}
+
+// Whether `key` (ALT-x) runs something now: bound under the prefix that is
+// pending, or under every one.
+static int keyIsBound(const Utf8Char *key)
+{
+    const char *name = keyToString(key);
+    int i;
+
+    for (i = 0; i < E.number_of_keybinds; ++i)
+    {
+        if (strcmp(name, E.key_binds[i].key_sequence) != 0)
+            continue;
+        if (E.key_binds[i].prefix_id == starPrefixId() ||
+            E.key_binds[i].prefix_id == E.prefix_state)
+            return 1;
+    }
+    return 0;
+}
+
+// An Option+key that is no shortcut: nothing is bound to ALT-key, so what
+// the key types (Option+( is "{" on a French Mac) is typed. Left to the
+// text input, as a key press with no modifier is. A terminal pane takes
+// ALT-letter for its shell (readline's M-b, M-f, M-d) whatever is bound.
+static int altTypesText(const unsigned int keycode, const unsigned int shifted, int mods)
+{
+    const struct buffer_t *buf;
+    const EditorPane *pane;
+    unsigned char base;
+    Utf8Char key, fallback;
+
+    if (specialKey(keycode) || (mods & KEY_MOD_CTRL) || keycode <= ' ' || keycode >= 0x7F)
+        return 0;
+    base = (unsigned char) keycode;
+    if (base >= 'A' && base <= 'Z')
+        base = (unsigned char) (base | 0x20);
+    if (!(base >= 'a' && base <= 'z') && (mods & KEY_MOD_SHIFT))
+    {
+        if (shifted >= ' ' && shifted < 0x7F)
+            base = (unsigned char) shifted;
+        mods &= ~KEY_MOD_SHIFT;
+    }
+    keyMake(&key, mods, base);
+    if (!IS_MOD_KEY(&key) || keyIsBound(&key))
+        return 0;
+    // ALT-f and ALT-b act as ALT-ARROW-RIGHT and LEFT when those are bound.
+    if (keyFallback(&key, &fallback) && IS_MOD_KEY(&fallback) && keyIsBound(&fallback))
+        return 0;
+    pane = splitScreenGetActivePane();
+    buf = pane ? bufferFindById(pane->buffer_id) : NULL;
+    if (buf && buf->type == TERMINAL_BUFF && base >= 'a' && base <= 'z' && !(mods & KEY_MOD_SHIFT))
+        return 0;
+    return 1;
+}
+
 int guiKeyBytes(const unsigned int keycode, const unsigned int shifted, int mods, char *out,
                 const size_t size)
 {
@@ -386,12 +450,20 @@ static void handleKeyDown(const SDL_KeyboardEvent *k)
         mods |= KEY_MOD_SHIFT;
     if (k->mod & SDL_KMOD_CTRL)
         mods |= KEY_MOD_CTRL;
-    // Left Alt (Option) is Meta; right Alt types characters (AltGr, and
-    // Option+e for é on a Mac). AltGr also holds Ctrl on Windows.
+    // Left Alt is Meta; right Alt types characters (AltGr). AltGr also
+    // holds Ctrl on Windows. On a Mac both Option keys are Meta, and an
+    // Option combination nothing is bound to types its character.
     if (k->mod & SDL_KMOD_LALT)
         mods |= KEY_MOD_ALT;
     if (k->mod & SDL_KMOD_RALT)
-        mods &= ~KEY_MOD_CTRL;
+    {
+        if (optionIsMeta)
+            mods |= KEY_MOD_ALT;
+        else
+            mods &= ~KEY_MOD_CTRL;
+    }
+    if (optionIsMeta && (mods & KEY_MOD_ALT) && altTypesText(keycode, shifted, mods))
+        return;
     n = guiKeyBytes(keycode, shifted, mods, bytes, sizeof(bytes));
     if (n > 0)
     {
@@ -1946,6 +2018,7 @@ static void SDLCALL sdlFree(void *mem)
 int guiOpen(const char *font_path)
 {
     memset(&G, 0, sizeof(G));
+    optionIsMeta = strcmp(SDL_GetPlatform(), "macOS") == 0;
     G.font_size = GUI_DEFAULT_FONT_SIZE;
     // Before anything else allocates through SDL. Fails only on NULL hooks.
     SDL_SetMemoryFunctions(sdlMalloc, sdlCalloc, sdlRealloc, sdlFree);

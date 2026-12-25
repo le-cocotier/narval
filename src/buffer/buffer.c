@@ -14,6 +14,7 @@
 #include "term/ansi_parser.h"
 #include "core/autosave.h"
 #include "dap/breakpoints.h"
+#include "buffer/fold.h"
 #include "lsp/completion.h"
 #include "lsp/lsp_highlight.h"
 #include "base/define.h"
@@ -92,6 +93,7 @@ void rowJoinNext(struct buffer_t *buf, int row) {
   buf->numrows--;
   breakpointsLinesRemoved(buf, row + 1, 1);
   splitScreenLinesShifted(buf, row + 1, -1);
+  foldLinesShifted(buf, row + 1, -1);
   syntaxHighlighterInvalidateAfter(buf, row);
 }
 
@@ -115,6 +117,7 @@ void rowRemoveAt(struct buffer_t *buf, int at) {
   buf->numrows--;
   breakpointsLinesRemoved(buf, at, 1);
   splitScreenLinesShifted(buf, at, -1);
+  foldLinesShifted(buf, at, -1);
   syntaxHighlighterInvalidateAfter(buf, at - 1);
 }
 
@@ -721,6 +724,7 @@ void bufferInsertRow(struct buffer_t *buffer, int at, Utf8Char *string,
   if (at < buffer->numrows - 1) {
     breakpointsLinesInserted(buffer, at, 1);
     splitScreenLinesShifted(buffer, at, 1);
+    foldLinesShifted(buffer, at, 1);
   }
   syntaxHighlighterInvalidateAfter(buffer, at - 1);
 }
@@ -753,6 +757,7 @@ static int rowsInsertEmpty(struct buffer_t *buf, int at, int count) {
   if (at < buf->numrows - count) {
     breakpointsLinesInserted(buf, at, count);
     splitScreenLinesShifted(buf, at, count);
+    foldLinesShifted(buf, at, count);
   }
   return 1;
 }
@@ -917,6 +922,7 @@ char *textDeleteRaw(struct buffer_t *buf, int start_row, int start_col,
     buf->numrows -= removed;
     breakpointsLinesRemoved(buf, start_row + 1, removed);
     splitScreenLinesShifted(buf, start_row + 1, -removed);
+    foldLinesShifted(buf, start_row + 1, -removed);
   }
   syntaxHighlighterInvalidateAfter(buf, start_row);
   return deleted;
@@ -933,6 +939,7 @@ static void termRowInserted(void *owner, int at) {
   if (at < buffer->numrows - 1) {
     breakpointsLinesInserted(buffer, at, 1);
     splitScreenLinesShifted(buffer, at, 1);
+    foldLinesShifted(buffer, at, 1);
   }
   syntaxHighlighterInvalidateAfter(buffer, at - 1);
 }
@@ -977,6 +984,7 @@ void bufferFree(struct buffer_t *buf) {
   gfree(buf->undo_stack.entries);
   gfree(buf->redo_stack.entries);
   gfree(buf->git_lines);
+  foldFree(buf);
   lspFreeSymbols(buf->lsp_symbols, buf->lsp_symbols_count);
   gfree(buf->lsp_scopes);
   lspFreeInlayHints(buf->lsp_hints, buf->lsp_hints_count);

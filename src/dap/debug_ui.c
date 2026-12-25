@@ -9,6 +9,7 @@
  */
 
 #include "dap/debug_ui.h"
+#include "buffer/fold.h"
 
 #include "base/append_buffer.h"
 #include "dap/breakpoints.h"
@@ -553,7 +554,7 @@ void debugUiShowLocation(const char *path, const int line) {
   // Scrolled into view (centered) only when it's off screen: stepping
   // through lines already in view doesn't make the pane jump.
   if (pane->buffer_id != id || buf->y < pane->y_offset ||
-      buf->y >= pane->y_offset + pane->height)
+      buf->y >= foldViewBottom(buf, pane->y_offset, pane->height))
     pane->shown_buffer_id = -1;
   else if (pane->is_active)
     pane->cursor_y = buf->y - pane->y_offset;

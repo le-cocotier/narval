@@ -2,6 +2,7 @@
 #include "core/config_load.h"
 #include "core/macro.h"
 #include "buffer/buffer.h"
+#include "buffer/fold.h"
 #include "buffer/snippet.h"
 #include "builtins/builtins.h"
 #include "lsp/completion.h"
@@ -418,6 +419,7 @@ void editorScrollView(const int lines) {
   struct buffer_t *buf;
   int offset;
   int max_offset;
+  int current;
 
   if (!active || active->height < 1)
     return;
@@ -425,10 +427,12 @@ void editorScrollView(const int lines) {
   if (!buf || buf->type == TERMINAL_BUFF || buf->numrows == 0)
     return;
 
-  max_offset = buf->numrows - active->height;
-  if (max_offset < active->y_offset)
-    max_offset = active->y_offset; // already past it (editor-recenter): don't jump
-  offset = active->y_offset + lines;
+  // Counted in rows on screen: what a fold hides takes none.
+  max_offset = foldVisibleOffset(buf, foldVisibleHeader(buf, buf->numrows - 1), -(active->height - 1));
+  current = foldVisibleHeader(buf, active->y_offset < buf->numrows ? active->y_offset : buf->numrows - 1);
+  if (max_offset < current)
+    max_offset = current; // already past it (editor-recenter): don't jump
+  offset = foldVisibleOffset(buf, current, lines);
   if (offset > max_offset)
     offset = max_offset;
   if (offset < 0)
@@ -436,15 +440,15 @@ void editorScrollView(const int lines) {
 
   if (buf->y < offset)
     buf->y = offset;
-  if (buf->y > offset + active->height - 1)
-    buf->y = offset + active->height - 1;
+  if (foldVisibleBetween(buf, offset, buf->y) > active->height - 1)
+    buf->y = foldVisibleOffset(buf, offset, active->height - 1);
   if (buf->y > buf->numrows - 1)
     buf->y = buf->numrows - 1;
   if (buf->x > buf->row[buf->y].size)
     buf->x = buf->row[buf->y].size;
 
   active->y_offset = offset;
-  active->cursor_y = buf->y - offset;
+  active->cursor_y = foldVisibleBetween(buf, offset, buf->y);
 }
 
 /**
@@ -477,7 +481,8 @@ static void mouseTarget(const EditorPane *pane, const struct buffer_t *buf, int 
     row = -1;
   else if (row > pane->height)
     row = pane->height;
-  *y = row + pane->y_offset;
+  // `row` is a screen row: count visible rows, not file rows, from the top.
+  *y = foldVisibleOffset(buf, foldVisibleHeader(buf, pane->y_offset), row);
   if (*y > buf->numrows - 1)
     *y = buf->numrows - 1;
   if (*y < 0)
@@ -486,6 +491,27 @@ static void mouseTarget(const EditorPane *pane, const struct buffer_t *buf, int 
     column = 0;
   column += pane->x_offset;
   *x = utf8IndexAtColumn(buf->row[*y].characters, buf->row[*y].size, column);
+}
+
+/**
+ * @brief A click on the "⋯ N lines" after a folded line, or right of it,
+ * opens the fold; a click on the text or just past its end only places the
+ * cursor.
+ * @details Not limited to the marker's own columns: inlay hints and the
+ * debugger's values push it right.
+ * @param y The row the click is on
+ * @return 1 if it opened one (the cursor is on its header)
+ */
+static int mouseOpenFold(const EditorPane *pane, struct buffer_t *buf, const int y) {
+  const Row *row = &buf->row[y];
+  const int column = E.mouse_col - pane->origin_x - editorGutterWidth(buf) + pane->x_offset;
+  if (E.mouse_row >= pane->origin_y + pane->height || foldHiddenCount(buf, y) == 0 ||
+      column < utf8ColumnOf(row->characters, row->size, row->size) + 2)
+    return 0;
+  foldExpand(buf, y);
+  buf->y = y;
+  buf->x = row->size;
+  return 1;
 }
 
 /**
@@ -501,6 +527,8 @@ void editorMouseSetCursor(void) {
   int sticky_rows[STICKY_MAX];
   int sticky_n;
   int pane_row;
+  int y;
+  int x;
 
   if (!editorMouseFocusPane())
     return;
@@ -519,7 +547,11 @@ void editorMouseSetCursor(void) {
   }
   // The target is on screen (or the line end left of it), so
   // editorScroll() walks the cursor there without scrolling.
-  mouseTarget(active, buf, &buf->y, &buf->x);
+  mouseTarget(active, buf, &y, &x);
+  if (mouseOpenFold(active, buf, y))
+    return;
+  buf->y = y;
+  buf->x = x;
 }
 
 // What a drag extends by: characters, words (after a double click), lines
@@ -630,6 +662,10 @@ static void mouseClick(void) {
     return;
   }
   mouseTarget(active, buf, &y, &x);
+  if (mouseOpenFold(active, buf, y)) {
+    buf->mark_active = 0;
+    return;
+  }
 
   // The count goes 1, 2, 3 and back to 1.
   if (s_select.last_buffer_id == buf->buffer_id && s_select.last_row == E.mouse_row &&

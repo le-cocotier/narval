@@ -92,6 +92,13 @@ typedef enum {
     GIT_LINE_DELETED_ABOVE
 } GitLineStatus;
 
+// A collapsed fold: the rows start + 1 .. end are hidden, row `start` (the
+// header) stays on screen — see fold.h.
+typedef struct
+{
+    int start, end;
+} FoldRange;
+
 typedef struct buffer_t
 {
     enum buffer_type type;
@@ -218,6 +225,14 @@ typedef struct buffer_t
     int comment_state_cap;       // slots allocated in comment_state[]
     int comment_state_known;     // rows [0, known) hold a valid entry
     int comment_state_rows_seen; // numrows as of the last tracked change
+
+    // ── Folds (fold.c) ───────────────────────────────────────────────────
+    // The collapsed ones, sorted by start (a fold inside another one stays
+    // collapsed while the outer one is open: it follows the outer one). Kept
+    // in step with the rows by foldLinesShifted().
+    FoldRange *folds;
+    int fold_count;
+    int fold_cap;
 
     // Which key prefix to activate when this buffer gets focus, for
     // buffers that come with their own keymap. Only meaningful for

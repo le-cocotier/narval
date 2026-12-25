@@ -36,6 +36,8 @@ on Linux, macOS and Windows.
   One server per language, side by side; narval offers to install a missing one. Completions with
   arguments insert as **snippets** (TAB walks the placeholders), and **ALT-a / ALT-z** go back and
   forward through where definition, references and symbol jumps started.
+- **Code folding** in any language, with or without a server: `CTRL-x TAB` folds the block under the
+  cursor, `CTRL-x / a` the whole file.
 - **Debugger (DAP)**: gdb, lldb-dap, debugpy or any Debug Adapter Protocol server.
   Breakpoints in the gutter that follow your edits, conditions, hit counts, logpoints, watches,
   inline variable values.

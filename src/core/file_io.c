@@ -13,6 +13,7 @@
 #include "core/editor_op.h"
 #include "core/input.h"
 #include "buffer/buffer.h"
+#include "buffer/fold.h"
 #include "core/data.h"
 #include "ui/split_screen.h"
 #include "lsp/completion.h"
@@ -157,6 +158,7 @@ void editorReloadFrom(struct buffer_t* buffer, const Utf8Char* path) {
   gfree(buffer->row);
   buffer->row = NULL;
   buffer->numrows = 0;
+  foldExpandAll(buffer); // the rows they were on may be others now
   buffer->x = 0;
   buffer->y = 0;
   // The entries point at rows and columns of the old content.
@@ -595,6 +597,7 @@ void editorReload(struct buffer_t* buffer) {
   gfree(buffer->row);
   buffer->row = NULL;
   buffer->numrows = 0;
+  foldExpandAll(buffer);
   // The entries point at rows and columns of the old content.
   bufferClearUndo(buffer);
   editorLoadRows(buffer, buffer->fullname);

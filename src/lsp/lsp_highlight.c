@@ -18,6 +18,7 @@
  */
 
 #include "lsp/lsp_highlight.h"
+#include "buffer/fold.h"
 #include "lsp/completion.h"
 #include "lsp/lsp_internal.h"
 #include "base/append_buffer.h"
@@ -1098,8 +1099,8 @@ static int view_rows(const Buffer *buf, const int margin, int *first, int *last)
         extra = margin ? (pane->height * 2 > 50 ? pane->height * 2 : 50) : 0;
         if (!found || pane->y_offset - extra < *first)
             *first = pane->y_offset - extra;
-        if (!found || pane->y_offset + pane->height + extra > *last)
-            *last = pane->y_offset + pane->height + extra;
+        if (!found || foldViewBottom(buf, pane->y_offset, pane->height) + extra > *last)
+            *last = foldViewBottom(buf, pane->y_offset, pane->height) + extra;
         found = 1;
     }
     if (!found)

@@ -33,8 +33,13 @@ subsystem owns, how data moves through it, the invariants that bite, and the tes
 * **Every text mutation funnels through a few primitives** (`bufferRowInsertChar`, `bufferRowDelChar`,
   `bufferInsertRow`, `bufferInsertText`, `bufferDeleteRegion`, `bufferApplyTextEdit`). They are what
   record undo entries, bump `dirty` and `edit_seq`, move breakpoints (`breakpointsLinesInserted/Removed`),
-  shift the other panes' cursors (`splitScreenLinesShifted`) and invalidate the highlighter cache. If you
+  shift the other panes' cursors (`splitScreenLinesShifted`) and the folds (`foldLinesShifted`), and invalidate the highlighter cache. If you
   edit `Row`s directly you will skip all of that.
+* **Folds** (`fold.c`) are found from the indentation, not from the language server, so every language has them.
+  A buffer keeps its collapsed ranges; a row hidden by one takes no screen row, so **a screen row is not
+  `file row - y_offset`**: use `foldVisibleBetween` / `foldVisibleOffset` / `foldViewBottom`, which are that
+  arithmetic when nothing is folded. `editorScroll()` opens the folds around a cursor that landed on a hidden
+  row, so a jump, a search or an undo needs no fold code. Folds aren't saved, and reloading the file opens them.
 * **Undo** (`UndoEntry` kinds: insert/delete char, split/join line, insert row, insert/delete text).
   Entries are self-inverting; `group_id` ties entries into one user-visible step;
   `bufferUndoGroupBegin/End` make a multi-edit command one step (query-replace, LSP rename).

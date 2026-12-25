@@ -2874,6 +2874,89 @@ def project_search_while_working(binary, repo):
         ed.quit()
 
 
+FOLD_SAMPLE = """class A:
+    def one(self):
+        x = 1
+        return x
+
+    def two(self):
+        y = 2
+        return y
+
+tail line
+"""
+
+
+def code_folding(binary, repo):
+    """CTRL-x TAB folds the block under the cursor into its line ("... N
+    lines"); the cursor keys, the line numbers and the mouse go past what it
+    hides; a search into it opens the fold around the match; CTRL-x / a
+    folds every block and CTRL-x / u opens them all; clicking the marker
+    opens its fold. Works on a plain text file: no language is needed."""
+    with Narval(binary, repo, rows=24, cols=100) as ed:
+        with open(ed.path('fold.txt'), 'w') as f:
+            f.write(FOLD_SAMPLE)
+        ed.start('fold.txt')
+        ed.wait_for('tail line')
+        ed.keys(CTRL_X, '\t', delay=0.3)  # the cursor is on "class A:"
+        ed.wait_for('7 lines')
+        text = ed.text()
+        assert not any('def one' in line for line in text), text
+        assert 'class A:' in text[0] and '\u22ef 7 lines' in text[0], text[0]
+        assert text[1].split() == ['9'], text[1]  # line 9 follows line 1
+        assert text[2].split() == ['10', 'tail', 'line'], text[2]
+        # Down goes to the line after the fold, and up comes back to its header.
+        ed.keys(DOWN, delay=0.2)
+        assert ed.screen.cursor.y == 1, ed.screen.cursor.y
+        ed.keys(UP, delay=0.2)
+        assert ed.screen.cursor.y == 0, ed.screen.cursor.y
+        # The same key opens it.
+        ed.keys(CTRL_X, '\t', delay=0.3)
+        ed.wait_for('def one')
+        assert not any('7 lines' in line for line in ed.text()), ed.text()
+        # Fold everything, then look for a line inside the innermost block:
+        # the folds around the match open, the other one stays folded.
+        ed.keys(CTRL_X, '/', 'a', delay=0.3)
+        ed.wait_for('7 lines')
+        assert not any('def two' in line for line in ed.text()), ed.text()
+        ed.keys('\x13', delay=0.2)  # CTRL-s
+        ed.write('return y\r')
+        ed.wait_for('return y')
+        text = ed.text()
+        assert any('def one' in line and '2 lines' in line for line in text), text
+        assert any('def two' in line for line in text), text
+        assert not any('return x' in line for line in text), text
+        # Opening everything shows it all again.
+        ed.keys(CTRL_X, '/', 'u', delay=0.3)
+        ed.wait_for('return x')
+        assert not any('lines' in line for line in ed.text()), ed.text()
+        # A click on the marker opens the fold it belongs to.
+        ed.keys(CTRL_X, 'a', delay=0.2)  # top of the buffer
+        ed.keys(CTRL_X, '/', 'c', delay=0.3)
+        ed.wait_for('7 lines')
+        col = ed.text()[0].index('\u22ef') + 2
+        ed.keys(*click(1, col), delay=0.3)
+        ed.wait_for('def one')
+        # A second pane whose cursor is inside a block folded from the first
+        # one: going back to it leaves the fold closed.
+        ed.keys(DOWN, DOWN, delay=0.1)
+        ed.keys(CTRL_X, '"', delay=0.3)
+        ed.keys(CTRL_X, 'a', delay=0.2)
+        ed.keys(CTRL_X, '/', 'c', delay=0.3)
+        ed.wait_for('7 lines')
+        ed.keys(CTRL_X, 'o', delay=0.3)
+        ed.pump(0.3)
+        assert sum(line.count('7 lines') for line in ed.text()) == 2, ed.text()
+        # ENTER at the end of a folded line opens it, the new line in view.
+        ed.keys(CTRL_X, 'a', delay=0.2)
+        ed.keys('\x05', '\r', 'N', 'E', 'W', delay=0.2)
+        ed.wait_for('NEW')
+        assert any('def one' in line for line in ed.text()), ed.text()
+        for _ in range(4):
+            ed.keys(CTRL_X, 'u', delay=0.1)
+        ed.quit()
+
+
 def edit_and_save(binary, repo, name, data, *keys):
     """The bytes of a file holding `data` after opening it, pressing `keys`
     and saving."""
@@ -3058,6 +3141,7 @@ def read_only_cursor(binary, repo):
 
 
 TESTS = [
+    ('code-folding', code_folding),
     ('breakpoint-gutter', breakpoint_gutter),
     ('pane-cursors', pane_cursors),
     ('mouse-wheel-and-click', mouse_wheel_and_click),

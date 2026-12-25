@@ -10,6 +10,7 @@
 #include "base/galloc.h"
 #include "base/append_buffer.h"
 #include "buffer/buffer.h"
+#include "buffer/fold.h"
 #include "core/data.h"
 #include "base/define.h"
 #include "core/editor_op.h"
@@ -410,7 +411,7 @@ static void paneFitShownBuffer(EditorPane *pane, const struct buffer_t *buf) {
   else if (buf->type == TERMINAL_BUFF)
     pane->y_offset = buf->y - (pane->height - 1);  // a shell's screen: bottom-aligned
   else
-    pane->y_offset = buf->y - pane->height / 2;    // deep in a file: centered
+    pane->y_offset = foldVisibleOffset(buf, buf->y, -(pane->height / 2)); // deep in a file: centered
   pane->cursor_y = buf->y - pane->y_offset;
   // Horizontal: start from column 0, editorScroll() walks right to the
   // cursor if it's off-screen.
@@ -436,8 +437,8 @@ int editorPaneStickyRows(const EditorPane *pane, const struct buffer_t *buf, int
   for (i = 0; i < n; i++)
     if (chain[i]->line < pane->y_offset && chain[i]->line < buf->numrows)
       rows[count++] = chain[i]->line;
-  if (pane->is_active && count > buf->y - pane->y_offset)
-    count = buf->y - pane->y_offset;
+  if (pane->is_active && count > foldVisibleBetween(buf, pane->y_offset, buf->y))
+    count = foldVisibleBetween(buf, pane->y_offset, buf->y);
   if (count > pane->height / 3)
     count = pane->height / 3;
   return count < 0 ? 0 : count;
@@ -463,6 +464,24 @@ static char *applyLspHighlights(const struct buffer_t *buf, const int file_row,
   gfree(rendered);
   *len = out_len;
   return out;
+}
+
+/**
+ * @brief Draws what a collapsed fold leaves of its rows after the header: "⋯ 12 lines".
+ * @return the columns it used (0 when there is no room or the row is not a collapsed header)
+ */
+static int drawFoldMarker(struct abuf *ab, const int hidden, const int max_cols) {
+  char text[48];
+  int len;
+  if (hidden <= 0)
+    return 0;
+  len = foldMarkerText(hidden, text, sizeof(text));
+  if (len - 2 > max_cols) // the ⋯ is three bytes and one column
+    return 0;
+  abAppend(ab, E.theme.COLOR_COMMENT, (int) strlen(E.theme.COLOR_COMMENT));
+  abAppend(ab, text, len);
+  abAppend(ab, E.theme.COLOR_DEFAULT, (int) strlen(E.theme.COLOR_DEFAULT));
+  return len - 2;
 }
 
 static void editorDrawPane(struct abuf *ab, EditorPane *pane) {
@@ -513,6 +532,8 @@ static void editorDrawPane(struct abuf *ab, EditorPane *pane) {
   LspRowOverlay overlay;
   int marks_shown;
   const char *row_tone;
+  int walk_row;
+  int last_plain = -1; // the last row drawn that was not a sticky one
 
   if (pane == NULL || pane->buffer_id < 0)
     return;
@@ -542,7 +563,11 @@ static void editorDrawPane(struct abuf *ab, EditorPane *pane) {
   // whatever comment_section was last left at by a previous pane or a
   // previous scroll position — see the comment_state fields on
   // struct buffer_t and commentStateAtRowStart()'s own doc comment.
-  syntaxHighlighterSeed(commentStateAtRowStart((struct buffer_t *) buf, pane->y_offset));
+  // The rows go down the pane in file order, skipping what a fold hides.
+  walk_row = pane->y_offset;
+  if (walk_row < buf->numrows)
+    walk_row = foldVisibleHeader(buf, walk_row);
+  syntaxHighlighterSeed(commentStateAtRowStart((struct buffer_t *) buf, walk_row));
   sticky_n = editorPaneStickyRows(pane, buf, sticky_rows);
 
   // Draw all pane
@@ -551,9 +576,19 @@ static void editorDrawPane(struct abuf *ab, EditorPane *pane) {
     // from its own place in the file, so the block-comment state is
     // re-seeded for it, and again where the ordinary rows resume.
     is_sticky = y < sticky_n;
-    file_row = is_sticky ? sticky_rows[y] : y + pane->y_offset;
+    file_row = is_sticky ? sticky_rows[y] : walk_row;
+    if (walk_row < buf->numrows)
+      walk_row = foldNextVisible(buf, walk_row);
+    else
+      walk_row++;
     if (is_sticky || (sticky_n > 0 && y == sticky_n))
       syntaxHighlighterSeed(commentStateAtRowStart((struct buffer_t *) buf, file_row));
+    else if (buf->fold_count > 0 && last_plain >= 0 && file_row != last_plain + 1 &&
+             file_row < buf->numrows)
+      // The rows a fold hides may open or close a block comment.
+      syntaxHighlighterSeed(commentStateAtRowStart((struct buffer_t *) buf, file_row));
+    if (!is_sticky)
+      last_plain = file_row;
     is_cursor_line = (!is_sticky && pane->is_active && file_row == buf->y);
 
     // Set cursor at start of pane row
@@ -777,6 +812,9 @@ static void editorDrawPane(struct abuf *ab, EditorPane *pane) {
       // the line names.
       if (debug_path && !is_sticky && !(has_selection && sel_extends) && span.end >= row->size)
         filled += debugUiDrawInlineValues(ab, debug_path, buf, file_row, content_width - filled);
+      // Under a selection too: it says that the selection holds more rows.
+      if (!is_sticky && span.end >= row->size)
+        filled += drawFoldMarker(ab, foldHiddenCount(buf, file_row), content_width - filled);
       if (E.constantes.INLINE_DIAGNOSTICS && buf->type == FILE_BUFF && !is_sticky &&
           !(has_selection && sel_extends) && span.end >= row->size) {
         diag = lspUiWorstDiagnostic(&E.lsp_diagnostics, pane->buffer_id, file_row);
@@ -945,8 +983,25 @@ void editorScroll() {
   column = buf->y < buf->numrows
                ? utf8ColumnOf(buf->row[buf->y].characters, buf->row[buf->y].size, buf->x)
                : buf->x;
-  while (column != active->cursor_x + active->x_offset ||
-         buf->y != active->cursor_y + active->y_offset) {
+  // Vertically: the cursor's row is on screen, `cursor_y` visible rows
+  // below the top one (the rows a fold hides take no screen row), moving
+  // the view as little as it takes. A cursor that landed on a hidden row
+  // (a jump, a search, an edit) opens the folds hiding it.
+  foldValidate(buf);
+  foldReveal(buf, buf->y);
+  if (active->y_offset >= buf->numrows)
+    active->y_offset = buf->numrows > 0 ? buf->numrows - 1 : 0;
+  if (buf->numrows > 0)
+    active->y_offset = foldVisibleHeader(buf, active->y_offset);
+  if (buf->y < active->y_offset) {
+    active->y_offset = buf->y;
+  } else if (active->height > 0 &&
+             foldVisibleBetween(buf, active->y_offset, buf->y) > active->height - 1) {
+    active->y_offset = foldVisibleOffset(buf, buf->y, -(active->height - 1));
+  }
+  active->cursor_y = foldVisibleBetween(buf, active->y_offset, buf->y);
+
+  while (column != active->cursor_x + active->x_offset) {
     if (column < active->cursor_x + active->x_offset) {
       // LEFT
       if (active->cursor_x == 0 && active->x_offset) {
@@ -962,22 +1017,6 @@ void editorScroll() {
         } else {
           active->cursor_x++;
         }
-      }
-    }
-
-    if (buf->y < active->cursor_y + active->y_offset) {
-      if (active->cursor_y == 0 && active->y_offset) {
-        active->y_offset--;
-      } else {
-        active->cursor_y--;
-      }
-    }
-
-    if (buf->y > active->cursor_y + active->y_offset) {
-      if (active->cursor_y == active->height - 1) {
-        active->y_offset++;
-      } else {
-        active->cursor_y++;
       }
     }
   }

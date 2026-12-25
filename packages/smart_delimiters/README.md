@@ -20,8 +20,12 @@ Then add the following line to your init file.
 | `open-parenthesis` | insert open and close parenthensis then put the cursor in between |
 | `open-brackets` | insert open and close brackets then put the cursor in between |
 | `open-curly-brackets` | insert open and close curly brackets then put the cursor in between |
-| `open-single-quotes` | insert two single quotes then put the cursor in between |
-| `open-double-quotes` | insert two double quotes then put the cursor in between |
+| `open-single-quotes` | insert two single quotes then put the cursor in between (see Quotes) |
+| `open-double-quotes` | insert two double quotes then put the cursor in between (see Quotes) |
+
+## Quotes
+
+A quote key types a single quote after a letter, a digit, `_` or an escaping `\` (so `it's` stays as typed), and steps over the same quote when it is already under the cursor. Elsewhere it inserts the pair.
 
 ## Binding
 

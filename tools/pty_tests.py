@@ -3263,6 +3263,40 @@ def tab_indentation(binary, repo):
     assert out == b'all:\n\ttrue\n', out
 
 
+def smart_delimiters(binary, repo):
+    """The smart_delimiters package: brackets and quotes close themselves,
+    a closing quote is stepped over, and an apostrophe stays alone."""
+    cases = [
+        # typed, saved
+        ('a(b', 'a(b)'),
+        ('[b', '[b]'),
+        ('{b', '{b}'),
+        ('<b', '<b>'),
+        ("x = 'a' + 1", "x = 'a' + 1"),
+        ('x = "a" + 1', 'x = "a" + 1'),
+        ('""x', '""x'),
+        ("it's", "it's"),
+        ("\u00e9t\u00e9's", "\u00e9t\u00e9's"),
+        ('"say \\"hi\\"" x', '"say \\"hi\\"" x'),
+        ('"a\\\\" x', '"a\\\\" x'),
+        ("don't 'quote' me", "don't 'quote' me"),
+    ]
+    for typed, saved in cases:
+        with Narval(binary, repo) as ed:
+            with open(ed.path('a.txt'), 'wb') as f:
+                f.write(b'')
+            ed.start('a.txt')
+            ed.keys(*typed, delay=0.05)
+            ed.wait_for(saved)
+            assert 'is not an operator' not in '\n'.join(ed.text()), ed.text()
+            ed.keys(CTRL_X, '\x13', delay=0.3)
+            ed.wait_for('File saved')
+            with open(ed.path('a.txt'), 'rb') as f:
+                out = f.read().decode().rstrip('\n')
+            ed.quit()
+        assert out == saved, (typed, out)
+
+
 def control_characters(binary, repo):
     """Control characters in a file are drawn as pictures: they don't reach
     the terminal, which would obey them."""
@@ -3469,6 +3503,7 @@ TESTS = [
     ('save-keeps-bytes', save_keeps_bytes),
     ('tab-columns', tab_columns),
     ('tab-indentation', tab_indentation),
+    ('smart-delimiters', smart_delimiters),
     ('control-characters', control_characters),
     ('word-backward', word_backward),
     ('lisp-errors-reported', lisp_errors_reported),

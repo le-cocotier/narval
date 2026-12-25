@@ -12,6 +12,10 @@
  *    added to it here;
  *  - without one, "clang FLAGS file", for every C or C++ file of the project.
  *
+ * A cross compiler (arm-none-eabi-gcc) has headers of its own, and flags clang refuses: the first are asked from
+ * it once and added, the second left out. clangd would do the first itself, but only with --query-driver, since it
+ * runs a program the project names; here the project is trusted already.
+ *
  * With neither setting nothing is sent, and clangd does what it always did.
  */
 
@@ -19,6 +23,7 @@
 #include "base/galloc.h"
 #include "base/debug_log.h"
 #include "base/project_files.h"
+#include "base/subprocess.h"
 #include "base/utf8.h"
 #include "base/utils.h"
 #include "buffer/buffer.h"
@@ -40,6 +45,9 @@ extern EditorConfig E;
 #define MAX_LISTED_FILES 10000
 #define BATCH_FILES 100       // per tick and message
 #define WALK_SLICE_MS 5       // per tick
+#define ASK_TIMEOUT_MS 2000   // for a compiler to list its directories
+#define ASK_MAX 16            // compilers (or sets of -m flags) asked per project
+#define RSP_MAX_BYTES (1024 * 1024)
 #define CHECK_INTERVAL_MS 1000 // how often the settings are looked at again
 
 /***********************************************************************************************************************
@@ -72,6 +80,16 @@ static int argsTake(CompileArgs *args, char *item) {
     args->items = grown;
   }
   args->items[args->count++] = item;
+  return 1;
+}
+
+/** @brief Puts the NULL that ends an argv after the last item, not counted. 0 on OOM. */
+static int argsEnd(CompileArgs *args) {
+  char **grown = (char **)grealloc(args->items, (size_t)(args->count + 1) * sizeof(char *));
+  if (!grown)
+    return 0;
+  args->items = grown;
+  grown[args->count] = NULL;
   return 1;
 }
 
@@ -248,6 +266,85 @@ void compileDbFree(CompileDb *db) {
   db->count = 0;
 }
 
+/** @brief A path's last component, whichever separators it has. */
+static const char *nameOf(const char *path) {
+  const char *name = path;
+  for (; *path; path++)
+    if (*path == '/' || *path == '\\')
+      name = path + 1;
+  return name;
+}
+
+/** @brief "ccache arm-none-eabi-gcc ...": the compiler is the second word. */
+static void dropLauncher(CompileArgs *args) {
+  static const char *const launchers[] = {"ccache", "sccache", "distcc", "gomacc", NULL};
+  const char *name;
+  size_t n;
+  int i;
+  if (args->count < 2 || args->items[1][0] == '-')
+    return;
+  name = nameOf(args->items[0]);
+  for (i = 0; launchers[i]; i++) {
+    n = strlen(launchers[i]);
+    if (strncmp(name, launchers[i], n) == 0 && (!name[n] || strcmp(name + n, ".exe") == 0)) {
+      gfree(args->items[0]);
+      args->count--;
+      memmove(args->items, args->items + 1, (size_t)args->count * sizeof(char *));
+      return;
+    }
+  }
+}
+
+/** @brief The text of a small file, galloc'd, or NULL. */
+static char *readText(const char *path, const long long max) {
+  OsFileInfo info;
+  char *text;
+  FILE *f;
+  if (os_file_info(path, &info) != 0 || info.is_dir || info.size <= 0 || info.size > max)
+    return NULL;
+  text = (char *)galloc((size_t)info.size + 1);
+  f = text ? fopen(path, "rb") : NULL;
+  if (!f) {
+    gfree(text);
+    return NULL;
+  }
+  text[fread(text, 1, (size_t)info.size, f)] = '\0';
+  fclose(f);
+  return text;
+}
+
+/**
+ * @brief Puts the arguments "@includes.rsp" holds in its place.
+ * @details How CMake passes a long list of include directories on Windows.
+ */
+static void expandResponseFiles(CompileEntry *e, const int windows) {
+  CompileArgs all = {NULL, 0};
+  CompileArgs inside;
+  char *path;
+  char *text;
+  int i;
+  int k;
+  for (i = 0; i < e->args.count && e->args.items[i][0] != '@'; i++)
+    ;
+  if (i == e->args.count)
+    return;
+  for (i = 0; i < e->args.count; i++) {
+    path = e->args.items[i][0] == '@' ? compilePath(e->directory, e->args.items[i] + 1) : NULL;
+    text = path ? readText(path, RSP_MAX_BYTES) : NULL;
+    gfree(path);
+    if (text && compileArgsSplit(text, windows, &inside)) {
+      for (k = 0; k < inside.count; k++)
+        argsTake(&all, inside.items[k]);
+      gfree(inside.items);
+      gfree(e->args.items[i]);
+    } else
+      argsTake(&all, e->args.items[i]);
+    gfree(text);
+  }
+  gfree(e->args.items);
+  e->args = all;
+}
+
 /** @brief Takes the file itself out of the command (and what follows "--"): it's added back last. */
 static void dropFile(CompileEntry *e, const char *raw_file) {
   char *arg;
@@ -275,7 +372,12 @@ static void dropFile(CompileEntry *e, const char *raw_file) {
   e->args.count = kept;
 }
 
-/** @brief One element of the array. 0 when it isn't a compile command. */
+static int isAssembly(const char *path) {
+  const char *dot = strrchr(path, '.');
+  return dot && (strcmp(dot, ".s") == 0 || strcmp(dot, ".S") == 0 || strcmp(dot, ".asm") == 0);
+}
+
+/** @brief One element of the array. 0 when it isn't a compile command clangd has a use for. */
 static int entryRead(const cJSON *obj, const char *dir, const int windows, CompileEntry *e) {
   const cJSON *directory = cJSON_GetObjectItem(obj, "directory");
   const cJSON *file = cJSON_GetObjectItem(obj, "file");
@@ -294,10 +396,12 @@ static int entryRead(const cJSON *obj, const char *dir, const int windows, Compi
     }
   } else if (cJSON_IsString(command))
     compileArgsSplit(command->valuestring, windows, &e->args);
-  if (!e->file || e->args.count == 0) {
+  if (!e->file || e->args.count == 0 || isAssembly(e->file)) {
     entryFree(e);
     return 0;
   }
+  dropLauncher(&e->args);
+  expandResponseFiles(e, windows);
   dropFile(e, file->valuestring);
   return 1;
 }
@@ -386,8 +490,76 @@ const CompileEntry *compileDbFind(const CompileDb *db, const char *file) {
   return best;
 }
 
-cJSON *compileCommandJson(const CompileEntry *entry, const CompileArgs *flags, const char *root, const char *file,
-                          int cxx) {
+/** @brief A gcc option clang stops at ("unknown argument"), which says nothing about how the code reads. */
+static int isGccOnly(const char *arg) {
+  static const char *const exact[] = {"-fcyclomatic-complexity",
+                                      "-fno-tree-loop-distribute-patterns",
+                                      "-fanalyzer",
+                                      "-fconserve-stack",
+                                      "-fipa-pta",
+                                      "-fno-ipa-sra",
+                                      "-fno-reorder-functions",
+                                      "-mthumb-interwork",
+                                      "-mno-thumb-interwork",
+                                      "-mslow-flash-data",
+                                      "-mno-sched-prolog",
+                                      "-mapcs-frame",
+                                      "-mtpcs-frame",
+                                      "-mword-relocations",
+                                      "-mpoke-function-name",
+                                      "-mlongcalls",
+                                      NULL};
+  static const char *const begins[] = {"-fcallgraph-info", "-specs=", "--specs=", "-mfp16-format=", NULL};
+  int i;
+  for (i = 0; exact[i]; i++)
+    if (strcmp(arg, exact[i]) == 0)
+      return 1;
+  for (i = 0; begins[i]; i++)
+    if (strncmp(arg, begins[i], strlen(begins[i])) == 0)
+      return 1;
+  return 0;
+}
+
+int compileIsCross(const char *compiler) {
+  const char *name = nameOf(compiler);
+  return (strstr(name, "-gcc") || strstr(name, "-g++") || strstr(name, "-cc") || strstr(name, "-c++")) &&
+         !strstr(name, "clang");
+}
+
+void compileIncludesParse(const char *output, CompileArgs *out) {
+  OsFileInfo info;
+  const char *line;
+  char *dir;
+  char *path;
+  size_t n;
+  memset(out, 0, sizeof(*out));
+  // Each directory is on a line of its own, after a space. The lines around
+  // the list are translated, so they aren't looked for.
+  for (line = output; *line; line += n + (line[n] != '\0')) {
+    n = strcspn(line, "\n");
+    if (line[0] != ' ' || n < 2)
+      continue;
+    dir = (char *)galloc(n);
+    if (!dir)
+      return;
+    memcpy(dir, line + 1, n - 1);
+    dir[n - 1] = '\0';
+    if (n > 2 && dir[n - 2] == '\r')
+      dir[n - 2] = '\0';
+    if (os_path_is_absolute(dir) && os_file_info(dir, &info) == 0 && info.is_dir) {
+      // gcc's own stddef.h and intrinsics: clang has its own, and can't
+      // read gcc's.
+      path = utilFormat("%s/stddef.h", dir);
+      if (path && os_file_info(path, &info) != 0)
+        argsTake(out, utilFormat("-isystem%s", dir));
+      gfree(path);
+    }
+    gfree(dir);
+  }
+}
+
+cJSON *compileCommandJson(const CompileEntry *entry, const CompileArgs *flags, const CompileArgs *includes,
+                          const char *root, const char *file, int cxx) {
   cJSON *out = cJSON_CreateObject();
   cJSON *argv = cJSON_CreateArray();
   const FileKind kind = fileKind(file);
@@ -402,12 +574,16 @@ cJSON *compileCommandJson(const CompileEntry *entry, const CompileArgs *flags, c
                                                 : kind == FILE_CXX || kind == FILE_HXX ? "clang++"
                                                                                        : "clang"));
   for (i = 1; entry && i < entry->args.count; i++)
-    cJSON_AddItemToArray(argv, cJSON_CreateString(entry->args.items[i]));
+    if (!isGccOnly(entry->args.items[i]))
+      cJSON_AddItemToArray(argv, cJSON_CreateString(entry->args.items[i]));
   for (i = has_compiler; i < flags->count; i++) {
     if (strncmp(flags->items[i], "-x", 2) == 0)
       typed = 1;
-    cJSON_AddItemToArray(argv, cJSON_CreateString(flags->items[i]));
+    if (!isGccOnly(flags->items[i]))
+      cJSON_AddItemToArray(argv, cJSON_CreateString(flags->items[i]));
   }
+  for (i = 0; includes && i < includes->count; i++)
+    cJSON_AddItemToArray(argv, cJSON_CreateString(includes->items[i]));
   // Last, so it wins over an -x of the source this command was made for.
   if (!typed && (kind == FILE_H || kind == FILE_HXX))
     cJSON_AddItemToArray(argv, cJSON_CreateString(cxx || kind == FILE_HXX ? "-xc++-header" : "-xc-header"));
@@ -422,6 +598,12 @@ cJSON *compileCommandJson(const CompileEntry *entry, const CompileArgs *flags, c
  *
  **********************************************************************************************************************/
 
+// What a cross compiler answered.
+typedef struct {
+  char *question; // its command line
+  CompileArgs includes;
+} CompilerAnswer;
+
 typedef struct {
   const LspClient *lsp;
   int project; // index into E.projects
@@ -434,6 +616,8 @@ typedef struct {
   ProjectWalk *walk; // without a database: the project's files, being listed
   int listed;
   int cxx; // it has C++ files, so a .h is C++
+  CompilerAnswer answers[ASK_MAX];
+  int answer_count;
 } ProjectCommands;
 
 static ProjectCommands *s_projects = NULL;
@@ -441,6 +625,12 @@ static int s_project_count = 0;
 static long long s_next_check = 0;
 
 static void clearCommands(ProjectCommands *p) {
+  int i;
+  for (i = 0; i < p->answer_count; i++) {
+    gfree(p->answers[i].question);
+    compileArgsFree(&p->answers[i].includes);
+  }
+  p->answer_count = 0;
   compileArgsFree(&p->flags);
   compileDbFree(&p->db);
   projectWalkClose(p->walk);
@@ -527,27 +717,16 @@ static char *findDb(const int project, const int with_flags, OsFileInfo *info, c
 }
 
 /** @brief Reads the database at `path`. 0 when it can't be. */
-static int loadDb(const char *path, const OsFileInfo *info, CompileDb *out) {
-  char *text = NULL;
-  char *dir;
-  size_t got;
-  FILE *f;
+static int loadDb(const char *path, CompileDb *out) {
+  char *text = readText(path, DB_MAX_BYTES);
+  char *dir = gstrdup(path);
   int count = -1;
   memset(out, 0, sizeof(*out));
-  if (info->size > 0 && info->size <= DB_MAX_BYTES)
-    text = (char *)galloc((size_t)info->size + 1);
-  f = text ? fopen(path, "rb") : NULL;
-  if (f) {
-    got = fread(text, 1, (size_t)info->size, f);
-    fclose(f);
-    text[got] = '\0';
-    dir = gstrdup(path);
-    if (dir) {
-      *strrchr(dir, '/') = '\0';
-      count = compileDbParse(text, dir, strcmp(os_name(), "windows") == 0, out);
-      gfree(dir);
-    }
+  if (text && dir) {
+    *strrchr(dir, '/') = '\0';
+    count = compileDbParse(text, dir, strcmp(os_name(), "windows") == 0, out);
   }
+  gfree(dir);
   gfree(text);
   if (count >= 0)
     logInfo("[lsp] %d compile commands from %s", count, path);
@@ -597,7 +776,7 @@ static int refresh(ProjectCommands *p) {
   stamp = path ? utilFormat("%s %lld %lld", path, (long long)info.mtime, (long long)info.size) : gstrdup("");
   same_settings = p->key && key && strcmp(p->key, key) == 0;
   if (key && stamp && !(same_settings && strcmp(p->stamp, stamp) == 0)) {
-    loaded = path && loadDb(path, &info, &db);
+    loaded = path && loadDb(path, &db);
     if (loaded || !same_settings || p->db.count == 0) {
       clearCommands(p);
       p->flags = flags;
@@ -659,13 +838,95 @@ static void sendChanges(const LspClient *lsp, cJSON *changes) {
   cJSON_Delete(root);
 }
 
-static void addFile(const ProjectCommands *p, cJSON *changes, const char *file) {
-  cJSON_AddItemToObject(changes, file,
-                        compileCommandJson(compileDbFind(&p->db, file), &p->flags, E.projects[p->project].root, file,
-                                           p->cxx));
+/** @brief The options that change which directories gcc searches. */
+static int changesIncludes(const char *arg) {
+  return strncmp(arg, "-m", 2) == 0 || strncmp(arg, "--sysroot=", 10) == 0 || strncmp(arg, "-specs=", 7) == 0 ||
+         strncmp(arg, "--specs=", 8) == 0 || strncmp(arg, "-nostdinc", 9) == 0;
 }
 
-static void addBuffer(const ProjectCommands *p, cJSON *changes, const struct buffer_t *buf) {
+/**
+ * @brief The directories of the cross compiler `file` is built with, as -isystem flags. NULL: none to add.
+ * @details Asked once per compiler and set of machine flags (a libstdc++ has headers per CPU). This waits for the
+ * compiler, some 20 ms: without the answer the file would be parsed twice, the first time full of errors.
+ */
+static const CompileArgs *compilerIncludes(ProjectCommands *p, const CompileEntry *entry, const char *file) {
+  const char *compiler = p->flags.count > 0 && p->flags.items[0][0] != '-' ? p->flags.items[0]
+                         : entry                                          ? entry->args.items[0]
+                                                                          : "";
+  const FileKind kind = fileKind(entry ? entry->file : file);
+  const char *dir = entry ? entry->directory : E.projects[p->project].root;
+  CompileArgs argv = {NULL, 0};
+  CompilerAnswer *a;
+  OsFileInfo info;
+  char *question = NULL;
+  char *output;
+  char *grown;
+  int exit_status = -1;
+  int i;
+  // Only for a trusted project: its files name the program run here.
+  if (!compileIsCross(compiler) || !E.projects[p->project].trusted)
+    return NULL;
+  argsTake(&argv, strpbrk(compiler, "/\\") ? compilePath(dir, compiler) : gstrdup(compiler));
+  for (i = 1; entry && i < entry->args.count; i++)
+    if (changesIncludes(entry->args.items[i]))
+      argsTake(&argv, gstrdup(entry->args.items[i]));
+  for (i = 0; i < p->flags.count; i++)
+    if (changesIncludes(p->flags.items[i]))
+      argsTake(&argv, gstrdup(p->flags.items[i]));
+  argsTake(&argv, gstrdup(kind == FILE_CXX || kind == FILE_HXX || (kind == FILE_H && p->cxx) ? "-xc++" : "-xc"));
+  argsTake(&argv, gstrdup("-E"));
+  argsTake(&argv, gstrdup("-v"));
+  argsTake(&argv, gstrdup("-"));
+  question = gstrdup("");
+  for (i = 0; question && i < argv.count; i++) {
+    grown = utilFormat("%s%s ", question, argv.items[i]);
+    gfree(question);
+    question = grown;
+  }
+  for (i = 0; question && i < p->answer_count && strcmp(p->answers[i].question, question) != 0; i++)
+    ;
+  if (!question || (i == p->answer_count && i == ASK_MAX)) {
+    gfree(question);
+    compileArgsFree(&argv);
+    return NULL;
+  }
+  a = &p->answers[i];
+  if (i < p->answer_count) {
+    gfree(question);
+    compileArgsFree(&argv);
+    return &a->includes;
+  }
+
+  p->answer_count++;
+  a->question = question;
+  memset(&a->includes, 0, sizeof(a->includes));
+  if (os_file_info(dir, &info) != 0 || !info.is_dir)
+    dir = NULL;
+  if (argsEnd(&argv)) {
+    output = runArgvCaptureIn(argv.items, dir, ASK_TIMEOUT_MS, 256 * 1024, &exit_status);
+    if (output)
+      compileIncludesParse(output, &a->includes);
+    gfree(output);
+  }
+  compileArgsFree(&argv);
+  if (exit_status != 0)
+    projectNotice("%s doesn't run: clangd won't find its headers", compiler);
+  else
+    logInfo("[lsp] %d include directories from %s", a->includes.count, question);
+  return &a->includes;
+}
+
+static void addEntry(ProjectCommands *p, cJSON *changes, const CompileEntry *entry, const char *file) {
+  cJSON_AddItemToObject(changes, file,
+                        compileCommandJson(entry, &p->flags, compilerIncludes(p, entry, file),
+                                           E.projects[p->project].root, file, p->cxx));
+}
+
+static void addFile(ProjectCommands *p, cJSON *changes, const char *file) {
+  addEntry(p, changes, compileDbFind(&p->db, file), file);
+}
+
+static void addBuffer(ProjectCommands *p, cJSON *changes, const struct buffer_t *buf) {
   char uri[OS_PATH_MAX + 8];
   char path[OS_PATH_MAX];
   // The path as clangd will read it from the URI.
@@ -674,7 +935,7 @@ static void addBuffer(const ProjectCommands *p, cJSON *changes, const struct buf
 }
 
 /** @brief The project's files clangd already has open: they're reparsed with their new command. */
-static void sendOpenBuffers(const ProjectCommands *p) {
+static void sendOpenBuffers(ProjectCommands *p) {
   cJSON *changes = cJSON_CreateObject();
   const struct buffer_t *b = E.buffers;
   int first;
@@ -739,7 +1000,7 @@ static void sendSome(ProjectCommands *p) {
   changes = cJSON_CreateObject();
   for (; p->next_entry < p->db.count && n < BATCH_FILES; n++) {
     e = &p->db.entries[p->next_entry++];
-    cJSON_AddItemToObject(changes, e->file, compileCommandJson(e, &p->flags, root, e->file, p->cxx));
+    addEntry(p, changes, e, e->file);
   }
   while (p->walk && n < BATCH_FILES && os_monotonic_ms() < deadline) {
     found = projectWalkNext(p->walk, rel, sizeof(rel));

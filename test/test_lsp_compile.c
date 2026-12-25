@@ -71,7 +71,7 @@ static void checkCommand(const CompileDb *db, const char *flags, const char *fil
   cJSON *json;
   const cJSON *item;
   CHECK(compileArgsSplit(flags, 0, &args));
-  json = compileCommandJson(db ? compileDbFind(db, file) : NULL, &args, "/p", file, cxx);
+  json = compileCommandJson(db ? compileDbFind(db, file) : NULL, &args, NULL, "/p", file, cxx);
   CHECK_STR(cJSON_GetObjectItem(json, "workingDirectory")->valuestring, directory);
   got.items = items;
   cJSON_ArrayForEach(item, cJSON_GetObjectItem(json, "compilationCommand")) items[got.count++] = item->valuestring;
@@ -122,8 +122,71 @@ static void testDatabase(void) {
   CHECK_INT(compileDbParse("[{\"file\":", "/p", 0, &db), -1);
 }
 
+static void writeText(const char *path, const char *text) {
+  FILE *f = fopen(path, "wb");
+  CHECK(f != NULL);
+  if (f) {
+    fputs(text, f);
+    fclose(f);
+  }
+}
+
+// What an STM32 build's database has: a launcher, the include directories in
+// a response file, options only gcc knows, assembly.
+static void testCrossDatabase(void) {
+  char *cwd = os_getcwd();
+  char json[OS_PATH_MAX * 2];
+  char expected[OS_PATH_MAX];
+  CompileDb db;
+  writeText("test_lsp_compile.rsp", "-I/p/a \"-I/p/b c\"\n-I/p/d\n");
+  snprintf(json, sizeof(json),
+           "[{\"directory\":\"%s\",\"command\":\"/usr/bin/ccache arm-none-eabi-gcc -mthumb -fcyclomatic-complexity "
+           "@test_lsp_compile.rsp --specs=nano.specs -mthumb-interwork @none.rsp -c /p/m.c\",\"file\":\"/p/m.c\"},"
+           "{\"directory\":\"%s\",\"command\":\"arm-none-eabi-gcc -c /p/startup.s\",\"file\":\"/p/startup.s\"}]",
+           cwd, cwd);
+  CHECK_INT(compileDbParse(json, cwd, 0, &db), 1);
+  snprintf(expected, sizeof(expected), "arm-none-eabi-gcc|-mthumb|-I/p/a|-I/p/b c|-I/p/d|@none.rsp|-c|-DX|/p/m.c");
+  checkCommand(&db, "-DX -fanalyzer", "/p/m.c", 0, cwd, expected);
+  compileDbFree(&db);
+  remove("test_lsp_compile.rsp");
+  gfree(cwd);
+}
+
+static void testCompilerIncludes(void) {
+  char *cwd = os_getcwd();
+  char output[OS_PATH_MAX * 4];
+  char expected[OS_PATH_MAX];
+  char err[256];
+  CompileArgs got;
+  CHECK(compileIsCross("arm-none-eabi-gcc"));
+  CHECK(compileIsCross("/opt/arm/bin/arm-none-eabi-g++.exe"));
+  CHECK(compileIsCross("C:\\arm\\bin\\arm-none-eabi-gcc-13.exe"));
+  CHECK(!compileIsCross("gcc"));
+  CHECK(!compileIsCross("/opt/arm-gcc/bin/cc"));
+  CHECK(!compileIsCross("arm-clang-gcc"));
+  CHECK(!compileIsCross(""));
+
+  // gcc in French; its own headers, a missing directory and cc1's command
+  // line are left out.
+  CHECK_INT(os_mkdirs("test_lsp_compile.d/own", err, sizeof(err)), 0);
+  CHECK_INT(os_mkdirs("test_lsp_compile.d/new lib", err, sizeof(err)), 0);
+  writeText("test_lsp_compile.d/own/stddef.h", "\n");
+  snprintf(output, sizeof(output),
+           "Utilisation des specs internes.\n %s/cc1 -E -v -\nd\303\251but de la recherche ici :\n"
+           " %s/test_lsp_compile.d/own\n %s/test_lsp_compile.d/new lib\r\n %s/test_lsp_compile.d/none\n relative\n \nFin",
+           cwd, cwd, cwd, cwd);
+  compileIncludesParse(output, &got);
+  snprintf(expected, sizeof(expected), "-isystem%s/test_lsp_compile.d/new lib", cwd);
+  CHECK_STR(joinArgs(&got), expected);
+  compileArgsFree(&got);
+  CHECK_INT(os_delete_tree("test_lsp_compile.d", err, sizeof(err)), 0);
+  gfree(cwd);
+}
+
 int main(void) {
   testInit();
+  testCrossDatabase();
+  testCompilerIncludes();
   testSplit();
   testPaths();
   testFlagsOnly();

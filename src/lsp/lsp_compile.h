@@ -65,9 +65,17 @@ void compileDbFree(CompileDb *db);
 // one closest to it. NULL for an empty database.
 const CompileEntry *compileDbFind(const CompileDb *db, const char *file);
 // {"workingDirectory": ..., "compilationCommand": [...]} for `file`: `entry`'s
-// command (NULL: plain clang, run from `root`) with `flags` added. A first
-// flag that isn't an option is the compiler. `cxx`: a .h is C++.
-cJSON *compileCommandJson(const CompileEntry *entry, const CompileArgs *flags, const char *root, const char *file,
-                          int cxx);
+// command (NULL: plain clang, run from `root`) with `flags`, then `includes`
+// (or NULL), added, and without the options only gcc knows. A first flag that
+// isn't an option is the compiler. `cxx`: a .h is C++.
+cJSON *compileCommandJson(const CompileEntry *entry, const CompileArgs *flags, const CompileArgs *includes,
+                          const char *root, const char *file, int cxx);
+
+// Is it a gcc for another machine, by its name (arm-none-eabi-gcc)? Its
+// headers aren't where clangd looks.
+int compileIsCross(const char *compiler);
+// The include directories in what `gcc -E -v -` printed, as -isystem flags,
+// but the one with gcc's own stddef.h.
+void compileIncludesParse(const char *output, CompileArgs *out);
 
 #endif // NARVAL_LSP_COMPILE_H_

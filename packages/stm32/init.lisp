@@ -37,10 +37,10 @@
 ;; there closes it.
 ;;
 ;; CLANGD needs a compile_commands.json (CMake writes it; for a Makefile,
-;; `bear` makes one) and the cross compiler's own headers: CTRL-x E c
-;; writes a .clangd at the root with --target=arm-none-eabi and
-;; arm-none-eabi-gcc's include directories. Open a file again (or restart)
-;; for clangd to read it.
+;; `bear` makes one): CTRL-x E c gets it made if it isn't there, and adds
+;; where it is to the project's .narval/init.lisp, as COMPILE-COMMANDS.
+;; CTRL-x p t then loads it. arm-none-eabi-gcc's own headers are found by
+;; asking it. More flags for clangd: COMPILE-FLAGS, in the same file.
 ;;
 ;; SETTINGS: define any of these in personal-config, or for one project in
 ;; its .narval/init.lisp (CTRL-x E p adds them there, commented out):
@@ -591,67 +591,34 @@
 
 ;; ─── clangd ─────────────────────────────────────────────────────────────────
 
-(define stm32--clangd-marker "# Written by narval's stm32 package (CTRL-x E c)")
-
-;; The cross compiler's own include directories: what clangd's
-;; --query-driver would ask it for.
-(define (stm32--gcc-includes)
-  (let* ((gcc (find-program (stm32--tool "gcc")))
-         (result (if gcc (process-run gcc "-xc" "-E" "-v" "-") #f))
-         (after (if result (string-split (cdr result) "#include <...> search starts here:" 2) '())))
-    (if (and (pair? after) (pair? (cdr after)))
-        (filter (lambda (line) (not (string=? line "")))
-                (map stm32--trim
-                     (string-split (car (string-split (stm32--2nd after) "End of search list." 1)) "\n")))
-        #f)))
-
-(define (stm32--yaml-quote s) (string-append "'" (stm32--replace s "'" "''") "'"))
-
-(define (stm32--clangd-text db-dir includes)
-  (string-append
-   stm32--clangd-marker "\n"
-   "# Cross-compiling for arm-none-eabi. CTRL-x E c writes it again; delete\n"
-   "# the line above to keep your own changes.\n"
-   "CompileFlags:\n"
-   "  CompilationDatabase: " (stm32--yaml-quote db-dir) "\n"
-   "  Add:\n"
-   "    - --target=arm-none-eabi\n"
-   (apply string-append
-          (map (lambda (dir) (string-append "    - " (stm32--yaml-quote (string-append "-isystem" dir)) "\n"))
-               includes))
-   "  Remove:\n"
-   "    - -fcyclomatic-complexity\n"
-   "    - -fstack-usage\n"
-   "    - -fcallgraph-info*\n"
-   "    - -fno-tree-loop-distribute-patterns\n"
-   "    - -mthumb-interwork\n"
-   "    - -specs=*\n"
-   "    - --specs=*\n"
-   "Diagnostics:\n"
-   "  Suppress: [unknown-warning-option, unused-command-line-argument]\n"))
-
-(define (stm32--write-clangd root db-dir)
-  (let* ((path (stm32--join root ".clangd"))
-         (old (read-file path))
-         (includes (stm32--gcc-includes)))
+;; Tells the project where compile_commands.json is, in its own
+;; .narval/init.lisp. The rest is narval's: it sends clangd the commands,
+;; and asks the cross compiler where its headers are.
+(define (stm32--set-compile-commands root db-dir)
+  (let* ((dir (stm32--join root ".narval"))
+         (path (stm32--join dir "init.lisp"))
+         (old (or (read-file path) ""))
+         (line (string-append "(define COMPILE-COMMANDS \"" (stm32--relative db-dir root) "\")")))
     (cond ((not (stm32--exists? (stm32--join db-dir "compile_commands.json")))
            (editor-message (string-append "No compile_commands.json in " db-dir)))
-          ((not includes)
-           (editor-message (string-append "Couldn't ask " (stm32--tool "gcc") " for its include directories: is it on PATH?")))
-          ((and old (not (stm32--starts-with? old stm32--clangd-marker)))
-           (editor-message ".clangd is yours (no stm32 marker line): left as it is"))
-          ((write-file path (stm32--clangd-text (stm32--relative db-dir root) includes))
-           (editor-message ".clangd written: open a file again (or restart narval) for clangd to use it"))
-          (else (editor-message (string-append "Couldn't write " path))))))
+          ((stm32--contains? old (string-append "\n" line))
+           (editor-message "COMPILE-COMMANDS is set in .narval/init.lisp already (CTRL-x p t loads it)"))
+          ((stm32--contains? old "\n(define COMPILE-COMMANDS ")
+           (editor-message (string-append ".narval/init.lisp has another COMPILE-COMMANDS: put " line)))
+          (else
+           (make-directories dir)
+           (if (write-file path (string-append old "\n;; For clangd, added by CTRL-x E c.\n" line "\n"))
+               (editor-message "COMPILE-COMMANDS added to .narval/init.lisp: CTRL-x p t loads it")
+               (editor-message (string-append "Couldn't write " path)))))))
 
 (define (stm32-clangd-setup)
   (let* ((root (stm32--root))
          (kind (stm32--kind root))
          (cmake? (or (equal? kind "cmake") (equal? kind "cmake-presets")))
          (db-dir (if cmake? (stm32--build-dir root kind) root))
-         (write (list 'call (lambda () (stm32--write-clangd root db-dir)))))
+         (write (list 'call (lambda () (stm32--set-compile-commands root db-dir)))))
     (cond ((stm32--exists? (stm32--join db-dir "compile_commands.json"))
-           (stm32--write-clangd root db-dir))
+           (stm32--set-compile-commands root db-dir))
           (cmake?
            ;; Configuring writes it (CMAKE_EXPORT_COMPILE_COMMANDS).
            (let ((build (stm32--build-steps root kind)))

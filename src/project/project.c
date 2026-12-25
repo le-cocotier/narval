@@ -912,7 +912,8 @@ static int writeConfigTemplate(const char *path) {
           ";; compile_commands.json when there is one.\n"
           ";; (define COMPILE-FLAGS \"-Iinclude -DDEBUG -std=c11\")\n\n"
           ";; The directory compile_commands.json is in, when that's neither\n"
-          ";; PROJECT-ROOT nor its build/.\n"
+          ";; PROJECT-ROOT nor its build/. For a cross compiler (STM32, ...) set\n"
+          ";; it in any case: its own headers are then found too.\n"
           ";; (define COMPILE-COMMANDS \"out/debug\")\n\n"
           ";; The build command CTRL-x C c offers (the compile package).\n"
           ";; (define compile-command \"make -j8\")\n\n");

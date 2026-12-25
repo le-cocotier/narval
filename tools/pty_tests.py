@@ -1684,6 +1684,65 @@ def compile_flags_sent(binary, repo):
         ed.quit()
 
 
+def compile_flags_cross(binary, repo):
+    """A CMake build for another machine, set up by the stm32 package:
+    CTRL-x E c adds COMPILE-COMMANDS to the project's config, and once it is
+    loaded clangd gets the database's commands with the cross compiler's own
+    include directories, asked from it once for each set of machine flags."""
+    with Narval(binary, repo, rows=30, cols=140, timeout=120) as ed:
+        os.makedirs(ed.path('bin'))
+        os.makedirs(ed.path('newlib/include'))
+        for name, script in (
+                ('clangd', 'exec python3 "%s"' % os.path.join(ed.repo, 'tools', 'fake_lsp_server.py')),
+                ('arm-none-eabi-gcc', 'echo "$*" >> "%s"\necho " %s" >&2'
+                 % (ed.path('asked'), ed.path('newlib/include')))):
+            with open(ed.path('bin/' + name), 'w') as f:
+                f.write('#!/bin/sh\n%s\n' % script)
+            os.chmod(ed.path('bin/' + name), 0o755)
+        log = ed.path('messages')
+        ed.extra_env = {'PATH': ed.path('bin') + ':' + os.environ.get('PATH', ''),
+                        'FAKE_LSP_MESSAGES': log}
+        flags_project(ed, '')
+        root = os.path.realpath(ed.path('proj'))
+        build = root + '/build/Debug'
+        os.makedirs(build)
+        with open(ed.path('proj/CMakeLists.txt'), 'w') as f:
+            f.write('project(fw C)\n')
+        with open(ed.path('proj/CMakePresets.json'), 'w') as f:  # as CubeMX writes
+            f.write('{}\n')
+        with open(build + '/compile_commands.json', 'w') as f:
+            json.dump([{'directory': build, 'file': root + '/src/' + name,
+                        'command': 'arm-none-eabi-gcc -mthumb -I../../inc -fcyclomatic-complexity'
+                                   ' -c %s/src/%s' % (root, name)} for name in ('a.c', 'b.c')], f)
+        with open(ed.path('.narval/packages/personal-config/init.lisp'), 'a') as f:
+            f.write('\n(add-package "stm32")\n')
+        trust_and_open(ed, 'proj/src/a.c', 'helper(FOO)')
+        ed.keys(CTRL_X, 'E', 'c', delay=0.4)
+        ed.wait_for('COMPILE-COMMANDS added to .narval/init.lisp')
+        with open(ed.path('proj/.narval/init.lisp')) as f:
+            assert '(define COMPILE-COMMANDS "build/Debug")' in f.read()
+        assert not os.path.exists(ed.path('proj/.clangd'))
+        ed.keys(CTRL_X, 'p', 't', delay=0.5)
+
+        def sent():
+            last = {}
+            if os.path.exists(log):
+                with open(log) as f:
+                    for line in f:
+                        if line.endswith('\n') and 'compilationDatabaseChanges' in line:
+                            last.update(json.loads(line)['params']['settings']['compilationDatabaseChanges'])
+            return last
+        wait_until(ed, lambda: len(sent()) == 2, 'the commands')
+        assert sent()[root + '/src/b.c']['compilationCommand'] == [
+            'arm-none-eabi-gcc', '-mthumb', '-I../../inc', '-c',
+            '-isystem' + ed.path('newlib/include'), root + '/src/b.c'], sent()
+        with open(ed.path('asked')) as f:
+            assert f.read() == '-mthumb -xc -E -v -\n'
+        ed.keys(CTRL_X, 'E', 'c', delay=0.4)
+        ed.wait_for('COMPILE-COMMANDS is set in .narval/init.lisp already')
+        ed.quit()
+
+
 def compile_flags_clangd(binary, repo):
     """The real clangd: COMPILE-FLAGS makes the include and the macro known,
     go-to-definition reaches a file never opened, and taking the flags away
@@ -3107,6 +3166,7 @@ TESTS = [
     ('lsp-highlight-refresh', lsp_highlight_refresh),
     ('compile-flags-sent', compile_flags_sent),
     ('compile-flags-clangd', compile_flags_clangd),
+    ('compile-flags-cross', compile_flags_cross),
     ('compile-errors', compile_errors),
     ('compile-formats', compile_formats),
     ('compile-output', compile_output),

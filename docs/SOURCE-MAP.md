@@ -145,7 +145,7 @@ call upwards is an undefined reference. Both run in `meson test`.
 | `src/lsp/lsp_requests.c` | 1384 | 16 | completion, definition, references, hover, signature help, rename, code actions, formatting; applying the edits that come back (`applyWorkspaceEdit`) |
 | `src/lsp/lsp_symbols.c` | 1100 | 6 | document/workspace symbols (outline, sticky scroll, breadcrumbs), inlay hints, macro expansion, struct layout, call hierarchy |
 | `src/lsp/lsp_highlight.c` | 1370 | 1 | document highlights (the other uses of the word under the cursor) and semantic tokens: asked in the background, kept on the buffer, drawn over a rendered row by `output.c` |
-| `src/lsp/lsp_compile.c` | 782 | 9 | a project's compile commands (`COMPILE-FLAGS`, `COMPILE-COMMANDS`, `compile_commands.json`) sent to clangd |
+| `src/lsp/lsp_compile.c` | 1043 | 9 | a project's compile commands (`COMPILE-FLAGS`, `COMPILE-COMMANDS`, `compile_commands.json`) sent to clangd |
 | `src/lsp/lsp_internal.h` | 66 | – | what the four `lsp_*.c` files share (`lsp_send`, `lsp_track_pending`, the URI and position helpers, ...); not for the rest of the editor |
 | `src/lsp/completion.h` | 149 | – | the **public** LSP client API (the header kept its old name) |
 | `src/lsp/lsp_ui.c` | 967 | 27 | completion/hover popups, diagnostics list and inline text, enclosing-symbol lookup for sticky scroll |

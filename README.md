@@ -170,8 +170,17 @@ The os is `"linux"`, `"darwin"`, `"windows"`, `"unix"` (everything but Windows) 
   compiler (`"arm-none-eabi-gcc -mthumb ..."`). In a project without a `compile_commands.json`
   every C and C++ file gets them; with one, they are added to its commands.
 - `COMPILE-COMMANDS`: the directory (or file) of a `compile_commands.json` clangd doesn't find by
-  itself. It is only needed when that is neither the project's root nor its `build/`. The file is
-  read again whenever it changes.
+  itself. It is only needed when that is neither the project's root nor its `build/`, or for a cross
+  compiler (below). The file is read again whenever it changes.
+
+For a large project (STM32 with HAL and CMSIS, say) don't list the include directories by hand:
+the build knows them. CMake writes them in `compile_commands.json` with
+`CMAKE_EXPORT_COMPILE_COMMANDS` (STM32CubeMX's CMake projects do), and `bear -- make` does it for a
+Makefile. Then `COMPILE-COMMANDS` is the only line needed. When the compiler is a cross gcc
+(`arm-none-eabi-gcc`) narval asks it where its own headers are (newlib, libstdc++) and leaves out
+the options clangd doesn't know, so set it for a cross build even when the file is at the root:
+`(define COMPILE-COMMANDS ".")`. With the `stm32` package, `CTRL-x E c` does all of it, then
+`CTRL-x p t` loads it.
 
 Both apply while clangd runs, as soon as the config is loaded, and nothing is written in the
 project. The command that *builds* the project is a setting too: `compile-command`, which

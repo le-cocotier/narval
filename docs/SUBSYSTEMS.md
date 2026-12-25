@@ -204,10 +204,12 @@ sequenceDiagram
   whole server, while one clangd serves every project. The cost is that a command sent hides the one clangd would
   have found, so narval reads `compile_commands.json` itself to add flags to it. clangd can't unlearn a command
   either: once some were sent, a project keeps getting them, without the flags when those are removed.
+  A cross gcc is asked for its include directories (`gcc -E -v -`, once per set of `-m` flags), only in a trusted
+  project since the database names the program, and options only gcc has are left out (`isGccOnly`).
 
 **Tests:** `test_lsp_symbols.c`, `test_lsp_completion.c`, `test_lsp_start.c`, `test_lsp_install.c`,
 `test_completion.c` (prompt TAB completion, a different thing), `fuzz_lsp` (frames, JSON, edits to an
-open buffer), `test_lsp_compile.c`, pty tests `lsp-install`, `compile-flags-sent`. They feed raw JSON through
+open buffer), `test_lsp_compile.c`, pty tests `lsp-install`, `compile-flags-sent`, `compile-flags-cross`. They feed raw JSON through
 `lspFeed` or use `tools/fake_lsp_server.py`; only `compile-flags-clangd` runs a real server (skipped without clangd).
 
 ---

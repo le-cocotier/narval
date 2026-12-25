@@ -7,6 +7,7 @@
  */
 
 #include "lsp/completion.h"
+#include "lsp/lsp_compile.h"
 #include "lsp/lsp_internal.h"
 #include "buffer/buffer.h"
 #include "base/define.h"
@@ -332,6 +333,7 @@ void lspDidOpen(LspClient* lsp, struct buffer_t* buf)
 
     text = bufferToText(buf);
     if (!text) return;
+    lspCompileBeforeOpen(lsp, buf);
 
     // The buffer's OWN registered server config, not lsp->language_id (the
     // whole client's session-wide value, set once from whichever file

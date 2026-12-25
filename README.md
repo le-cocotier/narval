@@ -46,7 +46,7 @@ on Linux, macOS and Windows.
 - **Build and task runner**: `CTRL-x C c` runs a build, a test run or any command in a pane below, for
   any language; errors are coloured and `CTRL-x n` / `N` (or ENTER) jump to them. Tasks come from
   make, meson, cmake, cargo, go, npm and pytest, or from the project's config.
-- **Projects**: per-project config, project search, query-replace across a project, a file finder.
+- **Projects**: per-project config (compile flags for clangd included), project search, query-replace across a project, a file finder.
 - **Daemon mode**: several terminal windows on one editor, a project per window.
 - **Terminal panes** that run full-screen programs, keyboard macros, mouse support, autosave and
   crash recovery, `describe-key` and friends.
@@ -162,6 +162,35 @@ is on PATH, narval asks to start it. To use your own install command, put it in 
 ```
 
 The os is `"linux"`, `"darwin"`, `"windows"`, `"unix"` (everything but Windows) or `"any"`.
+
+**Compile flags for clangd** are project settings, with no `.clangd` to write:
+
+```lisp
+;; <project>/.narval/init.lisp        CTRL-x p c opens it, CTRL-x p t (re)loads it
+(define COMPILE-FLAGS "-Iinclude -DDEBUG -std=c11")
+(define COMPILE-COMMANDS "out/debug")
+```
+
+- `COMPILE-FLAGS`: the flags, as on a command line, or a list with one string per argument.
+  Relative include paths start at the project's root. A first word that isn't a flag is the
+  compiler (`"arm-none-eabi-gcc -mthumb ..."`). In a project without a `compile_commands.json`
+  every C and C++ file gets them; with one, they are added to its commands.
+- `COMPILE-COMMANDS`: the directory (or file) of a `compile_commands.json` clangd doesn't find by
+  itself. It is only needed when that is neither the project's root nor its `build/`, or for a cross
+  compiler (below). The file is read again whenever it changes.
+
+For a large project (STM32 with HAL and CMSIS, say) don't list the include directories by hand:
+the build knows them. CMake writes them in `compile_commands.json` with
+`CMAKE_EXPORT_COMPILE_COMMANDS` (STM32CubeMX's CMake projects do), and `bear -- make` does it for a
+Makefile. Then `COMPILE-COMMANDS` is the only line needed. When the compiler is a cross gcc
+(`arm-none-eabi-gcc`) narval asks it where its own headers are (newlib, libstdc++) and leaves out
+the options clangd doesn't know, so set it for a cross build even when the file is at the root:
+`(define COMPILE-COMMANDS ".")`. With the `stm32` package, `CTRL-x E c` does all of it, then
+`CTRL-x p t` loads it.
+
+Both apply while clangd runs, as soon as the config is loaded, and nothing is written in the
+project. The command that *builds* the project is a setting too: `compile-command`, which
+`CTRL-x C c` offers.
 
 
 ## narval-gui: narval in its own window

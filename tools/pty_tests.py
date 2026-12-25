@@ -9,6 +9,7 @@ POSIX only. Exits 77 (meson's "skipped") when pyte isn't installed
 (python3-pyte, or pip install pyte). A test that needs a program the
 machine doesn't have (less, vim) is skipped on its own.
 """
+import json
 import os
 import re
 import shutil
@@ -1538,6 +1539,234 @@ def jump_list_references(binary, repo):
         ed.keys('\x1ba')
         ed.wait_for('alpha one')
         assert ed.screen.cursor.y == cursor_row_of(ed, 'alpha two'), (ed.screen.cursor.y, ed.text())
+        ed.quit()
+
+
+def flags_project(ed, config):
+    """proj/: a.c includes inc/foo.h and calls b.c's helper, built with no
+    compile_commands.json; .narval/init.lisp holds `config`."""
+    files = {
+        'src/a.c': '#include "foo.h"\nint main(void) { return helper(FOO); }\n',
+        'src/b.c': '#include "foo.h"\n\n\nint helper(int x) { return x; }\n',
+        'inc/foo.h': 'int helper(int x);\n',
+        'notes.txt': 'some notes\n',
+        '.narval/init.lisp': '(define LSP-ROOT "")\n' + config,
+    }
+    with open(ed.path('.narval/packages/personal-config/init.lisp'), 'a') as f:
+        f.write('\n(add-package "c")\n')
+    for name, text in files.items():
+        os.makedirs(os.path.dirname(ed.path('proj/' + name)), exist_ok=True)
+        with open(ed.path('proj/' + name), 'w') as f:
+            f.write(text)
+
+
+def trust_and_open(ed, file, shows):
+    ed.start('proj/notes.txt')
+    ed.wait_for('some notes')
+    ed.keys(CTRL_X, 'p', 't', delay=0.5)
+    ed.wait_for('trusted')
+    open_file(ed, file, shows)
+
+
+def open_file(ed, file, shows):
+    ed.keys(CTRL_X, 'f', delay=0.4)
+    ed.wait_for('Open :')
+    ed.write(file.split('/', 1)[1] + '\r')  # from the project's root
+    ed.wait_for(shows)
+
+
+def project_config(ed, config):
+    """Rewrites the project's settings and loads them (CTRL-x p t)."""
+    with open(ed.path('proj/.narval/init.lisp'), 'w') as f:
+        f.write('(define LSP-ROOT "")\n' + config)
+    ed.keys(CTRL_X, 'p', 't', delay=0.5)
+
+
+def wait_until(ed, check, what, seconds=10):
+    end = time.time() + seconds * pty_harness.TIME_SCALE
+    while time.time() < end:
+        found = check()
+        if found:
+            return found
+        ed.pump(0.1)
+    raise AssertionError('%s never happened; the screen:\n%s' % (what, '\n'.join(ed.text())))
+
+
+def compile_flags_sent(binary, repo):
+    """COMPILE-FLAGS and COMPILE-COMMANDS in a project's .narval/init.lisp
+    reach clangd: a file's command before its didOpen, then those of the
+    project's other sources, and again when the settings or the database
+    change. Without either setting nothing is sent."""
+    with Narval(binary, repo, rows=30, cols=140, timeout=120) as ed:
+        os.makedirs(ed.path('bin'))
+        with open(ed.path('bin/clangd'), 'w') as f:
+            f.write('#!/bin/sh\nexec python3 "%s"\n'
+                    % os.path.join(ed.repo, 'tools', 'fake_lsp_server.py'))
+        os.chmod(ed.path('bin/clangd'), 0o755)
+        log = ed.path('messages')
+        ed.extra_env = {'PATH': ed.path('bin') + ':' + os.environ.get('PATH', ''),
+                        'FAKE_LSP_MESSAGES': log}
+        root = os.path.realpath(ed.path('proj'))
+        os.makedirs(ed.path('proj/.git'))
+
+        def messages():
+            if not os.path.exists(log):
+                return []
+            with open(log) as f:
+                return [json.loads(line) for line in f if line.endswith('\n')]
+
+        def commands():
+            """The last command sent for each file, by name."""
+            last = {}
+            for m in messages():
+                if m['method'] == 'workspace/didChangeConfiguration':
+                    changes = m['params']['settings']['compilationDatabaseChanges']
+                    last.update((os.path.relpath(k, root), v) for k, v in changes.items())
+            return last
+
+        def argv(name):
+            return commands().get(name, {}).get('compilationCommand')
+
+        flags_project(ed, '')
+        trust_and_open(ed, 'proj/src/a.c', 'helper(FOO)')
+        wait_until(ed, lambda: any(m['method'] == 'textDocument/didOpen' for m in messages()),
+                   'didOpen')
+        ed.pump(1.5)
+        assert commands() == {}, commands()
+
+        # Set while clangd runs: the open file, and the one never opened.
+        project_config(ed, '(define COMPILE-FLAGS "-Iinc \'-DFOO=1 + 1\'")\n')
+        flags = ['clang', '-I' + root + '/inc', '-DFOO=1 + 1']
+        wait_until(ed, lambda: argv('src/a.c') == flags + [root + '/src/a.c'], 'the flags of a.c')
+        wait_until(ed, lambda: argv('src/b.c') == flags + [root + '/src/b.c'], 'the flags of b.c')
+        assert commands()['src/a.c']['workingDirectory'] == root, commands()
+
+        # A header gets one when it's opened, before the didOpen.
+        open_file(ed, 'proj/inc/foo.h', 'int helper(int x);')
+        wait_until(ed, lambda: argv('inc/foo.h'), 'the flags of foo.h')
+        assert argv('inc/foo.h') == flags + ['-xc-header', root + '/inc/foo.h'], argv('inc/foo.h')
+        order = [m['method'] for m in messages() if 'inc/foo.h' in json.dumps(m)]
+        assert order.index('workspace/didChangeConfiguration') \
+            < order.index('textDocument/didOpen'), order
+
+        # A database somewhere clangd doesn't look, and a list of flags.
+        database = ed.path('proj/out/debug/compile_commands.json')
+
+        def write_database(define):
+            with open(database, 'w') as f:
+                json.dump([{'directory': root + '/out/debug', 'file': '../../src/a.c',
+                            'command': 'cc -I../../inc %s -c ../../src/a.c' % define}], f)
+
+        project_config(ed, '(define COMPILE-COMMANDS "out/debug")\n')
+        ed.wait_for('COMPILE-COMMANDS: no ')
+        os.makedirs(os.path.dirname(database))
+        write_database('-DONE')
+        wait_until(ed, lambda: argv('src/a.c') ==
+                   ['cc', '-I../../inc', '-DONE', '-c', root + '/src/a.c'], 'the database')
+        write_database('-DANOTHER')  # as a new configure run would
+        wait_until(ed, lambda: '-DANOTHER' in argv('src/a.c'), 'the new database')
+        # Half written, then gone: what was read before stands.
+        before = len(messages())
+        with open(database, 'w') as f:
+            f.write('[{"directory": ')
+        ed.pump(1.5)
+        os.remove(database)
+        ed.pump(1.5)
+        assert len(messages()) == before, messages()[before:]
+        write_database('-DANOTHER')
+        project_config(ed, '(define COMPILE-COMMANDS "out/debug")\n'
+                           '(define COMPILE-FLAGS (list "-DTWO WORDS"))\n')
+        wait_until(ed, lambda: argv('src/a.c') ==
+                   ['cc', '-I../../inc', '-DANOTHER', '-c', '-DTWO WORDS', root + '/src/a.c'],
+                   'both settings')
+        project_config(ed, '(define COMPILE-FLAGS 12)\n')
+        ed.wait_for('COMPILE-FLAGS must be a string or a list of strings')
+        ed.quit()
+
+
+def compile_flags_cross(binary, repo):
+    """A CMake build for another machine, set up by the stm32 package:
+    CTRL-x E c adds COMPILE-COMMANDS to the project's config, and once it is
+    loaded clangd gets the database's commands with the cross compiler's own
+    include directories, asked from it once for each set of machine flags."""
+    with Narval(binary, repo, rows=30, cols=140, timeout=120) as ed:
+        os.makedirs(ed.path('bin'))
+        os.makedirs(ed.path('newlib/include'))
+        for name, script in (
+                ('clangd', 'exec python3 "%s"' % os.path.join(ed.repo, 'tools', 'fake_lsp_server.py')),
+                ('arm-none-eabi-gcc', 'echo "$*" >> "%s"\necho " %s" >&2'
+                 % (ed.path('asked'), ed.path('newlib/include')))):
+            with open(ed.path('bin/' + name), 'w') as f:
+                f.write('#!/bin/sh\n%s\n' % script)
+            os.chmod(ed.path('bin/' + name), 0o755)
+        log = ed.path('messages')
+        ed.extra_env = {'PATH': ed.path('bin') + ':' + os.environ.get('PATH', ''),
+                        'FAKE_LSP_MESSAGES': log}
+        flags_project(ed, '')
+        root = os.path.realpath(ed.path('proj'))
+        build = root + '/build/Debug'
+        os.makedirs(build)
+        with open(ed.path('proj/CMakeLists.txt'), 'w') as f:
+            f.write('project(fw C)\n')
+        with open(ed.path('proj/CMakePresets.json'), 'w') as f:  # as CubeMX writes
+            f.write('{}\n')
+        with open(build + '/compile_commands.json', 'w') as f:
+            json.dump([{'directory': build, 'file': root + '/src/' + name,
+                        'command': 'arm-none-eabi-gcc -mthumb -I../../inc -fcyclomatic-complexity'
+                                   ' -c %s/src/%s' % (root, name)} for name in ('a.c', 'b.c')], f)
+        with open(ed.path('.narval/packages/personal-config/init.lisp'), 'a') as f:
+            f.write('\n(add-package "stm32")\n')
+        trust_and_open(ed, 'proj/src/a.c', 'helper(FOO)')
+        ed.keys(CTRL_X, 'E', 'c', delay=0.4)
+        ed.wait_for('COMPILE-COMMANDS added to .narval/init.lisp')
+        with open(ed.path('proj/.narval/init.lisp')) as f:
+            assert '(define COMPILE-COMMANDS "build/Debug")' in f.read()
+        assert not os.path.exists(ed.path('proj/.clangd'))
+        ed.keys(CTRL_X, 'p', 't', delay=0.5)
+
+        def sent():
+            last = {}
+            if os.path.exists(log):
+                with open(log) as f:
+                    for line in f:
+                        if line.endswith('\n') and 'compilationDatabaseChanges' in line:
+                            last.update(json.loads(line)['params']['settings']['compilationDatabaseChanges'])
+            return last
+        wait_until(ed, lambda: len(sent()) == 2, 'the commands')
+        assert sent()[root + '/src/b.c']['compilationCommand'] == [
+            'arm-none-eabi-gcc', '-mthumb', '-I../../inc', '-c',
+            '-isystem' + ed.path('newlib/include'), root + '/src/b.c'], sent()
+        with open(ed.path('asked')) as f:
+            assert f.read() == '-mthumb -xc -E -v -\n'
+        ed.keys(CTRL_X, 'E', 'c', delay=0.4)
+        ed.wait_for('COMPILE-COMMANDS is set in .narval/init.lisp already')
+        ed.quit()
+
+
+def compile_flags_clangd(binary, repo):
+    """The real clangd: COMPILE-FLAGS makes the include and the macro known,
+    go-to-definition reaches a file never opened, and taking the flags away
+    brings the errors back, with no file written in the project."""
+    if not shutil.which('clangd'):
+        raise Skip('no clangd')
+    with Narval(binary, repo, rows=30, cols=140, timeout=120) as ed:
+        flags_project(ed, '(define COMPILE-FLAGS "-Iinc")\n')
+        trust_and_open(ed, 'proj/src/a.c', 'int main(void)')
+        ed.wait_for("identifier 'FOO'", seconds=20)
+        assert not any('file not found' in line for line in ed.text()), ed.text()
+        project_config(ed, '(define COMPILE-FLAGS "-Iinc -DFOO=1")\n')
+        wait_until(ed, lambda: not any("identifier 'FOO'" in line for line in ed.text()),
+                   'the error going away')
+        # On helper( of the second line.
+        ed.keys(DOWN, *['\x1b[C'] * 26, delay=0.05)
+
+        def jumped():
+            ed.keys(CTRL_X, 'p', 'd', delay=1)
+            return any('int helper(int x) { return x; }' in line for line in ed.text())
+        wait_until(ed, jumped, 'the jump to b.c')
+        found = sorted(os.path.relpath(os.path.join(d, f), ed.path('proj'))
+                       for d, _, names in os.walk(ed.path('proj')) for f in names)
+        assert found == ['.narval/init.lisp', 'inc/foo.h', 'notes.txt', 'src/a.c', 'src/b.c'], found
         ed.quit()
 
 
@@ -3202,6 +3431,9 @@ TESTS = [
     ('lsp-highlight-edit', lsp_highlight_edit),
     ('lsp-highlight-range', lsp_highlight_range),
     ('lsp-highlight-refresh', lsp_highlight_refresh),
+    ('compile-flags-sent', compile_flags_sent),
+    ('compile-flags-clangd', compile_flags_clangd),
+    ('compile-flags-cross', compile_flags_cross),
     ('compile-errors', compile_errors),
     ('compile-formats', compile_formats),
     ('compile-output', compile_output),

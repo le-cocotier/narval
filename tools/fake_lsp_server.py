@@ -10,6 +10,7 @@ else as plain text), answers go-to-definition with line 3, column 4 of
 of it, and answers every other request with null.
 LOG_FILE, when given, receives the client's completion capabilities.
 FAKE_LSP_COMPLETION_DELAY_MS in the environment makes completions that late.
+FAKE_LSP_MESSAGES names a file each message received is added to, one per line.
 """
 import json
 import os
@@ -47,6 +48,9 @@ def main():
         message = read_message()
         if message is None:
             return
+        if os.environ.get('FAKE_LSP_MESSAGES'):
+            with open(os.environ['FAKE_LSP_MESSAGES'], 'a') as f:
+                f.write(json.dumps(message) + '\n')
         method = message.get('method')
         ident = message.get('id')
         if method == 'initialize':

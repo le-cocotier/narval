@@ -80,7 +80,8 @@ Lisp moveCursor(const Lisp args, LispError *e, LispContext ctx) {
 Lisp moveCursorBeginLine(Lisp args, LispError *e, LispContext ctx) {
   const EditorPane *active = splitScreenGetActivePane();
   struct buffer_t *buf = bufferFindById(active->buffer_id);
-  buf->x = 0;
+  if (buf)
+    buf->x = 0;
   return lisp_null();
 }
 
@@ -96,7 +97,8 @@ Lisp moveCursorBeginLine(Lisp args, LispError *e, LispContext ctx) {
 Lisp moveCursorEndLine(Lisp args, LispError *e, LispContext ctx) {
   const EditorPane *active = splitScreenGetActivePane();
   struct buffer_t *buf = bufferFindById(active->buffer_id);
-  buf->x = buf->row[buf->y].size;
+  if (buf && buf->y < buf->numrows)
+    buf->x = buf->row[buf->y].size;
   return lisp_null();
 }
 
@@ -114,6 +116,8 @@ Lisp moveCursorEndLine(Lisp args, LispError *e, LispContext ctx) {
 Lisp editorMoveCursorPageUp(Lisp args, LispError *e, LispContext ctx) {
   EditorPane *active = splitScreenGetActivePane();
   int times;
+  if (!bufferFindById(active->buffer_id))
+    return lisp_null();
   active->cursor_y = active->y_offset;
   times = E.screenrows;
   while (--times) {
@@ -137,6 +141,8 @@ Lisp editorMoveCursorPageDown(Lisp args, LispError *e, LispContext ctx) {
   EditorPane *active = splitScreenGetActivePane();
   const struct buffer_t *buffer = bufferFindById(active->buffer_id);
   int times;
+  if (!buffer)
+    return lisp_null();
   active->cursor_y = active->y_offset + E.screenrows - 1;
   if (active->cursor_y > buffer->numrows) {
     active->cursor_y = buffer->numrows;
@@ -218,6 +224,8 @@ Lisp bufferFindWordReverse_L(Lisp args, LispError *e, LispContext ctx) {
 Lisp editorMoveBegBuffer(Lisp args, LispError *e, LispContext ctx) {
   const EditorPane *active = splitScreenGetActivePane();
   struct buffer_t *buffer = bufferFindById(active->buffer_id);
+  if (!buffer)
+    return lisp_null();
   buffer->x = 0;
   buffer->y = 0;
   editorGetPaneHeight(lisp_null(), &E.ctx_error, E.ctx);
@@ -227,6 +235,8 @@ Lisp editorMoveBegBuffer(Lisp args, LispError *e, LispContext ctx) {
 Lisp editorMoveEndBuffer(Lisp args, LispError *e, LispContext ctx) {
   const EditorPane *active = splitScreenGetActivePane();
   struct buffer_t *buffer = bufferFindById(active->buffer_id);
+  if (!buffer || buffer->numrows == 0)
+    return lisp_null();
   buffer->x = buffer->row[buffer->numrows - 1].size;
   buffer->y = buffer->numrows - 1;
   return lisp_null();

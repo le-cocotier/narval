@@ -159,6 +159,9 @@ Three buffer types (`enum buffer_type`):
 A `Row` is `Utf8Char* characters` (one entry per **character**, up to 4 bytes + a length) plus
 `attrs` for terminal rows. So `buf->x` is a **character index**, not a byte offset and not a screen
 column: wide characters take two columns (`utf8ColumnOf`, `utf8IndexAtColumn` convert).
+A tab of the file is one character that takes the columns up to the next `TAB-LENGTH` stop; it becomes
+spaces only as the row is printed (`expandRenderedTabs` in `output.c`), so saving writes it back. A NUL
+byte is held as `UTF8_NUL`, since rows end at a real one, and control characters are drawn as pictures.
 
 Panes are a **flat array of rectangles**, not a tree. Each split subdivides the active pane
 (`splitScreenSplitActive`), and each pane keeps its own cursor and scroll for its buffer
@@ -208,6 +211,11 @@ Facts to keep in mind:
   (`utilNarvalDir`, `utilDataDir` in `utils.c`). Bundled packages load from the install, and a package
   of the same name in `~/.narval/packages` wins.
 * `narval --sync-packages` runs the same load with `E.batch = 1` (no screen, messages on stdout).
+* `narval --no-config` (`E.no_config`) skips it: only the emergency bindings of `init.c` are there.
+* A wrong argument reaching a Lisp accessor (`lisp_string()` of a number, ...) ends the innermost
+  evaluation with an error (`lisp_check_type_`, `LispTrap` in `lisp.h`), by `longjmp`: a builtin should
+  read its arguments before it allocates or changes anything. Code that runs Lisp outside of a config
+  file reports the error with `lispErrorMark()` / `lispErrorReport()` (`config_load.h`).
 
 ### 5.2 One tick of the run loop
 

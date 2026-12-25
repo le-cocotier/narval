@@ -1050,6 +1050,49 @@ void bufferRowDelChar(struct buffer_t *buffer, Row *row, int at) {
   syntaxHighlighterInvalidateAfter(buffer, rowIndexOf(buffer, row));
 }
 
+int bufferUsesTabs(const struct buffer_t *buf) {
+  static const char *const names[] = {"Makefile", "makefile", "GNUmakefile"};
+  static const char *const endings[] = {".mk", ".go"};
+  const Row *row;
+  char *path;
+  const char *name;
+  size_t len;
+  size_t i;
+  int distance;
+  int side;
+  int at;
+  int uses = 0;
+
+  // The nearest indented line, one above rather than one below.
+  for (distance = 0; distance < buf->numrows; distance++)
+    for (side = -1; side <= 1; side += 2) {
+      at = buf->y + side * distance;
+      if (at < 0 || at >= buf->numrows)
+        continue;
+      row = &buf->row[at];
+      // " *" is how a block comment goes on, in tab-indented files too.
+      if (row->size > 1 && row->characters[0].character[0] == ' ' &&
+          row->characters[1].character[0] == ' ')
+        return 0;
+      if (row->size > 0 && utf8IsTab(&row->characters[0]))
+        return 1;
+    }
+
+  // None: the languages where only a tab will do.
+  path = buf->filename ? (char *)utf8ToString(buf->filename) : NULL;
+  if (!path)
+    return 0;
+  name = strrchr(path, '/');
+  name = name ? name + 1 : path;
+  for (i = 0; i < sizeof(names) / sizeof(names[0]); i++)
+    uses |= strcmp(name, names[i]) == 0;
+  len = strlen(name);
+  for (i = 0; i < sizeof(endings) / sizeof(endings[0]); i++)
+    uses |= len > strlen(endings[i]) && strcmp(name + len - strlen(endings[i]), endings[i]) == 0;
+  gfree(path);
+  return uses;
+}
+
 void bufferInsertChar(Utf8Char *character) {
   EditorPane *active = splitScreenGetActivePane();
   struct buffer_t *buf = bufferFindById(active->buffer_id);
@@ -1067,7 +1110,9 @@ void bufferInsertChar(Utf8Char *character) {
   // not just wrong-looking output. Ordinary keystrokes belong to the
   // shell via ptyForwardKey(); nothing here should ever touch the row
   // directly, regardless of which prefix let the call through.
-  if (buf->type == TERMINAL_BUFF)
+  // A read-only buffer's rows don't take the character either: moving on as
+  // if they had left the cursor past the end of the line.
+  if (!buf || buf->type == TERMINAL_BUFF || buf->state == READ_ONLY)
     return;
   snippetReplaceSelection(buf); // typing over a selected snippet placeholder replaces it
   if (buf->y == buf->numrows) {
@@ -1090,8 +1135,8 @@ void bufferDelChar(void) {
   int target_row;
   int prev_char_count;
 
-  // See bufferInsertChar()'s comment — same reasoning, same risk.
-  if (buf->type == TERMINAL_BUFF)
+  // See bufferInsertChar()'s comments — same reasoning, same risks.
+  if (!buf || buf->type == TERMINAL_BUFF || buf->state == READ_ONLY)
     return;
 
   // BACKSPACE on a selected snippet placeholder deletes the placeholder.
@@ -1143,7 +1188,7 @@ void bufferInsertNewLine(void) {
   // read-only file buffer (ENTER isn't a destructive edit to undo), but
   // an EXPLORER_BUFF's rows are meant to be set only by Lisp
   // (editor-scratch-set-lines), never mutated from the keyboard.
-  if (buf->state == READ_ONLY)
+  if (!buf || buf->state == READ_ONLY)
     return;
   // TERMINAL_BUFF is READ_AND_WRITE (the shell writes to it constantly),
   // so the check above doesn't cover it — see bufferInsertChar()'s

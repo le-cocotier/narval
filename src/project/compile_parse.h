@@ -81,13 +81,12 @@ int compileParseDirectory(const char *line, char *dir, size_t dir_size);
 
 /**
  * @brief How `col` (1-based, as a tool printed it) becomes a character index
- * in the buffer's row, whose tabs were expanded to `tab_length` columns.
- * @param raw The source line before tab expansion (or its start, at least up
- * to the column); NULL when it holds no tab and no multi-byte character.
+ * in the buffer's row (where a tab is one character).
+ * @param raw The source line (or its start, at least up to the column); NULL when it holds no tab and no multi-byte character.
  * @param tab8 The tool counts a tab as up to the next multiple of 8 columns
  * (gcc); otherwise it counts characters, or bytes with `bytes`.
  * @return the index; 0 for no column.
  */
-int compileColumnToIndex(const char *raw, int col, int tab8, int bytes, int tab_length);
+int compileColumnToIndex(const char *raw, int col, int tab8, int bytes);
 
 #endif // NARVAL_COMPILE_PARSE_H_

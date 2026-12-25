@@ -25,7 +25,7 @@ from pty_harness import Narval, Skip, run_tests  # noqa: E402
 CTRL_X = '\x18'
 UP = '\x1b[A'
 DOWN = '\x1b[B'
-UP = '\x1b[A'
+RIGHT = '\x1b[C'
 DEBUG = (CTRL_X, 'B')  # the debugger's prefix: DEBUG + ('b',) toggles a breakpoint
 
 DEBUGGEE = """#include <stdio.h>
@@ -2874,6 +2874,189 @@ def project_search_while_working(binary, repo):
         ed.quit()
 
 
+def edit_and_save(binary, repo, name, data, *keys):
+    """The bytes of a file holding `data` after opening it, pressing `keys`
+    and saving."""
+    with Narval(binary, repo) as ed:
+        with open(ed.path(name), 'wb') as f:
+            f.write(data)
+        ed.start(name)
+        ed.keys(*keys)
+        ed.keys(CTRL_X, '\x13', delay=0.3)
+        ed.wait_for('File saved')
+        with open(ed.path(name), 'rb') as f:
+            out = f.read()
+        ed.quit()
+    return out
+
+
+def save_keeps_bytes(binary, repo):
+    """Saving writes back what the file held, whatever that is: tabs, NUL
+    bytes, line endings, bytes that aren't UTF-8. Only the typed X is new."""
+    files = {
+        'Makefile': b'all:\n\techo hi\n\t\tdeep\tend\n',
+        'crlf.txt': b'a\r\n\tb\r\n',
+        'latin1.txt': b'caf\xe9\tx\n',
+        'nul.bin': b'line1\nab\0cd\n\0\0\r\nline4\n',
+        'nul-crlf.bin': b'a\0\r\nb\nc',  # keeps its \\r, gets no last newline
+        'overlong.bin': b'a\xc0\x80b\0\n',  # how a NUL is held, in a file
+    }
+    for name, data in files.items():
+        out = edit_and_save(binary, repo, name, data, 'X')
+        assert out == b'X' + data, (name, out)
+
+
+def tab_columns(binary, repo):
+    """A tab is drawn up to its tab stop and is one character for the
+    cursor: moving over it, deleting it, going up and down by columns,
+    scrolling sideways, selecting."""
+    with Narval(binary, repo, cols=60) as ed:
+        with open(ed.path('t.txt'), 'w') as f:
+            f.write('\tone\nab\ttwo\n0123456789\n\t' + 'w' * 80 + 'END\n')
+        ed.start('t.txt')
+        ed.wait_for('one')
+        width = 2  # TAB-LENGTH in the default config
+        rows = ed.text()
+        left = rows[2].index('0123456789')
+        assert rows[0][left:] == ' ' * width + 'one', rows[0]
+        assert rows[1][left:] == 'ab' + ' ' * width + 'two', rows[1]
+        ed.keys(RIGHT)  # over the tab, to the 'o'
+        assert ed.screen.cursor.x == left + width, ed.screen.cursor.x
+        ed.keys(DOWN, DOWN)  # the same column on a line without tabs
+        assert ed.screen.cursor.x == left + width, ed.screen.cursor.x
+        ed.keys('X')
+        assert ed.text()[2][left:] == '01X23456789', ed.text()[2]
+        ed.keys(DOWN, '\x05', delay=0.3)  # CTRL-e: the end of the long line
+        assert any(line.endswith('END') for line in ed.text()), ed.text()
+        ed.keys('\x01', delay=0.3)
+        ed.keys(RIGHT, '\x7f', delay=0.3)  # BACKSPACE takes the whole tab
+        assert ed.text()[3][left:].startswith('www'), ed.text()[3]
+        ed.keys(CTRL_X, '\x13', delay=0.3)
+        ed.wait_for('File saved')
+        with open(ed.path('t.txt')) as f:
+            assert f.read() == '\tone\nab\ttwo\n01X23456789\n' + 'w' * 80 + 'END\n'
+        ed.quit()
+
+
+def tab_indentation(binary, repo):
+    """TAB and ENTER indent the way the file does: with tabs where it has
+    them (or must, in a Makefile), with spaces elsewhere."""
+    out = edit_and_save(binary, repo, 'a.c', b'{\n\tone;\n}\n', DOWN, '\x05', '\r', 'two;')
+    assert out == b'{\n\tone;\n\ttwo;\n}\n', out
+    out = edit_and_save(binary, repo, 'b.c', b'{\n\tone;\n}\n', DOWN, '\t')
+    assert out == b'{\n\t\tone;\n}\n', out
+    out = edit_and_save(binary, repo, 'c.c', b'{\n  one;\n}\n', DOWN, '\x05', '\r', '\t', 'two;')
+    assert out == b'{\n  one;\n    two;\n}\n', out
+    out = edit_and_save(binary, repo, 'Makefile', b'all:\n', '\x05', '\r', '\t', 'true')
+    assert out == b'all:\n\ttrue\n', out
+
+
+def control_characters(binary, repo):
+    """Control characters in a file are drawn as pictures: they don't reach
+    the terminal, which would obey them."""
+    with Narval(binary, repo) as ed:
+        with open(ed.path('c.txt'), 'wb') as f:
+            f.write(b'\x1b[2Ja\0b\x7f\nsecond\n')
+        ed.start('c.txt')
+        ed.wait_for('\u241b[2Ja\u2400b\u2421')
+        ed.wait_for('second')
+        ed.quit()
+
+
+def word_backward(binary, repo):
+    """ALT-LEFT goes to the start of the word before the cursor, and stops
+    at the start of the file instead of looping there."""
+    with Narval(binary, repo) as ed:
+        with open(ed.path('w.txt'), 'w') as f:
+            f.write('  (one two\n\nlast')
+        ed.start('w.txt')
+        ed.wait_for('last')
+        left = ed.text()[2].index('last')
+        ed.keys(DOWN, DOWN, '\x05')
+        places = [(2, 0), (0, 7), (0, 3), (0, 0), (0, 0)]
+        for row, col in places:
+            ed.keys('\x1b[1;3D', delay=0.3)
+            at = (ed.screen.cursor.y, ed.screen.cursor.x - left)
+            assert at == (row, col), (at, (row, col))
+        ed.keys('Z')
+        ed.wait_for('Z  (one two')
+        ed.quit()
+
+
+def lisp_errors_reported(binary, repo):
+    """A mistake in Lisp code ends that code, with a message, and not the
+    editor: a command that needs arguments, a key's function, a hook, a
+    loop that never ends."""
+    with Narval(binary, repo) as ed:
+        with open(ed.path('.narval/packages/personal-config/init.lisp'), 'a') as f:
+            f.write('\n(define (bad-key) (string-length 5))\n'
+                    '(map-key "CTRL-o" bad-key "no-prefix")\n'
+                    '(define (forever n) (forever (cons n n)))\n'
+                    '(define (endless) (forever 1))\n'
+                    '(define (divide) (quotient 1 0))\n')
+        with open(ed.path('a.txt'), 'w') as f:
+            f.write('text\n')
+        ed.start('a.txt')
+        ed.wait_for('text')
+        ed.keys('\x0f', delay=0.3)
+        ed.wait_for('Error in CTRL-o: missing or wrong argument: expected a string')
+        for command, message in (('map-key', 'Error in map-key: missing or wrong argument'),
+                                 ('divide', 'Error in divide: division by zero'),
+                                 ('endless', 'Error in endless: used too much memory')):
+            ed.keys('\x1bx', delay=0.3)
+            ed.keys(command, '\r', delay=0.3)
+            ed.wait_for(message, seconds=40)
+        ed.keys('still ', delay=0.3)
+        ed.wait_for('still text')
+        ed.keys(CTRL_X, '\x13', delay=0.3)
+        ed.wait_for('File saved')
+        ed.quit()
+
+
+def broken_config_starts(binary, repo):
+    """A config whose code is wrong still starts, naming the file and line;
+    --no-config starts without reading it at all."""
+    with Narval(binary, repo) as ed:
+        with open(ed.path('.narval/packages/personal-config/init.lisp'), 'w') as f:
+            f.write('(map-key "CTRL-t")\n(define (after) 1)\n')
+        with open(ed.path('a.txt'), 'w') as f:
+            f.write('text\n')
+        ed.start('a.txt')
+        ed.wait_for('init.lisp:1: missing or wrong argument')
+        ed.quit()
+    with Narval(binary, repo) as ed:
+        with open(ed.path('.narval/config/init.lisp'), 'w') as f:
+            f.write('(define (f) (f))\n(f)\n')
+        with open(ed.path('a.txt'), 'w') as f:
+            f.write('text\n')
+        ed.start('--no-config', 'a.txt')
+        ed.wait_for('Started without the config')
+        ed.keys('new ', delay=0.3)
+        ed.wait_for('new text')
+        ed.keys('\r', DOWN, UP, '\t', delay=0.2)
+        ed.keys(CTRL_X, '\x13', delay=0.3)
+        ed.wait_for('File saved')
+        ed.keys(CTRL_X, 'c', delay=0.5)
+        ed.wait_for('(define (f) (f))')
+        ed.quit()
+
+
+def read_only_cursor(binary, repo):
+    """Typing in a read-only buffer leaves the cursor where it is."""
+    with Narval(binary, repo) as ed:
+        ed.start()
+        ed.pump(0.5)
+        ed.keys(CTRL_X, 'h', 'b', delay=0.4)  # the key bindings, read-only
+        ed.keys('\x05', delay=0.3)
+        before = (ed.screen.cursor.x, ed.screen.cursor.y)
+        ed.keys('x', 'y', '\x7f', 'z', delay=0.2)
+        after = (ed.screen.cursor.x, ed.screen.cursor.y)
+        assert after == before, (before, after)
+        ed.keys('\x1b[D', delay=0.2)
+        assert ed.screen.cursor.x == max(before[0] - 1, 0), ed.screen.cursor.x
+        ed.quit()
+
+
 TESTS = [
     ('breakpoint-gutter', breakpoint_gutter),
     ('pane-cursors', pane_cursors),
@@ -2949,6 +3132,14 @@ TESTS = [
     ('word-completion-slow-server', word_completion_slow_server),
     ('project-search-while-working', project_search_while_working),
     ('project-search-background', project_search_background),
+    ('save-keeps-bytes', save_keeps_bytes),
+    ('tab-columns', tab_columns),
+    ('tab-indentation', tab_indentation),
+    ('control-characters', control_characters),
+    ('word-backward', word_backward),
+    ('lisp-errors-reported', lisp_errors_reported),
+    ('broken-config-starts', broken_config_starts),
+    ('read-only-cursor', read_only_cursor),
 ]
 
 

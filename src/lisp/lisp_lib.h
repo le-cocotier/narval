@@ -846,6 +846,20 @@ static Lisp sch_sub(Lisp args, LispError* e, LispContext ctx)
     }
 }
 
+// narval: a / b and a % b, with the two cases that stop a C program: b = 0,
+// and the smallest integer divided by -1.
+static LispInt int_quotient_(LispInt a, LispInt b)
+{
+    lisp_check_(b != 0, LISP_ERROR_RUNTIME, "division by zero");
+    return b == -1 ? (LispInt)(0 - (unsigned long long)a) : a / b;
+}
+
+static LispInt int_remainder_(LispInt a, LispInt b)
+{
+    lisp_check_(b != 0, LISP_ERROR_RUNTIME, "division by zero");
+    return b == -1 ? 0 : a % b;
+}
+
 static Lisp sch_divide(Lisp args, LispError* e, LispContext ctx)
 {
     ARITY_CHECK(2, 2);
@@ -863,8 +877,7 @@ static Lisp sch_divide(Lisp args, LispError* e, LispContext ctx)
                 case LISP_REAL:
                     return lisp_make_real(lisp_number_to_real(x) / lisp_real(y));
                 case LISP_INT:
-                    // TODO: divide by zero check?
-                    return lisp_make_int(lisp_int(x) / lisp_int(y));
+                    return lisp_make_int(int_quotient_(lisp_int(x), lisp_int(y)));
                 default:
                     *e = LISP_ERROR_ARG_TYPE;
                     return lisp_null();
@@ -1390,23 +1403,23 @@ static Lisp sch_quotient(Lisp args, LispError* e, LispContext ctx)
     LispInt a = lisp_int(lisp_car(args));
     args = lisp_cdr(args);
     LispInt b = lisp_int(lisp_car(args));
-    return lisp_make_int(a / b);
+    return lisp_make_int(int_quotient_(a, b));
 }
 
 static Lisp sch_remainder(Lisp args, LispError* e, LispContext ctx)
 {
     ARITY_CHECK(2, 2);
-    int a = lisp_int(lisp_car(args));
+    LispInt a = lisp_int(lisp_car(args));
     args = lisp_cdr(args);
-    int b = lisp_int(lisp_car(args));
-    return lisp_make_int(a % b);
+    LispInt b = lisp_int(lisp_car(args));
+    return lisp_make_int(int_remainder_(a, b));
 }
 
 static Lisp sch_modulo(Lisp args, LispError* e, LispContext ctx)
 {
-    int m = lisp_int(sch_remainder(args, e, ctx));
+    LispInt m = lisp_int(sch_remainder(args, e, ctx));
     if (m < 0) {
-        int b = lisp_int(lisp_car(lisp_cdr(args)));
+        LispInt b = lisp_int(lisp_car(lisp_cdr(args)));
         m = (b < 0) ? m - b : m + b;
     }
     return lisp_make_int(m);
@@ -1608,7 +1621,7 @@ static Lisp sch_pseudo_seed(Lisp args, LispError* e, LispContext ctx)
 static Lisp sch_pseudo_rand(Lisp args, LispError* e, LispContext ctx)
 {
     Lisp n = lisp_car(args);
-    return lisp_make_int(rand() % lisp_int(n));
+    return lisp_make_int(int_remainder_(rand(), lisp_int(n)));
 }
 
 static Lisp sch_univeral_time(Lisp args, LispError* e, LispContext ctx)

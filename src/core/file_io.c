@@ -48,32 +48,11 @@ extern EditorConfig E;
 
 /**
  * @brief Expands raw tab bytes (0x09) in one line into spaces, aligned to
- * real tab stops (every TAB_LENGTH columns), before the line ever reaches
- * a Row.
- * @details Every OTHER way a tab could end up in a buffer already goes
- * through spaces instead — editor-insert-tab (bound to the TAB key)
- * inserts TAB_LENGTH literal space characters, never a raw 0x09 — so a
- * buffer's rows were never actually expected to contain one. Loading a
- * file is the one path that bypassed that: whatever bytes were on disk
- * went straight into the row unchanged, tab included.
- *
- * That's not just a cosmetic gap. Nothing in the renderer's width
- * accounting (gutter width, content_width clipping, the trailing pad-to-
- * width loop) has any idea a raw 0x09 can occupy more than the one column
- * everything else assumes — but a real terminal expands it to the next
- * tab stop, anywhere from 1 to TAB_LENGTH columns depending on where it
- * lands. The gap between what narval budgeted and what the terminal
- * actually consumed compounds across a row and, once it's enough to
- * exceed the pane's width, corrupts every row below it as the terminal's
- * own auto-wrap kicks in somewhere narval never intended a line break.
- *
- * Expanding at load time — rather than teaching every column-position
- * consumer (cursor movement, undo, the syntax highlighter, selection
- * bounds) to treat a tab as variable-width — keeps a buffer's rows in the
- * same "1 character = 1 column" world every one of those already assumes,
- * at the cost of the file's own tab bytes not surviving a save unchanged
- * (they come back as the equivalent spaces) — the same trade-off
- * editor-insert-tab already makes for freshly-typed ones.
+ * tab stops (every TAB_LENGTH columns).
+ * @details For generated content only (editor-scratch-set-lines). A file's
+ * rows keep its tabs, so that saving it writes them back: on screen they
+ * are expanded as the row is drawn (output.c), and utf8ColumnOf() and the
+ * functions next to it give their columns.
  * @return A newly malloc'd, tab-expanded copy of `line` if it contained
  * any tabs (caller frees it), or NULL if it didn't (caller keeps using
  * `line` as-is — the common case, worth not allocating for).
@@ -239,7 +218,25 @@ Utf8Char* utf8ReadFile(const Utf8Char* file_name)
         die("utf8ReadFile");
     count = 0;
     for (i = 0; i < len; count++)
-        i += (size_t) utf8CreateChar(bytes + i, &file_data[count]);
+    {
+        if (bytes[i] == 0)
+        {
+            // Rows end at a NUL: one in the file is held as UTF8_NUL.
+            utf8CreateChar((const unsigned char*) UTF8_NUL, &file_data[count]);
+            i++;
+        }
+        else if (memcmp(bytes + i, UTF8_NUL, 2) == 0)
+        {
+            // Those very two bytes, invalid in UTF-8: kept as single bytes,
+            // so that saving doesn't take them for a NUL.
+            file_data[count] = (Utf8Char){ .character = { bytes[i] }, .length = 1 };
+            i++;
+        }
+        else
+        {
+            i += (size_t) utf8CreateChar(bytes + i, &file_data[count]);
+        }
+    }
     gfree(bytes);
     END_OF_STRING(file_data[count]);
 
@@ -254,12 +251,12 @@ static void editorLoadRows(struct buffer_t* buffer, const Utf8Char* path) {
   Utf8Char* pFileContent;
   Utf8Char* pEndLine;
   int line_length;
-  int expanded_len;
-  Utf8Char* expanded;
   int first_line;
+  int has_nul;
   int ends_with_cr;
   file_content = utf8ReadFile(path);
   buffer->crlf = 0;
+  buffer->no_final_newline = 0;
   if (file_content == NULL)
   {
     // File doesn't exist yet: start with an empty, editable buffer, same
@@ -272,6 +269,12 @@ static void editorLoadRows(struct buffer_t* buffer, const Utf8Char* path) {
   pFileContent = file_content;
   pEndLine = file_content;
   first_line = 1;
+  // A file with a NUL in it isn't text, or not only: it keeps every '\r',
+  // and the newline it may not have at its end.
+  has_nul = 0;
+  for (; *pEndLine->character != '\0' && !has_nul; pEndLine++)
+    has_nul = utf8IsNul(pEndLine);
+  pEndLine = file_content;
   while (*pFileContent->character != '\0')
   {
     while (*pEndLine->character != '\n' && *pEndLine->character != '\0')
@@ -287,33 +290,75 @@ static void editorLoadRows(struct buffer_t* buffer, const Utf8Char* path) {
     ends_with_cr = line_length > 0 && *pEndLine->character == '\n' &&
                    *pFileContent[line_length - 1].character == '\r';
     if (first_line)
-      buffer->crlf = ends_with_cr;
+      buffer->crlf = ends_with_cr && !has_nul;
     first_line = 0;
     if (buffer->crlf && ends_with_cr)
       line_length--;
 
-    expanded_len = 0;
-    expanded = expandTabsForLine(pFileContent, line_length, &expanded_len);
-    if (expanded)
-    {
-      bufferInsertRow(buffer, buffer->numrows, expanded, expanded_len);
-      gfree(expanded);
-    }
-    else
-    {
-      bufferInsertRow(buffer, buffer->numrows, pFileContent, line_length);
-    }
+    bufferInsertRow(buffer, buffer->numrows, pFileContent, line_length);
 
     // Last line without a trailing newline: pEndLine is on the terminator
     // itself, and stepping past it read beyond the array.
     if (*pEndLine->character == '\0')
+    {
+      buffer->no_final_newline = has_nul;
       break;
+    }
     pEndLine++;
     pFileContent = pEndLine;
   }
   gfree(file_content);
 
   buffer->dirty = 0;
+}
+
+int fileWriteRows(const struct buffer_t* buffer, FILE* fd) {
+  const char* eol = buffer->crlf ? "\r\n" : "\n";
+  const size_t eol_len = strlen(eol);
+  const Row* row;
+  const Utf8Char* c;
+  char* line = NULL;
+  char* grown;
+  size_t cap = 0;
+  size_t need;
+  size_t len;
+  int ok = 1;
+  int i;
+  int j;
+
+  for (i = 0; ok && i < buffer->numrows; ++i) {
+    row = &buffer->row[i];
+    need = (size_t) row->size * sizeof(c->character) + eol_len;
+    if (need > cap) {
+      grown = grealloc(line, need);
+      if (!grown) {
+        errno = ENOMEM;
+        ok = 0;
+        break;
+      }
+      line = grown;
+      cap = need;
+    }
+    len = 0;
+    for (j = 0; j < row->size; j++) {
+      c = &row->characters[j];
+      if (c->length == 1) {
+        line[len++] = (char) c->character[0];
+      } else if (utf8IsNul(c)) {
+        line[len++] = '\0';
+      } else {
+        memcpy(line + len, c->character, (size_t) c->length);
+        len += (size_t) c->length;
+      }
+    }
+    if (!buffer->no_final_newline || i < buffer->numrows - 1) {
+      memcpy(line + len, eol, eol_len);
+      len += eol_len;
+    }
+    ok = fwrite(line, 1, len, fd) == len;
+  }
+  gfree(line);
+  return ok;
 }
 
 /**
@@ -323,24 +368,7 @@ static void editorLoadRows(struct buffer_t* buffer, const Utf8Char* path) {
  */
 static int writeRows(const struct buffer_t* buffer, FILE* fd, char* err,
                      size_t err_size) {
-  const char* eol = buffer->crlf ? "\r\n" : "\n";
-  const size_t eol_len = strlen(eol);
-  char* line;
-  size_t len;
-  int ok = 1;
-  int i;
-
-  for (i = 0; ok && i < buffer->numrows; ++i) {
-    line = (char*) utf8ToString(buffer->row[i].characters);
-    if (!line) {
-      errno = ENOMEM;
-      ok = 0;
-      break;
-    }
-    len = strlen(line);
-    ok = fwrite(line, 1, len, fd) == len && fwrite(eol, 1, eol_len, fd) == eol_len;
-    gfree(line);
-  }
+  int ok = fileWriteRows(buffer, fd);
   if (ok && os_file_flush(fd) != 0)
     ok = 0;
   if (!ok)

@@ -378,7 +378,7 @@ void popupAppendLabel(struct abuf *ab, const PopupStyle *style, const int is_sel
             }
             state = want;
         }
-        abAppend(ab, label + i, n);
+        abAppend(ab, utf8IsTab(&c) ? " " : label + i, n);
         used += utf8CharWidth(&c);
     }
     if (state == -1 || to < len) popupRowStyle(ab, style, is_selected);

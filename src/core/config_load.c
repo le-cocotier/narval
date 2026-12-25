@@ -278,6 +278,19 @@ static void reportFormError(const char *label, int line, LispError err,
     configReportError("%s:%d: %s", label, line, lisp_error_string(err));
 }
 
+long lispErrorMark(void) {
+  return lisp_stderr(E.ctx) ? ftell(lisp_stderr(E.ctx)) : -1;
+}
+
+void lispErrorReport(const char *what, const LispError error, const long mark) {
+  char detail[CONFIG_DETAIL_MAX];
+  if (error == LISP_ERROR_NONE)
+    return;
+  errPortSince(mark, detail, sizeof(detail));
+  editorSetStatusMessage("Error in %s: %s", what, detail[0] ? detail : lisp_error_string(error));
+  logError("[lisp] error in %s: %s", what, detail[0] ? detail : lisp_error_string(error));
+}
+
 int configLoadFile(const char *path, const char *label, int *read_to_end) {
   FILE *f;
   char *text;
@@ -337,7 +350,7 @@ int configLoadFile(const char *path, const char *label, int *read_to_end) {
       continue;
     }
 
-    port_start = lisp_stderr(E.ctx) ? ftell(lisp_stderr(E.ctx)) : -1;
+    port_start = lispErrorMark();
     err = LISP_ERROR_NONE;
     form = lisp_read_range(p, form_end, &err, E.ctx);
     if (err != LISP_ERROR_NONE) {

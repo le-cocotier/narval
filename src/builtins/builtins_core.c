@@ -372,6 +372,7 @@ Lisp editorExecuteCommand(Lisp args, LispError *e, const LispContext ctx) {
   Lisp sym;
   Lisp val;
   LispError call_error;
+  long mark;
   // Snapshot the callable names once, here, rather than per-frame inside the
   // help panel: building it walks the global env into an alist, which
   // allocates Lisp memory, and the panel redraws on every keystroke.
@@ -420,9 +421,9 @@ Lisp editorExecuteCommand(Lisp args, LispError *e, const LispContext ctx) {
   }
 
   call_error = LISP_ERROR_NONE;
+  mark = lispErrorMark();
   lisp_apply(val, lisp_null(), &call_error, ctx);
-  if (call_error != LISP_ERROR_NONE)
-    editorSetStatusMessage("Error running: %s", name_str);
+  lispErrorReport(name_str, call_error, mark);
 
   gfree(name_str);
   return lisp_null();
@@ -575,22 +576,24 @@ Lisp addHook(Lisp args, LispError *e, LispContext ctx) {
  * @brief Runs every hook registered for event_name, passing it args
  * @details Called from C at specific editor lifecycle points (see
  * builtins.h for the current list of events and their argument lists).
- * Errors inside a hook are logged via appDebug and otherwise swallowed —
- * one misbehaving hook must not be able to take the editor down, matching
- * the fire-and-forget error handling already used for keybindings.
+ * An error inside a hook is shown in the status bar, as for a key binding,
+ * and the next hook runs.
  * @param event_name Event identifier, matched verbatim against add-hook calls
  * @param args Already-evaluated Lisp list of arguments passed to each callback
  */
 void runHooks(const char *event_name, const Lisp args) {
   int i;
   LispError hook_error;
+  long mark;
+  char what[96];
   for (i = 0; i < E.number_of_hooks; i++) {
     if (strcmp(E.hooks[i].event_name, event_name) != 0)
       continue;
     hook_error = LISP_ERROR_NONE;
+    mark = lispErrorMark();
     lisp_apply(E.hooks[i].callback, args, &hook_error, E.ctx);
-    if (hook_error != LISP_ERROR_NONE)
-      logError("[hook] a \"%s\" hook raised an error", event_name);
+    snprintf(what, sizeof(what), "a \"%s\" hook", event_name);
+    lispErrorReport(what, hook_error, mark);
   }
 }
 

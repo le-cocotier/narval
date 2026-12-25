@@ -20,6 +20,8 @@ void settingsLoad(void);
 // .narval/init.lisp's values, and init.lisp's for anything it doesn't
 // define. Names of invalid settings are appended to `invalid` if not NULL.
 void settingsRead(Lisp env, struct const_t *out, char *invalid, size_t invalid_size);
+// Makes `settings` (a project's, a window's) the current ones.
+void settingsUse(const struct const_t *settings);
 // Says in the status bar which settings were invalid, if any (main.c,
 // once the startup message is up).
 void settingsReportProblems(void);

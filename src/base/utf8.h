@@ -40,13 +40,34 @@ const Utf8Char *lastSlashUtf8(const Utf8Char * string);
 void utf8Cpy(Utf8Char * dest, const Utf8Char * src);
 void utf8NCpy(Utf8Char * dest, const Utf8Char * src, int n);
 
+// How a row holds a NUL byte of its file, as rows and strings end at a real
+// one: U+0000 in two bytes, which valid UTF-8 never contains. Saving turns
+// it back into one byte (file_io.c).
+#define UTF8_NUL "\xC0\x80"
+int utf8IsNul(const Utf8Char *c);
+
+/**
+ * @brief How a character of a row is drawn: a control character (NUL, ESC,
+ * ...) as its picture (U+2400 and on), which can't move the terminal's
+ * cursor or change its colours; any other one, and a tab, as itself.
+ */
+Utf8Char utf8Printable(const Utf8Char *c);
+
 // ── Display width ────────────────────────────────────────────────────────
 // Terminal columns are not characters: CJK and most emoji take 2 columns,
 // combining marks and zero-width format characters take 0.
 
 uint32_t utf8CharCodepoint(const Utf8Char *c);
-// Columns one character occupies on screen: 0, 1 or 2.
+// Columns one character occupies on screen: 0, 1 or 2. A tab's depend on
+// where it starts, which this can't know: 1 (see utf8TabWidth()).
 int utf8CharWidth(const Utf8Char *c);
+// A row keeps the tabs of its file. On screen one runs to the next multiple
+// of the tab width, which the functions below take into account.
+int utf8IsTab(const Utf8Char *c);
+// Sets that width for all of them (the TAB-LENGTH setting).
+void utf8SetTabWidth(int width);
+// Columns a tab that starts at `column` takes.
+int utf8TabWidth(int column);
 // Screen column at which chars[index] starts (index may equal size).
 int utf8ColumnOf(const Utf8Char *chars, int size, int index);
 // Index of the character covering `column` (size if past the end).
@@ -55,7 +76,7 @@ int utf8IndexAtColumn(const Utf8Char *chars, int size, int column);
 /**
  * @brief The characters of a row that fit in `width` columns starting at
  * column `x_offset`: chars[start, end). `lead_pad` blanks come first when a
- * wide character is cut by the left edge; `columns` counts them too.
+ * wide character or a tab is cut by the left edge; `columns` counts them too.
  */
 typedef struct {
     int start;

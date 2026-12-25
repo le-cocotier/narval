@@ -103,7 +103,8 @@ void initBuiltins(void) {
 /**
  * @brief The bindings needed to fix a broken config from inside narval:
  * move around, type, save, open a file and quit.
- * @details Applied only after init.lisp reported an error, and only for
+ * @details Applied by narval --no-config, where they are all there is, and
+ * otherwise only after init.lisp reported an error, and only for
  * keys the config didn't bind itself, so a config that half-loaded keeps
  * whatever it did set up. A missing init.lisp ends up with exactly these.
  */
@@ -116,6 +117,11 @@ static const char *const EMERGENCY_BINDINGS[][3] = {
     {"ARROW-LEFT", "'(move-cursor \"left\")", "no-prefix"},
     {"ENTER", "editor-insert-new-line", "no-prefix"},
     {"BACKSPACE", "editor-delete-previous-char", "no-prefix"},
+    {"DEL", "editor-delete-next-char", "no-prefix"},
+    {"TAB", "editor-insert-tab", "no-prefix"},
+    {"HOME", "move-cursor-beg-line", "no-prefix"},
+    {"END", "move-cursor-end-line", "no-prefix"},
+    {"CTRL-z", "editor-undo", "no-prefix"},
     {"PAGE-UP", "move-cursor-page-up", "no-prefix"},
     {"PAGE-DOWN", "move-cursor-page-down", "no-prefix"},
     {"ALT-x", "execute-command", "no-prefix"},
@@ -123,6 +129,7 @@ static const char *const EMERGENCY_BINDINGS[][3] = {
     {"CTRL-s", "editor-save", "user"},
     {"f", "editor-open-file", "user"},
     {"c", "editor-open-config", "user"},
+    {"r", "config-reload", "user"},
     {"b", "editor-switch-buffer-popup", "user"},
 };
 
@@ -258,6 +265,13 @@ static void initConfig(void) {
   initBuiltins();
   // What a config reload puts the environment back to.
   configSnapshotEnv();
+
+  if (E.no_config) {
+    logInfo("started without the config (--no-config)");
+    ensureEmergencyBindings();
+    editorSetStatusMessage("Started without the config. CTRL-x c opens it, CTRL-x r loads it");
+    return;
+  }
 
   // Form by form: a mistake is reported (see configShowErrors(), called
   // once the first buffer is up) instead of stopping the editor, and the

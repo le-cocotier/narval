@@ -95,8 +95,18 @@ void editorShowStatus(const char *fmt, ...) {
 int editorMoveCursor(const int key) {
   const EditorPane *active = splitScreenGetActivePane();
   struct buffer_t *buf = bufferFindById(active->buffer_id);
-  const Row *row = &buf->row[buf->y];
+  const Row *row;
   int column;
+  if (!buf || buf->y >= buf->numrows) {
+    if (key == ARROW_UP && buf && buf->y > 0) {
+      buf->y = buf->numrows > 0 ? buf->numrows - 1 : 0;
+      buf->x = 0;
+    }
+    return 1;
+  }
+  row = &buf->row[buf->y];
+  if (buf->x > row->size)
+    buf->x = row->size;
   switch (key) {
   case ARROW_RIGHT:
     if (row && buf->x < row->size) {

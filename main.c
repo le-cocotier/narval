@@ -177,6 +177,8 @@ int main(const int argc, char *argv[]) {
   //                                       it in this terminal
   //   narval -c | --client[=NAME] [file...]   a window on it
   //   narval --kill[=NAME] [--force]      stops it
+  //   narval --no-config [file]           starts without init.lisp, to mend
+  //                                       a config that is in the way
   //   --name=NAME                         which daemon, for any of these
   //   narval -w [+LINE] file...           for $EDITOR: waits for the
   //                                       editing to end (see below)
@@ -202,6 +204,8 @@ int main(const int argc, char *argv[]) {
       kill = 1;
       if (value[0])
         name = value;
+    } else if (!strcmp(argv[i], "--no-config")) {
+      E.no_config = 1;
     } else if (!strcmp(argv[i], "--force")) {
       force = 1;
     } else if (!strcmp(argv[i], "--foreground")) {
@@ -230,9 +234,14 @@ int main(const int argc, char *argv[]) {
   // when that window is closed. With none, narval runs here in the
   // terminal as usual and ends when it is quit: `git commit` waits either
   // way. -c -w starts the daemon when there is none.
-  if (wait && !client && !daemon && clientDaemonRunning(name))
+  if (wait && !client && !daemon && !E.no_config && clientDaemonRunning(name))
     client = 1;
 #endif
+  if (E.no_config && (client || daemon)) {
+    fprintf(stderr, "narval: --no-config starts an editor of its own: use it without %s\n",
+            client ? "-c" : "--daemon");
+    return 1;
+  }
   if (client)
     return clientMain(name, files, n_files, wait);
   if (daemon && !foreground) {

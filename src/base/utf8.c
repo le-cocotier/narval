@@ -552,12 +552,51 @@ int utf8CharWidth(const Utf8Char *c)
     return 1;
 }
 
+int utf8IsNul(const Utf8Char *c)
+{
+    return c->length == 2 && memcmp(c->character, UTF8_NUL, 2) == 0;
+}
+
+Utf8Char utf8Printable(const Utf8Char *c)
+{
+    Utf8Char picture = {.character = {0xE2, 0x90, 0x80}, .length = 3}; // U+2400
+    if (utf8IsNul(c))
+        return picture;
+    if (c->length != 1 || utf8IsTab(c) || (c->character[0] >= 0x20 && c->character[0] != 0x7F))
+        return *c;
+    picture.character[2] = (unsigned char)(0x80 + (c->character[0] == 0x7F ? 0x21 : c->character[0]));
+    return picture;
+}
+
+static int s_tab_width = 4;
+
+int utf8IsTab(const Utf8Char *c)
+{
+    return c->length == 1 && c->character[0] == '\t';
+}
+
+void utf8SetTabWidth(const int width)
+{
+    s_tab_width = width > 0 ? width : 4;
+}
+
+int utf8TabWidth(const int column)
+{
+    return s_tab_width - column % s_tab_width;
+}
+
+// Columns `c` takes when it starts at `column`.
+static int widthAt(const Utf8Char *c, const int column)
+{
+    return utf8IsTab(c) ? utf8TabWidth(column) : utf8CharWidth(c);
+}
+
 int utf8ColumnOf(const Utf8Char *chars, const int size, const int index)
 {
     int col = 0;
     int i;
     for (i = 0; i < index && i < size; i++)
-        col += utf8CharWidth(&chars[i]);
+        col += widthAt(&chars[i], col);
     if (index > size)
         col += index - size; // past the end: one column per position
     return col;
@@ -570,7 +609,7 @@ int utf8IndexAtColumn(const Utf8Char *chars, const int size, const int column)
     int w;
     for (i = 0; i < size; i++)
     {
-        w = utf8CharWidth(&chars[i]);
+        w = widthAt(&chars[i], col);
         if (col + w > column && w > 0)
             return i;
         col += w;
@@ -589,8 +628,9 @@ void utf8VisibleSpan(const Utf8Char *chars, const int size, const int x_offset, 
     col = utf8ColumnOf(chars, size, span->start);
     if (span->start < size && col < x_offset)
     {
-        // A wide character cut by the left edge: its visible half is a blank.
-        span->lead_pad = col + utf8CharWidth(&chars[span->start]) - x_offset;
+        // A wide character or a tab cut by the left edge: what is left of it
+        // is blank.
+        span->lead_pad = col + widthAt(&chars[span->start], col) - x_offset;
         span->start++;
         col = x_offset + span->lead_pad;
     }
@@ -601,11 +641,11 @@ void utf8VisibleSpan(const Utf8Char *chars, const int size, const int x_offset, 
     span->columns = span->lead_pad;
     for (i = span->start; i < size; i++)
     {
-        w = utf8CharWidth(&chars[i]);
+        w = widthAt(&chars[i], col);
         if (span->columns + w > width)
             break;
         span->columns += w;
+        col += w;
     }
     span->end = i;
-    (void)col;
 }

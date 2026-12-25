@@ -15,6 +15,7 @@
 #include "ui/list_popup.h"
 #include "base/define.h"
 #include "ui/popup_ui.h"
+#include "core/config_load.h"
 #include "core/data.h"
 
 #include <ctype.h>
@@ -49,6 +50,13 @@ static int labelMatchesQuery(const char *label, const char *query) {
   return 0;
 }
 
+// The text of a (label . value) item. Read while drawing, where a wrong type
+// can't end an evaluation: a label that isn't a string is an empty one.
+static const char *itemLabel(const Lisp pair) {
+  const Lisp label = lisp_car(pair);
+  return lisp_type(label) == LISP_STRING ? lisp_string(label) : "";
+}
+
 /**
  * @brief Rebuilds E.list_popup.items/count from all_items + query.
  * @details Only meaningful when filterable — non-filterable popups never
@@ -70,7 +78,7 @@ static void listPopupRebuildFilter(void) {
     pair = lisp_car(it);
     if (!lisp_is_pair(pair))
       continue;
-    if (!labelMatchesQuery(lisp_string(lisp_car(pair)), E.list_popup.query))
+    if (!labelMatchesQuery(itemLabel(pair), E.list_popup.query))
       continue;
 
     cell = lisp_cons(pair, lisp_null(), E.ctx);
@@ -125,6 +133,7 @@ void listPopupOpen(const char *title, const Lisp items, const Lisp on_select,
 /** @brief Calls on_move with the highlighted item's value, if both exist. */
 static void listPopupNotifyMove(void) {
   LispError err;
+  long mark;
   Lisp item;
   if (!E.list_popup.visible || lisp_is_null(E.list_popup.on_move) || E.list_popup.count == 0)
     return;
@@ -132,7 +141,9 @@ static void listPopupNotifyMove(void) {
   if (!lisp_is_pair(item))
     return;
   err = LISP_ERROR_NONE;
+  mark = lispErrorMark();
   lisp_apply(E.list_popup.on_move, lisp_cons(lisp_cdr(item), lisp_null(), E.ctx), &err, E.ctx);
+  lispErrorReport("a list's move function", err, mark);
 }
 
 void listPopupSetOnMove(const Lisp on_move) {
@@ -144,6 +155,7 @@ int listPopupHandleKey(const Utf8Char *key) {
   unsigned char c;
   int is_single;
   LispError err;
+  long mark;
   Lisp item;
   Lisp value;
   int is_text;
@@ -158,7 +170,9 @@ int listPopupHandleKey(const Utf8Char *key) {
     E.list_popup.visible = 0;
     if (!lisp_is_null(E.list_popup.on_cancel)) {
       err = LISP_ERROR_NONE;
+      mark = lispErrorMark();
       lisp_apply(E.list_popup.on_cancel, lisp_null(), &err, E.ctx);
+      lispErrorReport("a list's cancel function", err, mark);
     }
     return 1;
   }
@@ -184,8 +198,10 @@ int listPopupHandleKey(const Utf8Char *key) {
     E.list_popup.visible = 0;
     if (!lisp_is_null(E.list_popup.on_select)) {
       err = LISP_ERROR_NONE;
+      mark = lispErrorMark();
       lisp_apply(E.list_popup.on_select, lisp_cons(value, lisp_null(), E.ctx),
                  &err, E.ctx);
+      lispErrorReport("a list's select function", err, mark);
     }
     return 1;
   }
@@ -284,7 +300,7 @@ void listPopupDraw(struct abuf *ab) {
     pair = lisp_car(it);
     if (!lisp_is_pair(pair))
       continue;
-    label_len = (int)strlen(lisp_string(lisp_car(pair)));
+    label_len = (int)strlen(itemLabel(pair));
     if (label_len > content_w)
       content_w = label_len;
   }
@@ -331,7 +347,7 @@ void listPopupDraw(struct abuf *ab) {
     if (lisp_is_pair(it)) {
       pair = lisp_car(it);
       if (lisp_is_pair(pair))
-        label = lisp_string(lisp_car(pair));
+        label = itemLabel(pair);
     }
     popupAppendLabel(ab, &style, is_sel, label, content_w,
                      E.list_popup.filterable ? E.list_popup.query : NULL,

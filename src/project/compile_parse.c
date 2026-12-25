@@ -591,21 +591,16 @@ static int charBytes(const unsigned char *s) {
   return 1;
 }
 
-int compileColumnToIndex(const char *raw, const int col, int tab8, const int bytes,
-                         int tab_length) {
+int compileColumnToIndex(const char *raw, const int col, int tab8, const int bytes) {
   const unsigned char *s = (const unsigned char *)raw;
   int chars = 0;  // characters of the raw line before the column
   int display = 0;
   int target = col - 1;
   int consumed_bytes = 0;
-  int i;
   int w;
-  int x = 0;
 
   if (col <= 1)
     return 0;
-  if (tab_length < 1)
-    tab_length = 8;
   if (!raw)
     return target;
 
@@ -643,18 +638,5 @@ int compileColumnToIndex(const char *raw, const int col, int tab8, const int byt
     if (!s[consumed_bytes] && (bytes ? consumed_bytes : chars) < target)
       chars += target - (bytes ? consumed_bytes : chars); // past the end
   }
-
-  // The row holds the line with its tabs expanded to `tab_length` columns:
-  // count what the first `chars` characters become.
-  i = 0;
-  consumed_bytes = 0;
-  while (i < chars && s[consumed_bytes]) {
-    if (s[consumed_bytes] == '\t')
-      x += tab_length - x % tab_length;
-    else
-      x++;
-    consumed_bytes += charBytes(s + consumed_bytes);
-    i++;
-  }
-  return x + (chars - i); // characters past the raw line's end count one each
+  return chars;
 }

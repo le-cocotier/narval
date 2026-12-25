@@ -340,7 +340,7 @@ static void activate(int index) {
     // A buffer opened before project-remove forgot its project: it has
     // none now, and init.lisp's settings apply.
     E.current_project = -1;
-    E.constantes = E.global_constantes;
+    settingsUse(&E.global_constantes);
     return;
   }
   p->last_used = ++s_clock;
@@ -354,7 +354,7 @@ static void activate(int index) {
     hook_args = lisp_cons(lisp_make_string2(p->root, E.ctx), lisp_null(), E.ctx);
     runHooks("project-open", hook_args);
   }
-  E.constantes = p->constantes;
+  settingsUse(&p->constantes);
 }
 
 // ─── Language servers ─────────────────────────────────────────────────────
@@ -536,7 +536,7 @@ static void unloadConfig(Project *p) {
   p->has_config_env = 0;
   p->constantes = E.global_constantes;
   if (E.current_project >= 0 && p == &E.projects[E.current_project])
-    E.constantes = E.global_constantes;
+    settingsUse(&E.global_constantes);
 }
 
 /**
@@ -863,7 +863,7 @@ static Lisp l_projectTrust(Lisp args, LispError *e, LispContext ctx) {
   p->trusted = 1;
   saveProjects();
   loadConfig(p);
-  E.constantes = p->constantes;
+  settingsUse(&p->constantes);
   configPath(p, path, sizeof(path));
   if (!s_notice[0])
     setNotice(os_file_info(path, &info) == 0

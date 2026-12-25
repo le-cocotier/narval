@@ -51,7 +51,7 @@ call upwards is an undefined reference. Both run in `meson test`.
 | `config/init.lisp` | the **default config**: settings, prefixes, `add-package` list, ~170 `map-key` bindings, helper Lisp. Copied to `~/.narval/config/` on first run |
 | `config/personal-config.lisp` | the user's override file, loaded last as the `personal-config` package |
 | `packages/` | bundled Lisp packages (see [SUBSYSTEMS §7](SUBSYSTEMS.md#7-packages)) |
-| `assets/` | `narval.txt` splash, fonts (DejaVu Sans Mono), icons |
+| `assets/` | `narval.txt` splash (the same screen in two sizes, see `src/ui/splash.c`), fonts (DejaVu Sans Mono), icons |
 | `test/` | unit tests (`test_*.c`), helpers (`test.c`, `test.h`), shell tests, `fuzz/` |
 | `tools/` | `pty_harness.py`, `pty_tests.py` (48 end-to-end tests), `smoke_test.py`, `check_os_boundary.sh`, `check_galloc.sh`, `check_layers.sh`, sanitizer suppressions, icon generator |
 | `install.sh`, `install.ps1` | source installers (`--debug`, `--dev`, `-DebugBuild`...) |

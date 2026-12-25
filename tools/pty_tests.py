@@ -3728,16 +3728,33 @@ def open_folder_in_editor(binary, repo):
 
 
 def start_screen(binary, repo):
-    """The start screen fits a 80x24 terminal, and typing in it says why
-    nothing happens."""
+    """The start screen comes whole in the largest size its window fits,
+    also after a resize or a split, and typing in it says why nothing
+    happens."""
     with open(os.path.join(repo, 'assets', 'narval.txt')) as f:
-        lines = f.read().splitlines()
-    with Narval(binary, repo, rows=24, cols=80) as ed:
-        ed.start()
+        large, small = [page.split('\n') for page in f.read().split('\n%%\n')]
+
+    def check(ed, lines):
         ed.wait_for('NARVAL - VERSION')
+        ed.pump(0.3)
         screen = '\n'.join(ed.text())
         for line in lines:
-            assert line.strip() in screen, (line, screen)
+            assert line.rstrip() in screen, (line, screen)
+        assert not any(row.split()[1:] == ['%%'] for row in ed.text()), screen
+
+    for rows, cols, lines in ((24, 80, small), (33, 139, large), (34, 110, large)):
+        with Narval(binary, repo, rows=rows, cols=cols) as ed:
+            ed.start()
+            check(ed, lines)
+            ed.quit()
+    with Narval(binary, repo, rows=50, cols=160) as ed:
+        ed.start()
+        for rows, cols, lines in ((24, 80, small), (34, 110, large), (50, 160, large)):
+            ed.resize(rows, cols)
+            check(ed, lines)
+        ed.keys(CTRL_X, '"', delay=0.5)  # side by side: each half gets a smaller one
+        assert 'reload them' in '\n'.join(ed.text()), ed.text()
+        ed.keys(CTRL_X, '1', delay=0.5)
         for key in ('x', '\x7f', '\r'):
             ed.keys(CTRL_X, 'b', '\x1b', delay=0.2)  # another message there
             ed.keys(key, delay=0.2)

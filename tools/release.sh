@@ -13,7 +13,7 @@
 #   meson.build                  project(... version : ...)
 #   NARVAL_VERSION               #define in define.h (found with git grep)
 #   site/index.html              "softwareVersion" and the footer
-#   assets/narval.txt            the splash screen's "NARVAL - VERSION" line
+#   assets/narval.txt            the splash screen's "NARVAL - VERSION" lines
 #
 # The commit is "version X.Y.Z" and holds only those files, so anything else you
 # have modified or staged stays as it was. The tag is an annotated "vX.Y.Z" on
@@ -79,6 +79,7 @@ expr_for() {
 expect_for() {
   case "$1" in
     site/index.html) echo 2 ;;
+    assets/narval.txt) echo 2 ;; # one per size of the drawing
     *)               echo 1 ;;
   esac
 }
@@ -89,7 +90,7 @@ current_of() {
     meson.build) sed -n "/^project(/,/)/ s/.*version *: *'\\([^']*\\)'.*/\\1/p" "$1" | head -n 1 ;;
     "$header")   sed -n 's/^#define NARVAL_VERSION "\(.*\)"/\1/p' "$1" ;;
     site/index.html) sed -n 's/.*"softwareVersion": "\([^"]*\)".*/\1/p' "$1" ;;
-    assets/narval.txt) sed -n 's/.*NARVAL - VERSION \([^ ]*\).*/\1/p' "$1" ;;
+    assets/narval.txt) sed -n 's/.*NARVAL - VERSION \([^ ]*\).*/\1/p' "$1" | head -n 1 ;;
   esac
 }
 

@@ -117,6 +117,7 @@ src_files = files(
   'src/buffer/buffer_git.c',
   'src/lsp/buffer_lsp.c',
   'src/ui/split_screen.c',
+  'src/ui/splash.c',
   'src/core/key_reader.c',
   'src/lsp/lsp_client.c',
   'src/lsp/lsp_sync.c',

@@ -1,6 +1,6 @@
 \                       *#%***##%*
 \\                 *=#+*----------*##=**
-  \\            +#*---------------------##                              NARVAL - VERSION 4.3.1
+  \\            +#*---------------------##                              NARVAL - VERSION 4.3.2
    \\          #+-------------------------*#                            An editor you set up in Lisp
     \\        #-----------------------------=###
      \\      #----------------------------------##                      Files
@@ -26,7 +26,7 @@
                                             *#--------+=#=%%---------%  This screen is read-only:
                                            *#****##***      *#=%%##+=#  open a file to start typing.
 %%
-\                                              NARVAL - VERSION 4.3.1
+\                                              NARVAL - VERSION 4.3.2
 \\
   \\           **######**                      CTRL-x f       open a file
     \\      *##----------##**                  CTRL-p         find by name

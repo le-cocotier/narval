@@ -3369,6 +3369,24 @@ def read_only_cursor(binary, repo):
         ed.quit()
 
 
+def start_screen(binary, repo):
+    """The start screen fits a 80x24 terminal, and typing in it says why
+    nothing happens."""
+    with open(os.path.join(repo, 'assets', 'narval.txt')) as f:
+        lines = f.read().splitlines()
+    with Narval(binary, repo, rows=24, cols=80) as ed:
+        ed.start()
+        ed.wait_for('NARVAL - VERSION')
+        screen = '\n'.join(ed.text())
+        for line in lines:
+            assert line.strip() in screen, (line, screen)
+        for key in ('x', '\x7f', '\r'):
+            ed.keys(CTRL_X, 'b', '\x1b', delay=0.2)  # another message there
+            ed.keys(key, delay=0.2)
+            ed.wait_for('This buffer is read-only')
+        ed.quit()
+
+
 TESTS = [
     ('code-folding', code_folding),
     ('breakpoint-gutter', breakpoint_gutter),
@@ -3456,6 +3474,7 @@ TESTS = [
     ('lisp-errors-reported', lisp_errors_reported),
     ('broken-config-starts', broken_config_starts),
     ('read-only-cursor', read_only_cursor),
+    ('start-screen', start_screen),
 ]
 
 

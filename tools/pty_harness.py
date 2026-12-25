@@ -145,6 +145,15 @@ class Narval:
         self.pump(1.5)  # init.lisp and the first frame
         return self
 
+    def resize(self, rows, cols):
+        """Changes the terminal's size, as dragging its window does."""
+        self.rows, self.cols = rows, cols
+        if self.screen:
+            self.screen.resize(rows, cols)
+        fcntl.ioctl(self.fd, termios.TIOCSWINSZ,
+                    struct.pack('HHHH', rows, cols, 0, 0))
+        self.pump(0.5)
+
     def __exit__(self, kind, value, tb):
         if not self.shared_home:
             global _running

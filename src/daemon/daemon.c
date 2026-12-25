@@ -58,6 +58,7 @@
 #include "project/project.h"
 #include "term/screen_diff.h"
 #include "core/settings.h"
+#include "ui/splash.h"
 #include "ui/split_screen.h"
 #include "core/terminal.h"
 #include "base/utf8.h"
@@ -257,6 +258,7 @@ static void viewStart(const DaemonClient *c, const int buffer_id) {
   splitScreenInit();
   active = splitScreenGetActivePane();
   active->buffer_id = buffer_id;
+  splashFit();
   E.status_msg = gcalloc(PATH_MAX, sizeof(Utf8Char));
   E.status_msg_time = 0;
   E.prefix_state = 0;
@@ -916,8 +918,6 @@ static void windowLeave(void) {
 
 int daemonMain(const char *name) {
   char err[512];
-  Utf8Char *splash_screen;
-  EditorPane *active;
 
   s_server = os_server_listen(name, err, sizeof(err));
   if (!s_server) {
@@ -933,11 +933,7 @@ int daemonMain(const char *name) {
   s_running = 1;
   initEditor();
 
-  splash_screen = gcalloc(PATH_MAX, sizeof(Utf8Char));
-  utf8Printf(splash_screen, PATH_MAX, "%s/assets/narval.txt", utilNarvalDir());
-  active = splitScreenGetActivePane();
-  active->buffer_id = bufferCreate(splash_screen, READ_ONLY, FILE_BUFF);
-  gfree(splash_screen);
+  splashOpen();
   // As in main(): the config has loaded and the startup buffer is open.
   runHooks("after-init", lisp_null());
   settingsReportProblems();

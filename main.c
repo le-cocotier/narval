@@ -21,6 +21,7 @@
 #include "os/os.h"
 #include "core/settings.h"
 #include "project/session.h"
+#include "ui/splash.h"
 #include "ui/split_screen.h"
 #include "core/terminal.h"
 #include "base/utf8.h"
@@ -231,8 +232,6 @@ static int syncPackages(void) {
 static void handBackNarvalDir(void) { os_hand_back(utilNarvalDir()); }
 
 int main(const int argc, char *argv[]) {
-  Utf8Char *splash_screen;
-  EditorPane *active;
   Utf8Char *config_msg;
   char **files;
   const char *value;
@@ -358,9 +357,6 @@ int main(const int argc, char *argv[]) {
 
   logInfo("narval %s starting%s%s", NARVAL_VERSION, n_files ? " on " : "",
           n_files ? files[0] : "");
-  splash_screen = gcalloc(PATH_MAX, sizeof(Utf8Char));
-  active = NULL;
-  utf8Printf(splash_screen, PATH_MAX, "%s/assets/narval.txt", utilNarvalDir());
 
 #ifdef NARVAL_GUI
   if (guiOpen(NULL) != 0)
@@ -381,8 +377,7 @@ int main(const int argc, char *argv[]) {
     utf8Cpy(config_msg, E.status_msg);
   }
 
-  active = splitScreenGetActivePane();
-  active->buffer_id = bufferCreate(splash_screen, READ_ONLY, FILE_BUFF);
+  splashOpen();
 
   if (n_files >= 1) {
     bufferOpenArgs(NULL, files, n_files, NULL, 0, NULL);
@@ -391,7 +386,6 @@ int main(const int argc, char *argv[]) {
     restored = sessionStart();
   }
 
-  gfree(splash_screen); // Now guaranteed safe
   if (config_msg) {
     editorSetStatusMessage("%u", config_msg);
     gfree(config_msg);

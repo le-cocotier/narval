@@ -4,6 +4,7 @@
  */
 
 #include "ui/split_screen.h"
+#include "ui/splash.h"
 #include "buffer/buffer.h"
 #include "core/editor_op.h"
 #include "base/galloc.h"
@@ -290,6 +291,7 @@ void splitScreenSyncTerminalSizes(void) {
     buf->term_state.pane_height = pane->height;
     buf->term_state.pane_width = pane->width;
   }
+  splashFit(); // its drawing too comes in the size of its pane
 }
 
 /**

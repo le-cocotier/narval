@@ -15,6 +15,7 @@
 #include "buffer/buffer.h"
 #include "buffer/fold.h"
 #include "core/data.h"
+#include "ui/splash.h"
 #include "ui/split_screen.h"
 #include "lsp/completion.h"
 #include "os/os.h"
@@ -603,6 +604,8 @@ void editorReload(struct buffer_t* buffer) {
   editorLoadRows(buffer, buffer->fullname);
   fileRememberDiskState(buffer);
   syntaxHighlighterInvalidateAfter(buffer, -1);
+
+  splashFit(); // of all the sizes in its file, the splash shows one
 
   // Same place, as far as the new content allows.
   buffer->y = y < buffer->numrows ? y : (buffer->numrows > 0 ? buffer->numrows - 1 : 0);

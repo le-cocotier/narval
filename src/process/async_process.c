@@ -12,6 +12,7 @@
 #include "process/async_process.h"
 #include "base/galloc.h"
 #include "core/terminal.h"
+#include "core/config_load.h"
 #include "core/data.h"
 
 #include <string.h>
@@ -107,6 +108,7 @@ static void finish(AsyncProcess *p) {
   int exit_code = -1;
   Lisp callback;
   Lisp result;
+  long mark;
   LispError error = LISP_ERROR_NONE;
 
   os_proc_wait(p->proc, -1, &exit_code);
@@ -121,9 +123,9 @@ static void finish(AsyncProcess *p) {
   gfree(p->out);
   memset(p, 0, sizeof(*p));
 
+  mark = lispErrorMark();
   lisp_apply(callback, lisp_cons(result, lisp_null(), E.ctx), &error, E.ctx);
-  if (error != LISP_ERROR_NONE)
-    logError("[async] a process callback raised an error");
+  lispErrorReport("a process callback", error, mark);
 }
 
 void asyncProcessVisitLispRoots(LispRootVisitor visit, LispContext ctx) {

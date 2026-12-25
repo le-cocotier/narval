@@ -153,6 +153,54 @@ static void testStringEscapes(void) {
   checkEval("(string-length \"x\\\\\")", "2");
 }
 
+// A wrong argument is an error of the evaluation, not the end of the program,
+// and the next evaluation works.
+static void testBadArguments(void) {
+  static const char *const forms[] = {
+      "(string-length 5)", "(vector-ref (vector 1 2) 9)", "(vector-ref (vector 1 2) -1)",
+      "(vector-ref 5 0)", "(vector-set! (vector 1) 3 0)", "(vector-swap! (vector 1) -1 0)",
+      "(subvector (vector 1 2) 2 1)", "(subvector (vector 1 2) -1 1)", "(make-vector -1)",
+      "(vector-grow (vector 1 2) 1)", "(string-ref \"abc\" 9)", "(string-ref \"abc\" -1)",
+      "(substring \"abc\" 2 1)", "(make-string -1)", "(make-string \"x\")",
+      "(symbol->string 5)", "(hash-table-ref 5 1)", "(force 5)", "(quotient 1 0)",
+      "(remainder 1 0)", "(modulo 1 0)", "(/ 1 0)", "(+ 1 \"x\")", "(even? \"x\")",
+      "(let ((x)) x)", "(let 5)", "(define)", "(lambda)", "(quote)",
+      "(apply 5 (list 1))", "(string->symbol 5)",
+      "(string-append \"a\" 5)",
+  };
+  // Errors nested in another evaluation, and one inside a call/cc.
+  size_t i;
+  for (i = 0; i < sizeof(forms) / sizeof(forms[0]); i++) {
+    checkError(forms[i]);
+    checkEval("(+ 1 2)", "3");
+  }
+  checkError("(call/cc (lambda (k) (string-length 5)))");
+  checkError("(begin (call/cc (lambda (k) (map (lambda (x) (k x)) '(1)))) (string-length 5))");
+  checkEval("(equal? 1 \"x\")", "#f");
+  checkEval("(quotient -7 2)", "-3");
+  checkEval("(modulo -7 2)", "1");
+}
+
+// A function C calls directly (lisp_apply) reports its error the same way.
+static void testApplyError(void) {
+  LispError error = LISP_ERROR_NONE;
+  Lisp fn = lisp_eval(lisp_read("string-length", &error, ctx), &error, ctx);
+  CHECK_INT(error, LISP_ERROR_NONE);
+  lisp_apply(fn, lisp_null(), &error, ctx);
+  CHECK(error != LISP_ERROR_NONE);
+  checkEval("(+ 1 2)", "3");
+}
+
+// Recursion that never ends, in its depth or in what it allocates.
+static void testRunaway(void) {
+  checkError("(begin (define (deep n) (+ 1 (deep n))) (deep 1))");
+  checkEval("(+ 1 2)", "3");
+  lisp_set_eval_heap_max(16 * 1024 * 1024, ctx);
+  checkError("(begin (define (forever n) (forever (cons n n))) (forever 1))");
+  lisp_collect(lisp_null(), ctx);
+  checkEval("(+ 1 2)", "3");
+}
+
 int main(void) {
   testInit();
   ctx = lisp_init();
@@ -166,6 +214,9 @@ int main(void) {
   testFrames();
   testCollect();
   testStringEscapes();
+  testBadArguments();
+  testApplyError();
+  testRunaway();
   lisp_shutdown(ctx);
   return testDone();
 }

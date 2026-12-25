@@ -67,6 +67,9 @@ void bufferFindReverse(struct buffer_t* buf);
 void bufferFindWordAtCursor(struct buffer_t *buf, int reverse);
 int bufferFindByFilename(Utf8Char *filename);
 void bufferInsertNewLine();
+// 1 when the text around the cursor is indented with tabs (or nothing in the
+// file is indented, and it is a Makefile or Go): what TAB then inserts.
+int bufferUsesTabs(const struct buffer_t *buf);
 void bufferInsertChar(Utf8Char * character);
 void bufferDelChar();
 void bufferRowInsertChar(struct buffer_t *buffer, Row *row, int at, Utf8Char *character);

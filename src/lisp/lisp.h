@@ -360,6 +360,15 @@ void lisp_promise_store(Lisp p, Lisp x);
 #define LISP_IDENTIFIER_MAX 1024
 #endif
 
+// narval: how much one evaluation may allocate (nothing is collected while it
+// runs). A loop that never ends stops here with an error, instead of taking
+// the machine's memory.
+#ifndef LISP_EVAL_HEAP_MAX
+#define LISP_EVAL_HEAP_MAX ((size_t)512 * 1024 * 1024)
+#endif
+// Another limit than that one, for the evaluations that start from now on.
+void lisp_set_eval_heap_max(size_t bytes, LispContext ctx);
+
 #ifdef __cplusplus
 }
 #endif
@@ -369,6 +378,7 @@ void lisp_promise_store(Lisp p, Lisp x);
 #ifdef LISP_IMPLEMENTATION
 
 #include <ctype.h>
+#include <limits.h>
 #include <memory.h>
 #include <stdlib.h>
 
@@ -595,9 +605,67 @@ struct LispImpl {
 
   void (*roots)(LispRootVisitor visit, LispContext ctx);
 
+  // narval: see LISP_EVAL_HEAP_MAX; heap_limit is the running evaluation's.
+  size_t eval_heap_max;
+  size_t heap_limit;
+
   size_t gc_stat_freed;
   size_t gc_stat_time;
 };
+
+// narval: a wrong argument reaching an accessor ((car 1), a builtin called
+// without its arguments) is the Lisp code's mistake, not the editor's: it
+// ends the evaluation running, with an error, like an undefined variable
+// does. This used to be an assert(), which ended the editor. Accessors take
+// no context, hence the static: the innermost evaluation, NULL outside of any
+// (then it is a bug in the C code, and still aborts).
+typedef struct LispTrap {
+  jmp_buf *jmp;
+  LispContext ctx;
+  size_t heap_limit; // the enclosing evaluation's
+  struct LispTrap *prev;
+} LispTrap;
+
+static LispTrap *s_trap = NULL;
+
+static void trap_enter_(LispTrap *trap, jmp_buf *jmp, LispContext ctx) {
+  trap->jmp = jmp;
+  trap->ctx = ctx;
+  trap->prev = s_trap;
+  trap->heap_limit = ctx.p->heap_limit;
+  ctx.p->heap_limit = ctx.p->heap.size + ctx.p->eval_heap_max;
+  s_trap = trap;
+}
+
+void lisp_set_eval_heap_max(size_t bytes, LispContext ctx) {
+  ctx.p->eval_heap_max = bytes;
+}
+
+static void trap_leave_(const LispTrap *trap) {
+  trap->ctx.p->heap_limit = trap->heap_limit;
+  s_trap = trap->prev;
+}
+
+static void trap_raise_(LispError error, const char *message) {
+  if (!s_trap) {
+    fprintf(stderr, "lisp: %s, outside of an evaluation\n", message);
+    abort();
+  }
+  if (s_trap->ctx.p->err_port)
+    fprintf(s_trap->ctx.p->err_port, "%s\n", message);
+  longjmp(*s_trap->jmp, error);
+}
+
+#define lisp_check_(cond, error, message)                                      \
+  do {                                                                         \
+    if (!(cond))                                                               \
+      trap_raise_(error, message);                                             \
+  } while (0)
+#define lisp_check_type_(cond, name)                                           \
+  lisp_check_(cond, LISP_ERROR_ARG_TYPE,                                       \
+              "missing or wrong argument: expected " name)
+#define lisp_check_index_(cond)                                                \
+  lisp_check_(cond, LISP_ERROR_OUT_OF_BOUNDS, "index out of bounds")
 
 static Lisp get_sym(int sym, LispContext ctx) {
   return ctx.p->symbol_cache[sym];
@@ -641,9 +709,10 @@ int lisp_equal(Lisp a, Lisp b) {
     if (b.type == LISP_INT)
       return lisp_int(a) == lisp_int(b);
     else
-      return lisp_number_to_real(a) == lisp_number_to_real(b);
+      return b.type == LISP_REAL && (LispReal)lisp_int(a) == lisp_real(b);
   case LISP_REAL:
-    return lisp_real(a) == lisp_number_to_real(b);
+    return (b.type == LISP_REAL || b.type == LISP_INT) &&
+           lisp_real(a) == lisp_number_to_real(b);
   default:
     return a.val.ptr_val == b.val.ptr_val && a.type == b.type;
   }
@@ -693,7 +762,14 @@ Lisp lisp_make_int(LispInt n) {
   return l;
 }
 
-LispInt lisp_int(Lisp x) { return x.val.int_val; }
+static const char *const NOT_A_NUMBER_ =
+    "missing or wrong argument: expected a number";
+
+LispInt lisp_int(Lisp x) {
+  lisp_check_(x.type == LISP_INT || x.type == LISP_CHAR || x.type == LISP_BOOL,
+              LISP_ERROR_ARG_TYPE, NOT_A_NUMBER_);
+  return x.val.int_val;
+}
 
 Lisp lisp_parse_int(const char *string) {
   return lisp_make_int((LispInt)strtol(string, NULL, 10));
@@ -727,11 +803,11 @@ LispReal lisp_number_to_real(Lisp x) {
 }
 
 LispInt lisp_number_to_int(Lisp x) {
-  return lisp_type(x) == LISP_INT ? x.val.int_val : (LispInt)lisp_real(x);
+  return lisp_type(x) == LISP_REAL ? (LispInt)lisp_real(x) : lisp_int(x);
 }
 
 static Pair *pair_get_(Lisp p) {
-  assert(p.type == LISP_PAIR);
+  lisp_check_type_(p.type == LISP_PAIR, "a pair");
   return p.val.ptr_val;
 }
 
@@ -868,11 +944,12 @@ static char *vector_types_(Vector *v) {
 }
 
 static Vector *vector_get_(Lisp v) {
-  assert(lisp_type(v) == LISP_VECTOR);
+  lisp_check_type_(lisp_type(v) == LISP_VECTOR, "a vector");
   return v.val.ptr_val;
 }
 
 Lisp lisp_make_vector(int n, LispContext ctx) {
+  lisp_check_index_(n >= 0);
   size_t size = sizeof(Vector) + sizeof(LispVal) * n + sizeof(char) * n;
   Vector *vector = gc_alloc(size, LISP_VECTOR, ctx);
   vector->block.d.vector.length = n;
@@ -898,14 +975,14 @@ int lisp_vector_length(Lisp v) { return vector_len_(vector_get_(v)); }
 
 Lisp lisp_vector_ref(Lisp v, int i) {
   Vector *vector = vector_get_(v);
-  assert(i < vector_len_(vector));
+  lisp_check_index_(i >= 0 && i < vector_len_(vector));
   Lisp x = {vector->entries[i], (LispType)(vector_types_(vector)[i])};
   return x;
 }
 
 void lisp_vector_set(Lisp v, int i, Lisp x) {
   Vector *vector = vector_get_(v);
-  assert(i < vector_len_(vector));
+  lisp_check_index_(i >= 0 && i < vector_len_(vector));
   vector->entries[i] = x.val;
   vector_types_(vector)[i] = (char)x.type;
 }
@@ -929,12 +1006,12 @@ void lisp_vector_fill(Lisp v, Lisp x) {
 }
 
 Lisp lisp_subvector(Lisp old, int start, int end, LispContext ctx) {
-  assert(start <= end);
   Vector *src = vector_get_(old);
 
   int m = vector_len_(src);
   if (end > m)
     end = m;
+  lisp_check_index_(start >= 0 && start <= end);
 
   int n = end - start;
   Lisp new_v = lisp_make_vector(n, ctx);
@@ -947,7 +1024,7 @@ Lisp lisp_subvector(Lisp old, int start, int end, LispContext ctx) {
 Lisp lisp_vector_grow(Lisp v, int n, LispContext ctx) {
   Vector *src = vector_get_(v);
   int m = vector_len_(src);
-  assert(n >= m);
+  lisp_check_index_(n >= m);
 
   if (n == m) {
     return v;
@@ -992,7 +1069,7 @@ typedef struct {
 } Table;
 
 static Table *table_get_(Lisp t) {
-  assert(lisp_type(t) == LISP_TABLE);
+  lisp_check_type_(lisp_type(t) == LISP_TABLE, "a hash table");
   return t.val.ptr_val;
 }
 
@@ -1131,12 +1208,12 @@ void lisp_table_define_funcs(Lisp t, const LispFuncDef *defs, LispContext ctx) {
 }
 
 static String *string_get_(Lisp s) {
-  assert(lisp_type(s) == LISP_STRING);
+  lisp_check_type_(lisp_type(s) == LISP_STRING, "a string");
   return s.val.ptr_val;
 }
 
 Lisp lisp_make_buffer(int cap, LispContext ctx) {
-  assert(cap >= 0);
+  lisp_check_index_(cap >= 0);
   String *string = gc_alloc(sizeof(String) + cap, LISP_STRING, ctx);
   string->block.d.string.capacity = cap;
 
@@ -1169,6 +1246,7 @@ char *lisp_buffer(Lisp s) { return string_get_(s)->string; }
 const char *lisp_string(Lisp s) { return lisp_buffer(s); }
 
 Lisp lisp_make_string(int n, LispContext ctx) {
+  lisp_check_index_(n >= 0 && n < INT_MAX);
   Lisp s = lisp_make_buffer(n + 1, ctx);
   lisp_buffer(s)[n] = '\0';
   return s;
@@ -1185,18 +1263,18 @@ int lisp_string_length(Lisp s) { return strlen(lisp_string(s)); }
 
 int lisp_string_ref(Lisp s, int i) {
   const String *str = string_get_(s);
-  assert(i >= 0 && i < lisp_buffer_capacity(s));
+  lisp_check_index_(i >= 0 && i < lisp_buffer_capacity(s));
   return (int)str->string[i];
 }
 
 void lisp_string_set(Lisp s, int i, int c) {
-  assert(c >= 0 && c <= 127);
-  assert(i >= 0 && i < lisp_buffer_capacity(s));
+  lisp_check_type_(c >= 0 && c <= 127, "an ASCII character");
+  lisp_check_index_(i >= 0 && i < lisp_buffer_capacity(s));
   string_get_(s)->string[i] = (char)c;
 }
 
 Lisp lisp_substring(Lisp s, int start, int end, LispContext ctx) {
-  assert(start <= end);
+  lisp_check_index_(start <= end);
 
   int count = start;
   const char *first = lisp_string(s);
@@ -1244,7 +1322,7 @@ typedef struct {
 } Symbol;
 
 static Symbol *symbol_get_(Lisp x) {
-  assert(lisp_type(x) == LISP_SYMBOL);
+  lisp_check_type_(lisp_type(x) == LISP_SYMBOL, "a symbol");
   return x.val.ptr_val;
 }
 int lisp_symbol_length(Lisp l) { return symbol_get_(l)->block.d.symbol.length; }
@@ -1315,7 +1393,7 @@ Lisp lisp_make_ptr(void *ptr) {
 }
 
 void *lisp_ptr(Lisp l) {
-  assert(lisp_type(l) == LISP_PTR);
+  lisp_check_type_(lisp_type(l) == LISP_PTR, "a C object");
   return l.val.ptr_val;
 }
 
@@ -1325,7 +1403,7 @@ Lisp lisp_make_port(FILE *file, int input) {
 }
 
 FILE *lisp_port(Lisp l) {
-  assert(lisp_type(l) == LISP_PORT_IN || lisp_type(l) == LISP_PORT_OUT);
+  lisp_check_type_(lisp_type(l) == LISP_PORT_IN || lisp_type(l) == LISP_PORT_OUT, "a port");
   return l.val.ptr_val;
 }
 
@@ -1337,7 +1415,7 @@ Lisp lisp_make_func(LispCFunc func) {
 }
 
 LispCFunc lisp_func(Lisp l) {
-  assert(lisp_type(l) == LISP_FUNC);
+  lisp_check_type_(lisp_type(l) == LISP_FUNC, "a C function");
   return (LispCFunc)l.val.func_val;
 }
 
@@ -1353,7 +1431,7 @@ Lisp lisp_make_lambda(Lisp args, Lisp body, Lisp env, LispContext ctx) {
   lambda->block.d.lambda.body_type = (uint8_t)lisp_type(body);
   lambda->block.d.lambda.args_type = (uint8_t)lisp_type(args);
 
-  assert(lisp_is_env(env));
+  lisp_check_type_(lisp_is_env(env), "an environment");
 
   lambda->args = args.val;
   lambda->body = body.val;
@@ -1365,7 +1443,7 @@ Lisp lisp_make_lambda(Lisp args, Lisp body, Lisp env, LispContext ctx) {
 }
 
 static Lambda *lambda_get_(Lisp l) {
-  assert(l.type == LISP_LAMBDA);
+  lisp_check_type_(l.type == LISP_LAMBDA, "a lambda");
   return l.val.ptr_val;
 }
 
@@ -1390,7 +1468,7 @@ typedef struct {
 } Promise;
 
 Lisp lisp_make_promise(Lisp proc, LispContext ctx) {
-  assert(lisp_type(proc) == LISP_LAMBDA || lisp_type(proc) == LISP_FUNC);
+  lisp_check_type_(lisp_type(proc) == LISP_LAMBDA || lisp_type(proc) == LISP_FUNC, "a procedure");
   Promise *promise = gc_alloc(sizeof(Promise), LISP_PROMISE, ctx);
   promise->block.d.promise.cached = 0;
   promise->block.d.promise.type = lisp_type(proc);
@@ -1402,7 +1480,7 @@ Lisp lisp_make_promise(Lisp proc, LispContext ctx) {
 }
 
 static Promise *promise_get_(Lisp p) {
-  assert(p.type == LISP_PROMISE);
+  lisp_check_type_(p.type == LISP_PROMISE, "a promise");
   return p.val.ptr_val;
 }
 
@@ -1442,10 +1520,12 @@ typedef struct {
   Lisp result;
   jmp_buf jmp;
   int stack_ptr;
+  LispTrap *trap; // narval: the evaluation it was made in
+  size_t heap_limit;
 } Jump;
 
 static Jump *jump_get_(Lisp x) {
-  assert(x.type == LISP_JUMP);
+  lisp_check_type_(x.type == LISP_JUMP, "a continuation");
   return x.val.ptr_val;
 }
 
@@ -1778,7 +1858,7 @@ static void print_escaped_(const char *c, FILE *file) {
 
 static Lisp parse_number_(Lexer *lex, LispContext ctx) {
   char scratch[128];
-  size_t length = lexer_copy_token(lex, 0, 128, scratch);
+  size_t length = lexer_copy_token(lex, 0, 127, scratch);
   scratch[length] = '\0';
 
   switch (lex->token) {
@@ -2278,10 +2358,7 @@ static void lisp_stack_push(Lisp x, LispContext ctx) {
   // interpreter's non-tail-call-optimized evaluator to walk via plain
   // recursion — fail loudly instead of corrupting the heap.
   if (ctx.p->stack_ptr + 1 >= ctx.p->stack_depth) {
-    fprintf(ctx.p->err_port,
-            "fatal: lisp evaluation stack overflow (depth %zu)\n",
-            ctx.p->stack_depth);
-    exit(1);
+    trap_raise_(LISP_ERROR_RUNTIME, "recursion too deep");
   }
 
   ctx.p->stack[ctx.p->stack_ptr] = x;
@@ -2307,12 +2384,16 @@ Lisp lisp_call_cc(Lisp proc, LispError *out_error, LispContext ctx) {
   Lisp j = make_jump_(ctx);
   Jump *jump = jump_get_(j);
   jump->stack_ptr = ctx.p->stack_ptr;
+  jump->trap = s_trap;
+  jump->heap_limit = ctx.p->heap_limit;
 
   int has_result = setjmp(jump->jmp);
   if (has_result) {
     // restore jump from the stack
     jump = jump_get_(lisp_stack_pop(ctx));
     ctx.p->stack_ptr = jump->stack_ptr;
+    s_trap = jump->trap;
+    ctx.p->heap_limit = jump->heap_limit;
     return jump->result;
   } else {
     return lisp_apply(proc, lisp_cons(j, lisp_null(), ctx), out_error, ctx);
@@ -2476,7 +2557,6 @@ static Lisp eval_r(jmp_buf error_jmp, LispContext ctx) {
         lisp_env_define(*env, symbol, value, ctx);
         return lisp_null();
       } else if (lisp_eq(op_sym, get_sym(SYM_SET, ctx)) && op_valid) {
-        assert(!lisp_is_null(*env));
         // mutablity
         // like def, but requires existence
         // and will search up the environment chain
@@ -2502,6 +2582,8 @@ static Lisp eval_r(jmp_buf error_jmp, LispContext ctx) {
         return lisp_make_lambda(args, body, *env, ctx);
       } else {
         // operator application
+        lisp_check_(ctx.p->heap.size < ctx.p->heap_limit, LISP_ERROR_RUNTIME,
+                    "used too much memory: a loop that never ends?");
         lisp_stack_push(*env, ctx);
         lisp_stack_push(lisp_car(*x), ctx);
 
@@ -2662,13 +2744,19 @@ static Lisp expand_r(Lisp l, jmp_buf error_jmp, LispContext ctx) {
 
 Lisp lisp_macroexpand(Lisp lisp, LispError *out_error, LispContext ctx) {
   jmp_buf error_jmp;
+  LispTrap trap;
+  size_t save_stack = ctx.p->stack_ptr;
+  trap_enter_(&trap, &error_jmp, ctx);
   LispError error = setjmp(error_jmp);
 
   if (error == LISP_ERROR_NONE) {
     Lisp result = expand_r(lisp, error_jmp, ctx);
+    trap_leave_(&trap);
     *out_error = error;
     return result;
   } else {
+    trap_leave_(&trap);
+    ctx.p->stack_ptr = save_stack;
     *out_error = error;
     return lisp_null();
   }
@@ -2682,6 +2770,8 @@ static Lisp eval_expanded_(Lisp expanded, Lisp env, LispError *out_error,
   size_t save_stack = ctx.p->stack_ptr;
 
   jmp_buf error_jmp;
+  LispTrap trap;
+  trap_enter_(&trap, &error_jmp, ctx);
   error = setjmp(error_jmp);
 
   if (error == LISP_ERROR_NONE) {
@@ -2692,6 +2782,7 @@ static Lisp eval_expanded_(Lisp expanded, Lisp env, LispError *out_error,
 
     lisp_stack_pop(ctx);
     lisp_stack_pop(ctx);
+    trap_leave_(&trap);
 
     if (out_error) {
       *out_error = error;
@@ -2699,8 +2790,9 @@ static Lisp eval_expanded_(Lisp expanded, Lisp env, LispError *out_error,
 
     return result;
   } else {
+    trap_leave_(&trap);
+    ctx.p->stack_ptr = save_stack;
     if (out_error) {
-      ctx.p->stack_ptr = save_stack;
       *out_error = error;
     }
 
@@ -2731,7 +2823,23 @@ Lisp lisp_apply(Lisp operator, Lisp args, LispError *out_error,
   // to the call.
   Lisp x;
   Lisp env;
-  int needs_to_eval = apply(operator, args, &x, &env, out_error, ctx);
+  int needs_to_eval;
+  jmp_buf error_jmp;
+  LispTrap trap;
+  size_t save_stack = ctx.p->stack_ptr;
+  LispError error;
+
+  // narval: a C function runs right here, without an evaluation around it.
+  trap_enter_(&trap, &error_jmp, ctx);
+  error = setjmp(error_jmp);
+  if (error != LISP_ERROR_NONE) {
+    trap_leave_(&trap);
+    ctx.p->stack_ptr = save_stack;
+    *out_error = error;
+    return lisp_false();
+  }
+  needs_to_eval = apply(operator, args, &x, &env, out_error, ctx);
+  trap_leave_(&trap);
   if (*out_error != LISP_ERROR_NONE)
     return lisp_false();
   return needs_to_eval ? lisp_eval2(x, env, out_error, ctx) : x;
@@ -3060,6 +3168,8 @@ LispContext lisp_init(void) {
   ctx.p->roots = NULL;
 
   heap_init(&ctx.p->heap);
+  ctx.p->eval_heap_max = LISP_EVAL_HEAP_MAX;
+  ctx.p->heap_limit = LISP_EVAL_HEAP_MAX;
 
   ctx.p->symbols = lisp_make_table(ctx);
   ctx.p->env = lisp_null();

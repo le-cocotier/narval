@@ -213,29 +213,26 @@ static void testDirectories(void) {
 
 static void testColumns(void) {
   // No tab, no multi-byte character: the column minus one.
-  CHECK_INT(compileColumnToIndex(NULL, 5, 1, 0, 4), 4);
-  CHECK_INT(compileColumnToIndex(NULL, 0, 1, 0, 4), 0);
-  CHECK_INT(compileColumnToIndex(NULL, 1, 1, 0, 4), 0);
+  CHECK_INT(compileColumnToIndex(NULL, 5, 1, 0), 4);
+  CHECK_INT(compileColumnToIndex(NULL, 0, 1, 0), 0);
+  CHECK_INT(compileColumnToIndex(NULL, 1, 1, 0), 0);
   // "\tfoo(bar);" gcc says column 9 for 'f' (tab = columns 1..8), the
-  // buffer expanded the tab to 4 spaces: 'f' is at index 4.
-  CHECK_INT(compileColumnToIndex("\tfoo(bar);", 9, 1, 0, 4), 4);
-  CHECK_INT(compileColumnToIndex("\tfoo(bar);", 12, 1, 0, 4), 7); // the '('
+  // tab is one character of the row: 'f' is at index 1.
+  CHECK_INT(compileColumnToIndex("\tfoo(bar);", 9, 1, 0), 1);
+  CHECK_INT(compileColumnToIndex("\tfoo(bar);", 12, 1, 0), 4); // the '('
   // A tool that counts the tab as one column: column 2 is the 'f'.
-  CHECK_INT(compileColumnToIndex("\tfoo(bar);", 2, 0, 0, 4), 4);
-  CHECK_INT(compileColumnToIndex("\tfoo(bar);", 5, 0, 0, 4), 7);
-  // Tab width 8 in the editor: the same index either way.
-  CHECK_INT(compileColumnToIndex("\tfoo", 9, 1, 0, 8), 8);
-  CHECK_INT(compileColumnToIndex("\tfoo", 2, 0, 0, 8), 8);
-  // After text: "ab\tc": 'c' is gcc column 9, index 2 + (4 - 2) = 4 with tab 4.
-  CHECK_INT(compileColumnToIndex("ab\tc", 9, 1, 0, 4), 4);
+  CHECK_INT(compileColumnToIndex("\tfoo(bar);", 2, 0, 0), 1);
+  CHECK_INT(compileColumnToIndex("\tfoo(bar);", 5, 0, 0), 4);
+  // After text: "ab\tc": 'c' is gcc column 9, index 3.
+  CHECK_INT(compileColumnToIndex("ab\tc", 9, 1, 0), 3);
   // A column inside a tab's span can't be display columns: counted as characters.
-  CHECK_INT(compileColumnToIndex("\t\tx", 3, 1, 0, 4), 8);
+  CHECK_INT(compileColumnToIndex("\t\tx", 3, 1, 0), 2);
   // Multi-byte: é is 2 bytes. Characters: column 4 is the third character.
-  CHECK_INT(compileColumnToIndex("\xC3\xA9\xC3\xA9x", 3, 0, 0, 4), 2);
+  CHECK_INT(compileColumnToIndex("\xC3\xA9\xC3\xA9x", 3, 0, 0), 2);
   // As bytes (clang): column 5 is after two 2-byte characters.
-  CHECK_INT(compileColumnToIndex("\xC3\xA9\xC3\xA9x", 5, 0, 1, 4), 2);
+  CHECK_INT(compileColumnToIndex("\xC3\xA9\xC3\xA9x", 5, 0, 1), 2);
   // Past the end of the line: the column minus one anyway.
-  CHECK_INT(compileColumnToIndex("ab", 9, 1, 0, 4), 8);
+  CHECK_INT(compileColumnToIndex("ab", 9, 1, 0), 8);
 }
 
 int main(void) {

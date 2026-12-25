@@ -220,7 +220,7 @@ static void viewLoad(ClientView *v) {
   E.which_key_prefix = v->which_key_prefix;
   E.which_key_since = v->which_key_since;
   E.current_project = v->current_project;
-  E.constantes = v->constantes;
+  settingsUse(&v->constantes);
   E.jumps = v->jumps;
   E.snippet = v->snippet;
   projectSwapLastBuffer(&v->project_last_buffer);

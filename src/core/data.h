@@ -123,6 +123,8 @@ typedef struct editor_config_t
     // batch: no screen, messages go to stdout (narval --sync-packages).
     int initialized;
     int batch;
+    // narval --no-config: started without reading init.lisp.
+    int no_config;
     // Screen cell (0-based, row 0 = top line) of the last mouse report,
     // set by readUtf8Char() alongside the WHEEL-*/MOUSE-* key it returns.
     int mouse_row;

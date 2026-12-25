@@ -348,8 +348,9 @@ Lisp l_editorInsertNewLine(Lisp args, LispError *e, LispContext ctx) {
 }
 
 /**
- * @brief Lisp function to insert a tab (spaces) at cursor
- * @details Inserts TAB_LENGTH spaces at the current cursor position.
+ * @brief Lisp function to indent at the cursor
+ * @details Inserts TAB_LENGTH spaces, or a tab where the file is indented
+ * with tabs (bufferUsesTabs()).
  * @param args Lisp arguments (unused)
  * @param e Error pointer for Lisp error handling
  * @param ctx Lisp context
@@ -357,10 +358,16 @@ Lisp l_editorInsertNewLine(Lisp args, LispError *e, LispContext ctx) {
  * @note Uses E.constantes.TAB_LENGTH for indentation width
  */
 Lisp l_editorInserTab(Lisp args, LispError *e, LispContext ctx) {
+  const struct buffer_t *buf = bufferFindById(splitScreenGetActivePane()->buffer_id);
   Utf8Char space;
   int i;
   *space.character = ' ';
   space.length = 1;
+  if (buf && bufferUsesTabs(buf)) {
+    *space.character = '\t';
+    bufferInsertChar(&space);
+    return lisp_null();
+  }
   for (i = 0; i < E.constantes.TAB_LENGTH; ++i) {
     bufferInsertChar(&space);
   }

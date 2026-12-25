@@ -126,6 +126,9 @@ typedef struct buffer_t
     // without their '\r', and editorSave() writes "\r\n" back. New files
     // and LF files are written with "\n" (on Windows too).
     int crlf;
+    // The file holds NUL bytes (so it isn't only text) and doesn't end with
+    // a newline: saving doesn't add one.
+    int no_final_newline;
     // Counts every edit, like `dirty`, but is never reset: saving clears
     // `dirty`, and an edit + save inside the sync debounce used to look
     // "already synced" while the version number sent to the server went

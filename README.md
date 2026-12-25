@@ -111,7 +111,11 @@ the old config set up is forgotten first (definitions, key bindings, hooks, the 
 server and syntax registrations, the status bar layout, the loaded packages), so a line you took
 out stops having an effect too; open files, panes, terminals and running language servers stay.
 Mistakes are reported in `*config-errors*` as at startup. A hook on `"config-reloaded"` runs
-after each reload.
+after each reload. An error in the code a key or a hook runs is shown in the status bar.
+
+If the config is in the way, `narval --no-config [file]` starts without reading it: arrows, typing,
+`CTRL-x CTRL-s`, `CTRL-x CTRL-c`, `CTRL-x f` and `ALT-x` work, `CTRL-x c` opens `init.lisp`, and
+`CTRL-x r` loads it again once it is mended.
 
 ## Getting started
 

@@ -1,4 +1,5 @@
 #include "core/input.h"
+#include "core/config_load.h"
 #include "core/macro.h"
 #include "buffer/buffer.h"
 #include "buffer/snippet.h"
@@ -359,6 +360,10 @@ int executeKeyBind(char *key_sequence) {
   int found = -1;
   int found_scope = 0;
   int scope;
+  long mark;
+  LispError error = LISP_ERROR_NONE;
+  Lisp command;
+  int is_form;
   const struct buffer_t *buf = bufferFindById(splitScreenGetActivePane()->buffer_id);
   for (i = 0; i < E.number_of_keybinds; ++i) {
     if (strcmp(key_sequence, E.key_binds[i].key_sequence) != 0)
@@ -376,9 +381,18 @@ int executeKeyBind(char *key_sequence) {
     return 0;
 
   previous_state = E.prefix_state;
-  // It's a symbol, create a function call
-  lisp_eval(lisp_cons(E.key_binds[found].command, lisp_null(), E.ctx),
-            &E.ctx_error, E.ctx);
+  // A function (or its name) is called. A quoted form, '(move-cursor "up"),
+  // is evaluated, then what it gives is called if that is a function.
+  mark = lispErrorMark();
+  command = E.key_binds[found].command;
+  is_form = lisp_is_pair(command);
+  if (is_form)
+    command = lisp_eval(command, &error, E.ctx);
+  if (error == LISP_ERROR_NONE &&
+      (!is_form || lisp_type(command) == LISP_LAMBDA ||
+       lisp_type(command) == LISP_FUNC))
+    lisp_eval(lisp_cons(command, lisp_null(), E.ctx), &error, E.ctx);
+  lispErrorReport(key_sequence, error, mark);
   // Sticky prefixes (see add-prefix) skip the auto-reset — they're
   // meant to stay active across keystrokes that don't themselves
   // change the prefix (e.g. arrow-key navigation in a sidebar),

@@ -250,7 +250,7 @@ real gdb, lldb-dap and debugpy (`debugger-gdb`, `-attach`, `-lldb`, `-python-in-
   `.git`, `compile_commands.json`, plus `(project-add-marker ...)`.
 * `E.projects[]` is remembered in `~/.narval/projects` (most recent first, max 100). `E.current_project`
   follows the active pane: `projectSyncActive()` runs every tick; `projectActivateForBuffer()` also runs
-  **before a file is read**, so it loads with its project's settings (TAB-LENGTH matters while loading).
+  **before a file is read**, so it loads with its project's settings.
 * A project may have `<root>/.narval/init.lisp`. It runs only when the project is **trusted**
   (`project-trust`), in an environment that extends the global one (`Project.config_env`), and its
   settings are copied into `Project.constantes`. While the project is current, `E.constantes` is that copy.

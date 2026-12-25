@@ -1219,7 +1219,6 @@ static int jumpTo(const int idx, const int keep_focus, const int wrapped) {
   int i;
   int line;
   int x;
-  int tab_length;
   int was_compile;
   Buffer *target;
   Buffer *shown;
@@ -1273,9 +1272,7 @@ static int jumpTo(const int idx, const int keep_focus, const int wrapped) {
     line = target->numrows > 0 ? target->numrows - 1 : 0;
   if (line < 0)
     line = 0;
-  tab_length = E.constantes.TAB_LENGTH > 0 ? E.constantes.TAB_LENGTH : 4;
-  x = e->col > 0 ? compileColumnToIndex(e->raw, e->col, e->tab8 && !s_clang_seen, s_clang_seen,
-                                        tab_length)
+  x = e->col > 0 ? compileColumnToIndex(e->raw, e->col, e->tab8 && !s_clang_seen, s_clang_seen)
                  : 0;
   if (target->numrows > 0 && x > target->row[line].size)
     x = target->row[line].size;
@@ -1399,7 +1396,7 @@ static int closePane(void) {
   int idx = paneShowing(s_buffer_id);
   Buffer *b;
   int first;
-  if (idx < 0) {
+  if (idx < 0 || !bufferFindById(s_buffer_id)) {
     editorSetStatusMessage("%s is not shown", COMPILE_BUFFER_NAME);
     return 0;
   }

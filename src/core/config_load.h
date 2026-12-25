@@ -28,6 +28,15 @@ int configLoadFile(const char *path, const char *label, int *read_to_end);
  */
 void configReportError(const char *fmt, ...);
 
+/**
+ * For Lisp code run outside of a config file (a key's command, a hook, a
+ * callback): lispErrorMark() before it, then lispErrorReport(), which says in
+ * the status bar what went wrong in `what`, in the interpreter's own words
+ * when it has any. Does nothing without an error.
+ */
+long lispErrorMark(void);
+void lispErrorReport(const char *what, LispError error, long mark);
+
 /** Number of errors recorded since startup. */
 int configErrorCount(void);
 

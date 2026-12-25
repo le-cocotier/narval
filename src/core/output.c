@@ -242,17 +242,19 @@ static int rowInlayHints(const struct buffer_t *buf, const int file_row, const U
  * @brief Copies a rendered row, drawing each label before the character
  * its `at` names (in the comment color, italic), and stops once the row
  * takes `max_cols` columns.
+ * @param x_offset The row's column `rendered` starts at: where its tabs stop
  * @param out_cols Out-param: the columns the result takes
  * @return The new row (galloc'd), *out_len bytes long
  */
 static char *spliceInlayHints(const char *rendered, const int rendered_len, const int *at,
-                              const char **labels, const int n, const int max_cols,
-                              int *out_len, int *out_cols) {
+                              const char **labels, const int n, const int x_offset,
+                              const int max_cols, int *out_len, int *out_cols) {
   struct abuf ab = ABUF_INIT;
   const char *last_sgr = NULL; // to restore after each hint
   int last_sgr_len = 0;
   int index = 0;
   int cols = 0;
+  int text_col = x_offset; // cols, without the hints
   int next = 0;
   int i = 0;
   int start;
@@ -296,12 +298,13 @@ static char *spliceInlayHints(const char *rendered, const int rendered_len, cons
 
     utf8CreateChar((const unsigned char *) rendered + i, &c);
     bytes = c.length <= rendered_len - i ? c.length : 1;
-    w = utf8CharWidth(&c);
+    w = utf8IsTab(&c) ? utf8TabWidth(text_col) : utf8CharWidth(&c);
     if (cols + w > max_cols)
       break; // a wide character that no longer fits
     abAppend(&ab, rendered + i, bytes);
     i += bytes;
     cols += w;
+    text_col += w;
     index++;
   }
 
@@ -312,6 +315,73 @@ static char *spliceInlayHints(const char *rendered, const int rendered_len, cons
   *out_cols = cols;
   abFree(&ab);
   return out;
+}
+
+/**
+ * @brief Replaces the tabs of a row that is ready to be printed with the
+ * spaces up to their tab stops.
+ * @details Last of all, because everything drawn over a row (selection,
+ * inlay hints, semantic colours) counts its characters, and a tab is one.
+ * A tab's width depends on the column it has in the row's own text: the
+ * hints put before it push it to the right, they don't resize it. Takes over
+ * `rendered` (galloc'd) and returns the row to print.
+ */
+static char *expandRenderedTabs(char *rendered, int *len, const Row *row, const Utf8Span *span,
+                                const int x_offset) {
+  struct abuf ab = ABUF_INIT;
+  const char *tab = memchr(rendered, '\t', (size_t) *len);
+  const char *from = rendered;
+  const char *end = rendered + *len;
+  int col = x_offset + span->lead_pad;
+  int at = span->start;
+  int i;
+
+  if (!tab)
+    return rendered;
+  for (; tab; tab = memchr(from, '\t', (size_t) (end - from))) {
+    if (tab > from)
+      abAppend(&ab, from, (int) (tab - from));
+    // The row's tabs come in the same order as the rendered ones.
+    while (at < span->end && !utf8IsTab(&row->characters[at]))
+      col += utf8CharWidth(&row->characters[at++]);
+    for (i = utf8TabWidth(col); i > 0; i--, col++)
+      abAppend(&ab, " ", 1);
+    at++;
+    from = tab + 1;
+  }
+  abAppend(&ab, from, (int) (end - from));
+  gfree(rendered);
+  rendered = galloc((size_t) ab.len + 1);
+  memcpy(rendered, ab.b, (size_t) ab.len);
+  rendered[ab.len] = '\0';
+  *len = ab.len;
+  abFree(&ab);
+  return rendered;
+}
+
+/**
+ * @brief `row` as it is drawn: itself, or `shown` filled with a copy whose
+ * control characters are the ones that picture them (utf8Printable()), to be
+ * freed with gfree(shown->characters). Both have the same characters count.
+ */
+static const Row *printableRow(const Row *row, Row *shown) {
+  int i;
+  shown->characters = NULL;
+  for (i = 0; i < row->size; i++)
+    if (utf8IsNul(&row->characters[i]) ||
+        (row->characters[i].length == 1 && !utf8IsTab(&row->characters[i]) &&
+         (row->characters[i].character[0] < 0x20 || row->characters[i].character[0] == 0x7F)))
+      break;
+  if (i == row->size)
+    return row;
+  *shown = *row;
+  shown->characters = galloc(((size_t) row->size + 1) * sizeof(Utf8Char));
+  if (!shown->characters)
+    return row;
+  for (i = 0; i < row->size; i++)
+    shown->characters[i] = utf8Printable(&row->characters[i]);
+  END_OF_STRING(shown->characters[row->size]);
+  return shown;
 }
 
 /**
@@ -428,6 +498,7 @@ static void editorDrawPane(struct abuf *ab, EditorPane *pane) {
   int filled;
   Utf8Span span;
   const Row *row;
+  Row shown;
   int sticky_rows[STICKY_MAX];
   int sticky_n;
   int is_sticky;
@@ -557,7 +628,9 @@ static void editorDrawPane(struct abuf *ab, EditorPane *pane) {
       // in a PTY view" isn't a meaningful operation anyway).
       // x_offset and content_width are screen columns; span is the
       // characters that fit in them (wide characters take two columns).
-      row = &buf->row[file_row];
+      shown.characters = NULL;
+      row = buf->type == TERMINAL_BUFF ? &buf->row[file_row]
+                                       : printableRow(&buf->row[file_row], &shown);
       utf8VisibleSpan(row->characters, row->size, pane->x_offset, content_width, &span);
 
       sel_from = 0; sel_to = 0; sel_extends = 0;
@@ -609,7 +682,7 @@ static void editorDrawPane(struct abuf *ab, EditorPane *pane) {
         if (lang) {
           byte_len_to_print = 0;
           // Render line with syntax highlighting, constrain to pane width
-          highlighted = highlight_line(&buf->row[file_row], &byte_len_to_print,
+          highlighted = highlight_line(row, &byte_len_to_print,
                                        pane->x_offset, content_width, lang);
 
           if (has_selection) {
@@ -623,7 +696,8 @@ static void editorDrawPane(struct abuf *ab, EditorPane *pane) {
 
           if (hint_n > 0) {
             hinted = spliceInlayHints(highlighted, byte_len_to_print, hint_at, hint_labels,
-                                      hint_n, content_width, &hinted_len, &hinted_cols);
+                                      hint_n, pane->x_offset, content_width,
+                                      &hinted_len, &hinted_cols);
             gfree(highlighted);
             highlighted = hinted;
             byte_len_to_print = hinted_len;
@@ -632,6 +706,9 @@ static void editorDrawPane(struct abuf *ab, EditorPane *pane) {
           highlighted = applyLspHighlights(buf, file_row, &span, highlighted, &byte_len_to_print,
                                            hint_at, hint_n, row_bg, has_selection,
                                            marks_shown && !is_sticky, &overlay);
+
+          highlighted = expandRenderedTabs(highlighted, &byte_len_to_print, row, &span,
+                                           pane->x_offset);
 
           // Print only up to pane width
           abAppend(ab, highlighted, byte_len_to_print);
@@ -658,7 +735,7 @@ static void editorDrawPane(struct abuf *ab, EditorPane *pane) {
           }
           if (hint_n > 0) {
             hinted = spliceInlayHints(line, line_len, hint_at, hint_labels, hint_n,
-                                      content_width, &hinted_len, &hinted_cols);
+                                      pane->x_offset, content_width, &hinted_len, &hinted_cols);
             gfree(line);
             line = hinted;
             line_len = hinted_len;
@@ -666,6 +743,7 @@ static void editorDrawPane(struct abuf *ab, EditorPane *pane) {
           }
           line = applyLspHighlights(buf, file_row, &span, line, &line_len, hint_at, hint_n,
                                     row_bg, has_selection, marks_shown && !is_sticky, &overlay);
+          line = expandRenderedTabs(line, &line_len, row, &span, pane->x_offset);
           // *compilation*: errors, warnings and notes in their own colours.
           row_tone = compileRowColor(buf, file_row);
           if (row_tone)
@@ -712,6 +790,7 @@ static void editorDrawPane(struct abuf *ab, EditorPane *pane) {
       }
       if (has_selection && sel_extends)
         abAppend(ab, "\x1b[27m", 5);
+      gfree(shown.characters);
     }
   }
   gfree(debug_path);

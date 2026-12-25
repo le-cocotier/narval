@@ -10,6 +10,7 @@
  */
 
 #include "core/settings.h"
+#include "base/utf8.h"
 #include "base/debug_log.h"
 #include "core/editor_op.h"
 #include "core/data.h"
@@ -32,7 +33,7 @@ typedef struct {
 
 static Setting s_settings[] = {
     {"TAB-LENGTH", SETTING_INT, 2, 1, &E.constantes.TAB_LENGTH,
-     "Spaces TAB inserts, and the width tabs in a file are expanded to."},
+     "Spaces TAB inserts, and the columns a tab in a file takes on screen."},
     {"QUIT-TIMES", SETTING_INT, 1, 0, &E.constantes.QUIT_TIMES,
      "Extra CTRL-x CTRL-c presses needed to quit with unsaved changes."},
     {"LSP", SETTING_BOOL, 1, 0, &E.constantes.LSP,
@@ -119,6 +120,12 @@ void settingsRead(Lisp env, struct const_t *out, char *invalid, size_t invalid_s
 void settingsLoad(void) {
   s_invalid[0] = '\0';
   settingsRead(lisp_env(E.ctx), &E.constantes, s_invalid, sizeof(s_invalid));
+  utf8SetTabWidth(E.constantes.TAB_LENGTH);
+}
+
+void settingsUse(const struct const_t *settings) {
+  E.constantes = *settings;
+  utf8SetTabWidth(E.constantes.TAB_LENGTH);
 }
 
 void settingsWriteTemplate(FILE *f) {

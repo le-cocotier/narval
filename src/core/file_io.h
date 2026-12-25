@@ -30,10 +30,16 @@ void fileCheckDiskChanges(void);
 // Re-reads the buffer's file, keeping the cursor where it can. Clears
 // undo/redo (its entries describe the old content).
 void editorReload(struct buffer_t *buffer);
+/**
+ * @brief Writes the lines of `buffer` to `fd` as its file holds them: its
+ * line endings, its tabs and its NUL bytes. What saving and autosave share.
+ * @return 1, or 0 on an error (errno); `fd` stays open.
+ */
+int fileWriteRows(const struct buffer_t* buffer, FILE* fd);
+
 // Copy of `line` with each tab expanded to spaces up to the next TAB-LENGTH
-// stop, or NULL if it has no tabs (use `line` as is). Rows never hold a raw
-// tab: the renderer counts one cell per character, and a tab written to
-// the terminal would jump the cursor and misalign everything after it.
+// stop, or NULL if it has no tabs (use `line` as is). For generated buffers:
+// a file's rows keep its tabs.
 Utf8Char* expandTabsForLine(const Utf8Char* line, int len, int* out_len);
 
 #endif // FILE_IO_H_

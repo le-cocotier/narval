@@ -126,6 +126,57 @@ static void testWidth(void) {
   gfree(u);
 }
 
+static void testTabs(void) {
+  // Width 4: the tabs run from column 1 to 4 and from 6 to 8.
+  Utf8Char *u = stringToUtf8((unsigned char *)"a\tbc\td");
+  int n = utf8StringLen(u) - 1;
+  Utf8Span span;
+  utf8SetTabWidth(4);
+  CHECK_INT(n, 6);
+  CHECK_INT(utf8ColumnOf(u, n, 1), 1);
+  CHECK_INT(utf8ColumnOf(u, n, 2), 4);
+  CHECK_INT(utf8ColumnOf(u, n, 5), 8);
+  CHECK_INT(utf8ColumnOf(u, n, 6), 9);
+  CHECK_INT(utf8IndexAtColumn(u, n, 3), 1); // inside the first tab
+  CHECK_INT(utf8IndexAtColumn(u, n, 4), 2);
+  CHECK_INT(utf8IndexAtColumn(u, n, 7), 4);
+
+  // Scrolled into the first tab: two of its columns are left, as padding.
+  utf8VisibleSpan(u, n, 2, 20, &span);
+  CHECK_INT(span.lead_pad, 2);
+  CHECK_INT(span.start, 2);
+  CHECK_INT(span.end, 6);
+  CHECK_INT(span.columns, 7);
+  // The second tab doesn't fit in 7 columns.
+  utf8VisibleSpan(u, n, 0, 7, &span);
+  CHECK_INT(span.end, 4);
+  CHECK_INT(span.columns, 6);
+
+  utf8SetTabWidth(8);
+  CHECK_INT(utf8ColumnOf(u, n, 2), 8);
+  utf8SetTabWidth(0); // no such width: the default one
+  CHECK_INT(utf8ColumnOf(u, n, 2), 4);
+  gfree(u);
+}
+
+static void checkPrintable(const char *in, const char *out) {
+  Utf8Char c;
+  Utf8Char drawn;
+  utf8CreateChar((const unsigned char *)in, &c);
+  drawn = utf8Printable(&c);
+  CHECK_INT(drawn.length, (int)strlen(out));
+  CHECK(memcmp(drawn.character, out, strlen(out)) == 0);
+}
+
+static void testPrintable(void) {
+  checkPrintable(UTF8_NUL, "\xe2\x90\x80");
+  checkPrintable("\x1b", "\xe2\x90\x9b");
+  checkPrintable("\x7f", "\xe2\x90\xa1");
+  checkPrintable("\t", "\t");
+  checkPrintable("a", "a");
+  checkPrintable("\xc3\xa9", "\xc3\xa9");
+}
+
 int main(void) {
   testInit();
   testCreateChar();
@@ -135,5 +186,7 @@ int main(void) {
   testExtension();
   testPrintf();
   testWidth();
+  testTabs();
+  testPrintable();
   return testDone();
 }

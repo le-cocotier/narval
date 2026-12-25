@@ -68,10 +68,8 @@ void autosaveWrite(struct buffer_t *buf) {
   char *path;
   char *tmp;
   char *dir;
-  char *line;
   char err[256];
   FILE *f;
-  int i;
   int ok;
   char *home;
 
@@ -98,16 +96,7 @@ void autosaveWrite(struct buffer_t *buf) {
   }
 
   f = fopen(tmp, "wb");
-  ok = f != NULL;
-  for (i = 0; ok && i < buf->numrows; i++) {
-    line = (char *)utf8ToString(buf->row[i].characters);
-    if (!line) {
-      ok = 0;
-      break;
-    }
-    ok = fputs(line, f) >= 0 && fputs(buf->crlf ? "\r\n" : "\n", f) >= 0;
-    gfree(line);
-  }
+  ok = f != NULL && fileWriteRows(buf, f);
   if (f && fclose(f) != 0)
     ok = 0;
 

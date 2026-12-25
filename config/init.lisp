@@ -353,25 +353,26 @@
       (editor--skip-to-word)
       (editor--consume-word))))
 
-;; Do the same but backward
-(define (editor--consume-word-backward)
-    (if (word-char-p (editor-read-char))
-        (begin (move-cursor "left") (editor--consume-word-backward)) #f
-    )
-)
-
+;; Do the same but backward: skip to the end of the word before the cursor,
+;; then to its first character. Both step left and look at the character
+;; reached; they stop at the start of the buffer, which has nothing before it.
 (define (editor--skip-to-word-backward)
-    (let ((ch (editor-read-char)))
-        (if ch
-            (if (word-char-p ch)
-                #f
-                (begin (move-cursor "left") (editor--skip-to-word-backward)))
-            (if (< (cursor-row) (- (buffer-line-count) 1))
-                 (begin (move-cursor "left") (editor--skip-to-word-backward)) #f
-            )
-        )    
-    )
-)
+  (if (and (= (cursor-row) 0) (= (cursor-col) 0))
+      #f
+      (begin
+        (move-cursor "left")
+        (if (word-char-p (editor-read-char))
+            #f
+            (editor--skip-to-word-backward)))))
+
+(define (editor--consume-word-backward)
+  (if (= (cursor-col) 0)
+      #f
+      (begin
+        (move-cursor "left")
+        (if (word-char-p (editor-read-char))
+            (editor--consume-word-backward)
+            (move-cursor "right")))))
 
 (define editor-move-to-begin-of-word
   (lambda ()
@@ -379,25 +380,22 @@
       (editor--skip-to-word-backward)
       (editor--consume-word-backward))))
 
-;; Counts the run of leading spaces on `line`, starting the scan at `i`.
-(define (leading-space-count line i)
-  (if (and (< i (string-length line)) (char=? (string-ref line i) #\space))
-      (leading-space-count line (+ i 1))
-      i))
-
-(define (insert-n-spaces n)
-  (if (< 0 n)
+;; Types `line`'s leading spaces and tabs again, from its character `i` on.
+(define (insert-indent-of line i)
+  (if (and (< i (string-length line))
+           (or (char=? (string-ref line i) #\space)
+               (char=? (string-ref line i) #\tab)))
       (begin
-        (editor-insert-char " ")
-        (insert-n-spaces (- n 1)))
+        (editor-insert-char (substring line i (+ i 1)))
+        (insert-indent-of line (+ i 1)))
       #f))
 
 ;; Auto-indent: match the indentation of the line the cursor is leaving.
 (define enter-and-tab
   (lambda ()
-    (let ((indent (leading-space-count (line-text (cursor-row)) 0)))
+    (let ((line (line-text (cursor-row))))
       (editor-insert-new-line)
-      (insert-n-spaces indent))))
+      (insert-indent-of line 0))))
 
 ;; A live-filtering buffer switcher — same primitive CTRL-O's outline and
 ;; CTRL-P's file finder are each built on (editor-list-popup + #t), just

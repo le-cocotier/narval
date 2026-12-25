@@ -1363,7 +1363,7 @@ void lspRequestFormatting(LspClient *lsp, struct buffer_t *buf)
 
     options = cJSON_CreateObject();
     cJSON_AddNumberToObject(options, "tabSize", E.constantes.TAB_LENGTH);
-    cJSON_AddBoolToObject(options, "insertSpaces", 1);
+    cJSON_AddBoolToObject(options, "insertSpaces", !bufferUsesTabs(buf));
     cJSON_AddItemToObject(params, "options", options);
 
     cJSON_AddItemToObject(req, "params", params);

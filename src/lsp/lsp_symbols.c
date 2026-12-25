@@ -7,6 +7,7 @@
  */
 
 #include "lsp/completion.h"
+#include "buffer/fold.h"
 #include "lsp/lsp_internal.h"
 #include "base/define.h"
 #include "core/editor_op.h"
@@ -617,8 +618,8 @@ static int lsp_hint_rows(const struct buffer_t *buf, int *first, int *last)
         margin = pane->height * 2 > 50 ? pane->height * 2 : 50;
         if (!found || pane->y_offset - margin < *first)
             *first = pane->y_offset - margin;
-        if (!found || pane->y_offset + pane->height + margin > *last)
-            *last = pane->y_offset + pane->height + margin;
+        if (!found || foldViewBottom(buf, pane->y_offset, pane->height) + margin > *last)
+            *last = foldViewBottom(buf, pane->y_offset, pane->height) + margin;
         found = 1;
     }
     if (!found)
@@ -644,7 +645,7 @@ static int lsp_hints_cover_view(const struct buffer_t *buf)
         pane = &layout->panes[i];
         if (pane->buffer_id != buf->buffer_id)
             continue;
-        bottom = pane->y_offset + pane->height;
+        bottom = foldViewBottom(buf, pane->y_offset, pane->height);
         if (bottom > buf->numrows)
             bottom = buf->numrows;
         if (pane->y_offset < buf->lsp_hints_first || bottom > buf->lsp_hints_last)

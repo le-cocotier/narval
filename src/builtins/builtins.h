@@ -265,6 +265,13 @@ Lisp l_logMessage(Lisp args, LispError *e, LispContext ctx);
 // (editor-recenter [row]) — scroll the active pane so the cursor's line is
 // in the middle (or at `row`; negative counts from the bottom).
 Lisp l_editorRecenter(Lisp args, LispError *e, LispContext ctx);
+// (fold-toggle) — open the collapsed fold on the cursor's line, else collapse the indented block it is in.
+// (fold-close) / (fold-open) — one half each. (fold-all) / (fold-open-all) — every block of the buffer.
+Lisp l_foldToggle(Lisp args, LispError *e, LispContext ctx);
+Lisp l_foldClose(Lisp args, LispError *e, LispContext ctx);
+Lisp l_foldOpen(Lisp args, LispError *e, LispContext ctx);
+Lisp l_foldAll(Lisp args, LispError *e, LispContext ctx);
+Lisp l_foldOpenAll(Lisp args, LispError *e, LispContext ctx);
 // (pane-height) / (pane-width) — the active pane's text area, in rows / c
 // lumns.
 Lisp l_paneHeight(Lisp args, LispError *e, LispContext ctx);

@@ -8,6 +8,8 @@
 
 #include "builtins/builtins.h"
 #include "buffer/buffer.h"
+#include "buffer/fold.h"
+#include "core/editor_op.h"
 #include "base/define.h"
 #include "base/galloc.h"
 #include "core/input.h"
@@ -506,8 +508,120 @@ Lisp l_editorRecenter(Lisp args, LispError *e, LispContext ctx) {
 
   // Both halves of editorScroll()'s invariant (buf->y == cursor_y +
   // y_offset) set together, so its per-frame fixup has nothing to undo.
-  active->y_offset = buf->y - target;
-  active->cursor_y = target;
+  active->y_offset = foldVisibleOffset(buf, buf->y, -target);
+  active->cursor_y = foldVisibleBetween(buf, active->y_offset, buf->y);
+  return lisp_null();
+}
+
+// The active pane's buffer if it can have folds: a file. The rows of the others are rewritten under them.
+static struct buffer_t *foldActiveBuffer(void) {
+  const EditorPane *active = splitScreenGetActivePane();
+  struct buffer_t *buf = active ? bufferFindById(active->buffer_id) : NULL;
+  if (!buf || buf->type != FILE_BUFF || buf->numrows == 0)
+    return NULL;
+  return buf;
+}
+
+// Puts the cursors on `buf` that a fold has just hidden on its header: this pane's, and the ones the other
+// panes keep (going to such a pane would open the fold again).
+static void foldMoveCursors(struct buffer_t *buf) {
+  EditorPane *pane;
+  int i;
+  buf->y = foldVisibleHeader(buf, buf->y);
+  if (buf->x > buf->row[buf->y].size)
+    buf->x = buf->row[buf->y].size;
+  for (i = 0; i < E.layout.num_panes; i++) {
+    pane = &E.layout.panes[i];
+    if (pane->saved_buffer_id != buf->buffer_id || pane->saved_y >= buf->numrows)
+      continue;
+    pane->saved_y = foldVisibleHeader(buf, pane->saved_y);
+    if (pane->saved_x > buf->row[pane->saved_y].size)
+      pane->saved_x = buf->row[pane->saved_y].size;
+  }
+}
+
+// Collapses the block at the cursor and moves the cursor to its header.
+static int foldCloseAtCursor(struct buffer_t *buf) {
+  int start;
+  int end;
+  if (foldCollapsedEnd(buf, buf->y) >= 0)
+    return 0;
+  if (!foldRangeAt(buf, buf->y, E.constantes.TAB_LENGTH, &start, &end))
+    return -1;
+  foldCollapse(buf, start, end);
+  buf->y = start; // from the closing line too
+  foldMoveCursors(buf);
+  return 1;
+}
+
+/**
+ * @brief Lisp functions: code folding (see buffer/fold.h)
+ * @details (fold-toggle) opens the collapsed fold on the cursor's line, or collapses the indented block
+ * the cursor is in (the cursor goes to its first line). (fold-close) and (fold-open) do one half each,
+ * (fold-all) collapses every block of the buffer and (fold-open-all) opens them all again.
+ * @return lisp_null()
+ */
+Lisp l_foldToggle(Lisp args, LispError *e, LispContext ctx) {
+  struct buffer_t *buf = foldActiveBuffer();
+  (void)args;
+  (void)e;
+  (void)ctx;
+  if (!buf)
+    return lisp_null();
+  if (foldExpand(buf, buf->y))
+    return lisp_null();
+  if (foldCloseAtCursor(buf) < 0)
+    editorSetStatusMessage("Nothing to fold here");
+  return lisp_null();
+}
+
+Lisp l_foldClose(Lisp args, LispError *e, LispContext ctx) {
+  struct buffer_t *buf = foldActiveBuffer();
+  int closed;
+  (void)args;
+  (void)e;
+  (void)ctx;
+  if (!buf)
+    return lisp_null();
+  closed = foldCloseAtCursor(buf);
+  if (closed <= 0)
+    editorSetStatusMessage(closed < 0 ? "Nothing to fold here" : "Already folded");
+  return lisp_null();
+}
+
+Lisp l_foldOpen(Lisp args, LispError *e, LispContext ctx) {
+  struct buffer_t *buf = foldActiveBuffer();
+  (void)args;
+  (void)e;
+  (void)ctx;
+  if (buf && !foldExpand(buf, buf->y))
+    editorSetStatusMessage("No fold here");
+  return lisp_null();
+}
+
+Lisp l_foldAll(Lisp args, LispError *e, LispContext ctx) {
+  struct buffer_t *buf = foldActiveBuffer();
+  int count;
+  (void)args;
+  (void)e;
+  (void)ctx;
+  if (!buf)
+    return lisp_null();
+  foldExpandAll(buf);
+  count = foldCollapseAll(buf, E.constantes.TAB_LENGTH);
+  foldMoveCursors(buf);
+  if (count == 0)
+    editorSetStatusMessage("Nothing to fold in this buffer");
+  return lisp_null();
+}
+
+Lisp l_foldOpenAll(Lisp args, LispError *e, LispContext ctx) {
+  struct buffer_t *buf = foldActiveBuffer();
+  (void)args;
+  (void)e;
+  (void)ctx;
+  if (buf)
+    foldExpandAll(buf);
   return lisp_null();
 }
 
@@ -657,6 +771,11 @@ void builtinsMoveRegisterBuiltins(void) {
   registerBuiltin("pane-height", l_paneHeight);
   registerBuiltin("pane-width", l_paneWidth);
   registerBuiltin("editor-scroll-view", l_editorScrollView);
+  registerBuiltin("fold-toggle", l_foldToggle);
+  registerBuiltin("fold-close", l_foldClose);
+  registerBuiltin("fold-open", l_foldOpen);
+  registerBuiltin("fold-all", l_foldAll);
+  registerBuiltin("fold-open-all", l_foldOpenAll);
   registerBuiltin("mouse-focus-pane", l_mouseFocusPane);
   registerBuiltin("mouse-set-cursor", l_mouseSetCursor);
   registerBuiltin("mouse-position", l_mousePosition);

@@ -168,6 +168,7 @@
 (add-prefix "help-view" #t) ; keys inside *help* and *bindings*
 (add-prefix "settings-view" #t) ; keys inside *settings*
 (add-prefix "debug-log" #t) ; keys inside *debug-log*
+(add-prefix "fold")
 
 ;; PACKAGES
 ;;
@@ -527,6 +528,21 @@
 (map-key "S" project-search-word "user")   ; the whole word under the cursor
 (map-key "r" query-replace "user")          ; y/n per match, ! rest, q stop
 (map-key "R" project-query-replace "user")  ; same over the project (A = all files)
+
+;; Code folding, by indentation (so in every language, language server or
+;; not): CTRL-x TAB collapses the block the cursor is in into its first line,
+;; and opens it again from there. CTRL-x / opens a menu: c close, o open,
+;; a close every block of the file, u open them all, t toggle. The cursor
+;; moving onto a hidden line, a search for instance, opens the fold around
+;; it; clicking right of a folded line opens it too.
+(map-key "TAB" fold-toggle "user")
+(map-key "/" '(editor-set-prefix "fold") "user")
+(map-key "t" fold-toggle "fold")
+(map-key "c" fold-close "fold")
+(map-key "o" fold-open "fold")
+(map-key "a" fold-all "fold")
+(map-key "u" fold-open-all "fold")
+
 ;; Keyboard macros: CTRL-x ( starts recording, CTRL-x ) stops, CTRL-x x
 ;; replays. (macro-run 10) replays ten times.
 (map-key "(" macro-start "user")

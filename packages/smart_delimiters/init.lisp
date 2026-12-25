@@ -75,6 +75,20 @@
 
 (define open-double-quotes (lambda () (smart-delimiters--quote "\"")))
 
+;; CLOSING CHARACTERS
+;; Opening a delimiter already typed its closing one, so typing the closing
+;; one steps over it instead of adding a second. With another character
+;; (or the end of the line) after the cursor it is typed as it is.
+(define (smart-delimiters--close c)
+  (if (string=? (smart-delimiters--char-at (cursor-col)) c)
+      (move-cursor "right")
+      (editor-insert-char c)))
+
+(define close-parenthesis (lambda () (smart-delimiters--close ")")))
+(define close-brackets (lambda () (smart-delimiters--close "]")))
+(define close-curly-brackets (lambda () (smart-delimiters--close "}")))
+(define close-chevrons (lambda () (smart-delimiters--close ">")))
+
 
 (map-key "(" open-parenthesis "no-prefix")
 (map-key "[" open-brackets "no-prefix")
@@ -82,3 +96,7 @@
 (map-key "'" open-single-quotes "no-prefix")
 (map-key "\"" open-double-quotes "no-prefix")
 (map-key "<" open-chevrons "no-prefix")
+(map-key ")" close-parenthesis "no-prefix")
+(map-key "]" close-brackets "no-prefix")
+(map-key "}" close-curly-brackets "no-prefix")
+(map-key ">" close-chevrons "no-prefix")

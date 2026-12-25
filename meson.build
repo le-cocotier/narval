@@ -414,4 +414,9 @@ if not is_windows
   test('installed', find_program('test/test_installed.sh'),
     args : [narval_exe.full_path(), meson.current_source_dir()],
     depends : narval_exe)
+  # A fresh install colours files without asking about a server or binding
+  # a key (test/test_default_syntax.sh).
+  test('default-syntax', find_program('test/test_default_syntax.sh'),
+    args : [narval_exe.full_path(), meson.current_source_dir()],
+    depends : narval_exe)
 endif

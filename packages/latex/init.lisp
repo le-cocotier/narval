@@ -150,56 +150,5 @@
 (map-key "l" latex-insert-environment "user")
 
 ;; ─── Syntax highlighting ────────────────────────────────────────────────────
-;; The highlighter's word matcher scans runs of identifier characters
-;; wherever they occur, independent of what comes before them — so
-;; registering "section" as a keyword lights up the word inside
-;; "\section{...}" too, even though the backslash itself isn't part of the
-;; match. That's the same trick that makes "#include" work as a whole
-;; C keyword despite the '#'.
-
-(define latex-keywords
-  (list "documentclass" "usepackage" "begin" "end" "section" "subsection"
-        "subsubsection" "chapter" "part" "paragraph" "item" "label" "ref"
-        "cite" "footnote" "caption" "title" "author" "date" "maketitle"
-        "tableofcontents" "newcommand" "renewcommand" "input" "include"
-        "bibliography" "bibliographystyle"))
-
-(define (latex--add-keywords ext words)
-  (if (null? words)
-      #f
-      (begin
-        (syntax-add-keyword ext (car words))
-        (latex--add-keywords ext (cdr words)))))
-
-;; "%" line comments, no block comment (LaTeX doesn't have one — \iffalse
-;; ... \fi is a conditional, not a comment delimiter the highlighter can
-;; model generically), no quote characters (LaTeX's `` ... '' convention
-;; doesn't map onto a single open/close char the way "..." does elsewhere).
-(define (latex--register-syntax ext)
-  (syntax-define-language ext "%" "" "" "")
-  (latex--add-keywords ext latex-keywords))
-
-(latex--register-syntax "tex")
-(latex--register-syntax "sty")
-(latex--register-syntax "cls")
-
-;; ─── BibTeX ─────────────────────────────────────────────────────────────────
-;; .bib is a different (if related) syntax — entry types and field names
-;; rather than control sequences, and real quoted field values ("...").
-
-(define bib-keywords
-  (list "article" "book" "inproceedings" "incollection" "phdthesis"
-        "mastersthesis" "techreport" "misc" "unpublished" "proceedings"
-        "manual" "booklet" "author" "title" "journal" "year" "volume"
-        "number" "pages" "publisher" "editor" "note" "url" "doi" "isbn"
-        "month" "address" "organization" "school" "institution"))
-
-(define (bib--add-keywords words)
-  (if (null? words)
-      #f
-      (begin
-        (syntax-add-keyword "bib" (car words))
-        (bib--add-keywords (cdr words)))))
-
-(syntax-define-language "bib" "%" "" "" "\"")
-(bib--add-keywords bib-keywords)
+;; The colours for LaTeX and BibTeX come from the "syntax" package, which this one
+;; requires (package.lisp): it is on by default, with no server and no keys.

@@ -100,28 +100,5 @@
 (map-key "CTRL-d" yaml-toggle-comment "no-prefix")
 
 ;; ─── Syntax highlighting ────────────────────────────────────────────────────
-;; YAML has no real keywords in the C sense, but its reserved scalars
-;; (true/false/null and their common aliases) read a lot like keywords in
-;; practice, so they're registered as "types" — the same bucket the c/php/
-;; etc. packages use for built-in constant-ish words.
-
-(define yaml-constants
-  (list "true" "false" "null" "yes" "no" "on" "off" "True" "False" "Null"
-        "Yes" "No" "On" "Off" "TRUE" "FALSE" "NULL" "YES" "NO" "ON" "OFF"))
-
-(define (yaml--add-types ext words)
-  (if (null? words)
-      #f
-      (begin
-        (syntax-add-type ext (car words))
-        (yaml--add-types ext (cdr words)))))
-
-;; "#" line comments, no block comment (YAML doesn't have one), both quote
-;; styles open a string — registered for both extensions the same way the
-;; c package registers .c and .h separately.
-(define (yaml--register-syntax ext)
-  (syntax-define-language ext "#" "" "" "\"'")
-  (yaml--add-types ext yaml-constants))
-
-(yaml--register-syntax "yaml")
-(yaml--register-syntax "yml")
+;; The colours for YAML come from the "syntax" package, which this one
+;; requires (package.lisp): it is on by default, with no server and no keys.

@@ -18,38 +18,8 @@
 (define markdown--extensions (list "md" "markdown"))
 
 ;; ─── Syntax highlighting ────────────────────────────────────────────────────
-;; Built from the generic primitives, not a Markdown parser:
-;;
-;;   - ``` fenced code blocks are registered as the language's block comment,
-;;     ``` opening and ``` closing it. That reuses the cross-row comment-state
-;;     cache, so a fence opened above the top of the pane is still drawn as
-;;     code after a scroll, and a "# comment" inside one isn't a heading.
-;;     ~~~ fences aren't recognized (one delimiter pair per language).
-;;   - **bold** and *italic* (also __ and _) are drawn bold and italic, via
-;;     syntax-add-span: one row at a time, so emphasis can't span a line
-;;     break, and snake_case or "a * b" are left alone.
-;;   - `inline code` is the only quote character, so it's drawn as a string.
-;;     Not ' or ", which are just apostrophes and quotation marks in prose.
-;;   - Whole-line rules for headings, quotes, rules and setext underlines.
-;;     List lines are left alone: coloring a whole bullet would color most
-;;     of a typical README.
-
-(define (markdown--register-syntax ext)
-  (syntax-define-language ext "" "```" "```" "`")
-  ;; Emphasis is drawn as real bold and italic text, the markers dimmed.
-  ;; Longer markers first: "**" has to get the chance before "*" does.
-  (syntax-add-span ext "**" "**" "bold")
-  (syntax-add-span ext "__" "__" "bold")
-  (syntax-add-span ext "*" "*" "italic")
-  (syntax-add-span ext "_" "_" "italic")
-  (syntax-add-line-prefix ext "#" "keyword")
-  (syntax-add-line-prefix ext "===" "keyword")
-  (syntax-add-line-prefix ext ">" "comment")
-  (syntax-add-line-prefix ext "---" "comment")
-  (syntax-add-line-prefix ext "***" "comment"))
-
-(markdown--register-syntax "md")
-(markdown--register-syntax "markdown")
+;; The colours for Markdown come from the "syntax" package, which this one
+;; requires (package.lisp): it is on by default, with no server and no keys.
 
 ;; ─── Helpers ────────────────────────────────────────────────────────────────
 

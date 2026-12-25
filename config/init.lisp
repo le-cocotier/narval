@@ -205,7 +205,13 @@
 ;; over the line above from then on).
 (add-package "themes")
 
-;; Per-language packages: each registers its own
+;; Syntax colours for C, Python, Rust, PHP, JS/TS, LaTeX, YAML, Lisp and
+;; Markdown files. Colours only: no language server (so no question about
+;; installing or starting one when a file opens), no key bindings. The
+;; language packages below add those, and load this one themselves.
+(add-package "syntax")
+
+;; Per-language packages: on top of the colours above, each registers its own
 ;; (lsp-server "ext" "language-id" "command" "arg1" ...) — which spawns
 ;; that language server the first time a matching file is opened — plus
 ;; a CTRL-d comment-toggle keybind. See packages/<name>/init.lisp. All

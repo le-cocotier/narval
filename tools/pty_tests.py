@@ -1238,6 +1238,63 @@ def editor_wait_daemon(binary, repo):
             ed.run('--kill', '--force', '--name=' + name)
 
 
+def command_line_help(binary, repo):
+    """`narval --help` and `-h` print the usage and exit 0, `--version` and
+    `-v` the version: nothing is opened (no file called --help)."""
+    with Narval(binary, repo) as ed:
+        for flag in ('--help', '-h'):
+            code, out = ed.run(flag)
+            assert code == 0, (flag, code, out)
+            assert out.startswith('Usage: narval'), (flag, out)
+            for option in ('--wait', '--daemon', '--client', '--kill', '--name',
+                           '--no-config', '--sync-packages', '--version', '--help',
+                           '+LINE', '--  '):
+                assert option in out, (flag, option, out)
+            assert not os.path.exists(ed.path(flag)), flag
+        for flag in ('--version', '-v'):
+            code, out = ed.run(flag)
+            assert code == 0 and out.startswith('Narval '), (flag, code, out)
+        # help wins over what else is on the line, even a bad option
+        code, out = ed.run('a.txt', '--bogus', '--help')
+        assert code == 0 and out.startswith('Usage: narval'), (code, out)
+        assert not os.path.exists(ed.path('a.txt'))
+
+
+def command_line_unknown_option(binary, repo):
+    """An option narval doesn't have is an error naming it, with a hint, and
+    a non-zero status: no editor starts and no file of that name is made."""
+    with Narval(binary, repo) as ed:
+        for args in (('--bogus',), ('-x',), ('a.txt', '--frobnicate=1'),
+                     ('--name',), ('-cx',)):
+            code, out = ed.run(*args)
+            assert code != 0, (args, code, out)
+            assert out.startswith('narval: '), (args, out)
+            assert 'narval --help' in out or '--name=NAME' in out, (args, out)
+            if args[0].startswith('--bog') or args[0] == '-x':
+                assert "'%s'" % args[0] in out, (args, out)
+            for name in ('--bogus', '-x', 'a.txt', '--frobnicate=1', '--name', '-cx'):
+                assert not os.path.exists(ed.path(name)), (args, name)
+
+
+def command_line_double_dash(binary, repo):
+    """After `--` everything is a file name, even --help; `+LINE` still
+    puts the cursor on that line."""
+    with Narval(binary, repo) as ed:
+        with open(ed.path('--help'), 'w') as f:
+            f.write('this is the odd file\n')
+        ed.start('--', '--help')
+        ed.wait_for('this is the odd file')
+        assert not any('Usage: narval' in line for line in ed.text())
+        ed.quit()
+    with Narval(binary, repo) as ed:
+        with open(ed.path('a.txt'), 'w') as f:
+            f.write(''.join('row %d\n' % n for n in range(1, 101)))
+        ed.start('+60', 'a.txt')
+        ed.wait_for('row 60')
+        assert not any(line.strip() == 'row 1' for line in ed.text()), ed.text()[:3]
+        ed.quit()
+
+
 def project_root_start(binary, repo):
     """With a project open, the open-file prompt, dired's prompt and a new
     terminal start at the project root, not where narval was started.
@@ -3083,7 +3140,7 @@ def project_search_while_working(binary, repo):
         os.kill(ed.pid, 0)
         ed.write('\x18\x03')
         ed.pump(0.5)
-        if any('(y/n)' in line or 'unsaved' in line.lower() for line in ed.text()):
+        if any('(y/n)' in line for line in ed.text()):  # the warning isn't a question
             ed.write('y\r')
         ed.write('\x18\x03')
         ed.wait_exit(10)
@@ -3369,6 +3426,128 @@ def read_only_cursor(binary, repo):
         ed.quit()
 
 
+def unsaved_quit_message(binary, repo):
+    """The warning when quitting with unsaved changes names the keys that
+    quit (CTRL-x CTRL-c), not Ctrl-Q, which does nothing; pressing them a
+    second time does quit."""
+    with Narval(binary, repo, cols=100) as ed:
+        with open(ed.path('a.txt'), 'w') as f:
+            f.write('alpha\n')
+        ed.start('a.txt')
+        ed.wait_for('alpha')
+        ed.keys('X', delay=0.2)
+        ed.keys(CTRL_X, '\x03', delay=0.4)
+        ed.wait_for('CTRL-x CTRL-c again to quit anyway')
+        assert not any('Ctrl-Q' in line or 'Ctrl-q' in line for line in ed.text()), ed.text()
+        ed.keys(CTRL_X, '\x03', delay=0.4)
+        status = ed.wait_exit(10)
+        assert os.WIFEXITED(status) and os.WEXITSTATUS(status) == 0, status
+        with open(ed.path('a.txt')) as f:
+            assert f.read() == 'alpha\n'  # nothing was saved
+
+
+def make_folder(ed, name='sub'):
+    os.makedirs(ed.path(name + '/inner'))
+    with open(ed.path(name + '/one.txt'), 'w') as f:
+        f.write('hello from one\n')
+    with open(ed.path(name + '/two.c'), 'w') as f:
+        f.write('int two;\n')
+
+
+def open_folder_at_start(binary, repo):
+    """`narval some-folder` lists the folder (dired: ENTER opens the entry
+    under the cursor) instead of opening an empty file named after it;
+    `narval .`, a trailing slash and a mix of files and folders do the
+    same."""
+    with Narval(binary, repo) as ed:
+        make_folder(ed)
+        ed.start('sub')
+        ed.wait_for('one.txt')
+        screen = '\n'.join(ed.text())
+        assert 'inner/' in screen and 'two.c' in screen, screen
+        ed.keys(DOWN, delay=0.2)  # from inner/ to one.txt
+        ed.keys('\r', delay=0.5)
+        ed.wait_for('hello from one')
+        ed.quit()
+        assert not os.path.exists(ed.path('sub.tmp'))
+    with Narval(binary, repo) as ed:
+        make_folder(ed)
+        ed.start('.')
+        ed.wait_for('sub/')
+        ed.quit()
+    with Narval(binary, repo) as ed:
+        make_folder(ed)
+        ed.start('sub/')
+        ed.wait_for('two.c')
+        ed.quit()
+    with Narval(binary, repo) as ed:
+        make_folder(ed)
+        with open(ed.path('a.txt'), 'w') as f:
+            f.write('alpha\n')
+        ed.start('a.txt', 'sub')
+        ed.wait_for('alpha')  # the first argument is the one shown
+        ed.keys(CTRL_X, 'b', delay=0.4)
+        screen = '\n'.join(ed.text())
+        assert 'a.txt' in screen and 'dired' in screen, screen
+        ed.keys('\x1b', delay=0.2)
+        ed.quit()
+        for name in ('sub', 'sub/inner'):
+            assert os.path.isdir(ed.path(name)), name
+    with Narval(binary, repo) as ed:
+        make_folder(ed)
+        with open(ed.path('a.txt'), 'w') as f:
+            f.write('alpha\n')
+        ed.start('sub', 'a.txt')
+        ed.wait_for('one.txt')
+        ed.quit()
+
+
+def open_folder_without_dired(binary, repo):
+    """With no config (so no dired package), a folder is still listed, in a
+    read-only buffer: names, folders first, with a trailing slash. It can't
+    be typed in."""
+    with Narval(binary, repo) as ed:
+        make_folder(ed)
+        ed.start('--no-config', 'sub')
+        ed.wait_for('one.txt')
+        lines = [line.strip() for line in ed.text()]
+        names = [line for line in lines if line in ('inner/', 'one.txt', 'two.c')]
+        assert names == ['inner/', 'one.txt', 'two.c'], lines
+        ed.keys('Z', delay=0.3)
+        ed.wait_for('read-only')
+        assert not any(line.strip() == 'Zinner/' for line in ed.text())
+        ed.quit()
+        assert os.listdir(ed.path('sub')) == ['inner', 'one.txt', 'two.c'] or \
+            sorted(os.listdir(ed.path('sub'))) == ['inner', 'one.txt', 'two.c']
+
+
+def open_folder_in_editor(binary, repo):
+    """CTRL-x f on a folder, as on the command line, lists the folder (and
+    changes nothing on disk); a file still opens as before."""
+    with Narval(binary, repo) as ed:
+        make_folder(ed)
+        with open(ed.path('a.txt'), 'w') as f:
+            f.write('alpha\n')
+        ed.start('a.txt')
+        ed.wait_for('alpha')
+        ed.keys(CTRL_X, 'f', delay=0.4)
+        ed.keys(*'sub', delay=0.05)
+        ed.keys('\r', delay=0.6)
+        ed.wait_for('one.txt')
+        screen = '\n'.join(ed.text())
+        assert 'inner/' in screen and 'two.c' in screen, screen
+        assert sorted(os.listdir(ed.path('sub'))) == ['inner', 'one.txt', 'two.c']
+        # back to a file: ENTER on a file entry opens it for editing
+        ed.keys(DOWN, delay=0.2)
+        ed.keys('\r', delay=0.5)
+        ed.wait_for('hello from one')
+        ed.keys('Y', delay=0.2)
+        ed.keys(CTRL_X, '\x13', delay=0.4)
+        with open(ed.path('sub/one.txt')) as f:
+            assert f.read() == 'Yhello from one\n'
+        ed.quit()
+
+
 def start_screen(binary, repo):
     """The start screen fits a 80x24 terminal, and typing in it says why
     nothing happens."""
@@ -3431,6 +3610,9 @@ TESTS = [
     ('daemon-debug-per-project', daemon_debug_per_project),
     ('editor-wait-standalone', editor_wait_standalone),
     ('editor-wait-daemon', editor_wait_daemon),
+    ('command-line-help', command_line_help),
+    ('command-line-unknown-option', command_line_unknown_option),
+    ('command-line-double-dash', command_line_double_dash),
     ('terminal-long-burst', terminal_long_burst),
     ('stm32-build-and-flash', stm32_build_and_flash),
     ('stm32-build-failure-stops', stm32_build_failure_stops),
@@ -3475,6 +3657,10 @@ TESTS = [
     ('broken-config-starts', broken_config_starts),
     ('read-only-cursor', read_only_cursor),
     ('start-screen', start_screen),
+    ('unsaved-quit-message', unsaved_quit_message),
+    ('open-folder-at-start', open_folder_at_start),
+    ('open-folder-without-dired', open_folder_without_dired),
+    ('open-folder-in-editor', open_folder_in_editor),
 ]
 
 

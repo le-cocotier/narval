@@ -299,8 +299,8 @@ Lisp editorQuit(Lisp args, LispError *e, LispContext ctx) {
     return lisp_null();
   }
   if (E.dirty && E.quit_times_buffer > 0) {
-    editorSetStatusMessage("WARNING! Changes hasn't been saved. Press Ctrl-Q "
-                           "another time to quit.");
+    editorSetStatusMessage("WARNING! Unsaved changes. Press CTRL-x CTRL-c again to "
+                           "quit anyway.");
     --E.quit_times_buffer;
     return lisp_null();
   }

@@ -82,6 +82,100 @@ static const char *optionValue(const char *arg, const char *option) {
 }
 
 /**
+ * @brief What `narval --help` prints.
+ */
+static void printUsage(FILE *out) {
+  fprintf(out,
+          "Usage: narval [OPTION]... [[+LINE] FILE | FOLDER]...\n"
+          "\n"
+          "Edit FILEs, or list the files of a FOLDER. +LINE puts the cursor on\n"
+          "that line of the file after it. With no argument, narval starts with\n"
+          "its start screen (or the session it was last left in).\n"
+          "\n"
+          "Options:\n"
+          "  -h, --help          show this help and exit\n"
+          "  -v, --version       show the version and exit\n"
+          "  -w, --wait          wait until the files are closed (for $EDITOR)\n"
+          "  --                  what follows is file names, even if they start with -\n"
+          "  --no-config         start without init.lisp, to mend a config in the way\n"
+          "  --sync-packages     install the packages the config declares, then exit\n"
+          "\n"
+          "Daemon (one editor, many windows):\n"
+          "  --daemon[=NAME]     start the daemon in the background\n"
+          "  --foreground        with --daemon: keep it in this terminal\n"
+          "  -c, --client[=NAME] open a window on the daemon\n"
+          "  --kill[=NAME]       stop the daemon (--force: even with unsaved changes)\n"
+          "  --force             see --kill\n"
+          "  --name=NAME         which daemon, for any of the above\n"
+          "\n"
+          "Examples:\n"
+          "  narval notes.txt            edit a file\n"
+          "  narval src/ +42 main.c      list a folder, and open main.c at line 42\n"
+          "  narval -- -odd-name.txt     a file whose name starts with -\n");
+}
+
+/**
+ * @brief Looks at the command line before the editor starts anything.
+ * @details Answers --help and --version, and turns an option narval doesn't
+ * have into an error, rather than opening a file of that name. Options
+ * stop at "--"; a lone "-" and "+LINE" are file arguments.
+ * @return -1 to go on, else the exit status of the program
+ */
+static int checkArguments(const int argc, char *argv[]) {
+  const char *arg;
+  const char *value;
+  int i;
+  int end = argc; // first argument after "--", or argc
+
+  for (i = 1; i < argc; i++) {
+    if (!strcmp(argv[i], "--")) {
+      end = i;
+      break;
+    }
+  }
+  for (i = 1; i < end; i++) {
+    if (!strcmp(argv[i], "-h") || !strcmp(argv[i], "--help")) {
+      printUsage(stdout);
+      return 0;
+    }
+  }
+  for (i = 1; i < end; i++) {
+    if (!strcmp(argv[i], "-v") || !strcmp(argv[i], "--version")) {
+      printf("Narval %s\n", NARVAL_VERSION);
+      return 0;
+    }
+  }
+  for (i = 1; i < end; i++) {
+    arg = argv[i];
+    if (arg[0] != '-' || arg[1] == '\0')
+      continue; // a file, "+LINE", or "-" (a file name)
+    if (!strcmp(arg, "-w") || !strcmp(arg, "--wait") || !strcmp(arg, "-c") ||
+        !strcmp(arg, "--no-config") || !strcmp(arg, "--force") ||
+        !strcmp(arg, "--foreground") || optionValue(arg, "--daemon") ||
+        optionValue(arg, "--client") || optionValue(arg, "--kill"))
+      continue;
+    if (i == 1 && !strcmp(arg, "--sync-packages"))
+      continue;
+    if ((value = optionValue(arg, "--name")) != NULL) {
+      if (value[0])
+        continue;
+      fprintf(stderr, "narval: option '--name' needs a name: --name=NAME\n");
+      return 1;
+    }
+#ifdef NARVAL_GUI
+    if (!strncmp(arg, "-psn_", 5))
+      continue;
+#endif
+    fprintf(stderr,
+            "narval: unknown option '%s'\nTry 'narval --help' for the options "
+            "(and 'narval -- %s' to open a file of that name).\n",
+            arg, arg);
+    return 1;
+  }
+  return -1;
+}
+
+/**
  * @brief Tears the editor down once no Lisp evaluation is on the stack.
  */
 static void editorTeardown(void) {
@@ -156,10 +250,9 @@ int main(const int argc, char *argv[]) {
   int rc;
   // The debug log's clock starts here: its lines are timed from now.
   logStartMs();
-  if (argc >= 2 && (!strcmp(argv[1], "--version") || !strcmp(argv[1], "-v"))) {
-    printf("Narval %s\n", NARVAL_VERSION);
-    return 0;
-  }
+  rc = checkArguments(argc, argv);
+  if (rc >= 0)
+    return rc;
   // Before anything uses ~/.narval: the first start after the rename from
   // beluga moves ~/.beluga there.
   utilNarvalDir();
@@ -183,6 +276,8 @@ int main(const int argc, char *argv[]) {
   //   narval -w [+LINE] file...           for $EDITOR: waits for the
   //                                       editing to end (see below)
   //   --                                  what follows is files
+  //   -h | --help, -v | --version         answered by checkArguments(), which
+  //                                       also refuses an unknown option
   files = argc > 1 ? (char **)argv + 1 : NULL;
   for (i = 1; i < argc; i++) {
     if (only_files) {

@@ -802,6 +802,10 @@ static void insertPaste(struct buffer_t *buf, const Utf8Char *first) {
   size_t len = 0;
   size_t cap = 0;
   int after_cr = 0;
+  const int target = buf->buffer_id;
+  // A sticky prefix (the explorer, *settings*, ...) takes keys, not text: a
+  // paste there is read to its end and dropped, as typing it would be.
+  const int dropped = E.prefix_state != 0 && E.prefix[E.prefix_state].sticky;
 
   for (;;) {
     if (len + sizeof(key.character) + 1 > cap) {
@@ -829,6 +833,16 @@ static void insertPaste(struct buffer_t *buf, const Utf8Char *first) {
   if (!text)
     return;
   text[len] = '\0';
+
+  // Reading may have served other daemon windows, which can close buffers:
+  // the paste goes only into the one it was aimed at.
+  buf = bufferFindById(splitScreenGetActivePane()->buffer_id);
+  if (dropped || !buf || buf->buffer_id != target || buf->type == TERMINAL_BUFF) {
+    gfree(text);
+    return;
+  }
+  if (E.prefix_state != 0)
+    E.prefix_state = 0; // CTRL-x, then a paste
 
   E.lsp_completion.visible = 0;
   E.lsp_info.visible = 0;
@@ -909,8 +923,6 @@ void editorProcessKeypress() {
   // A paste goes in whole. Prompts and popups read it key by key, like
   // typing, and a terminal pane's program gets it that way below.
   if (editorKeyWasPasted() && buf && buf->type != TERMINAL_BUFF) {
-    if (E.prefix_state != 0 && !E.prefix[E.prefix_state].sticky)
-      E.prefix_state = 0;
     insertPaste(buf, c);
     gfree(c);
     return;

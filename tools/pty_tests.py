@@ -3349,6 +3349,54 @@ def bracketed_paste(binary, repo):
         assert b'\x1b[?2004l' in ed.output
 
 
+def bracketed_paste_views(binary, repo):
+    """A view with keys of its own drops a paste: nothing runs or goes in."""
+    with Narval(binary, repo) as ed:
+        with open(ed.path('a.txt'), 'wb') as f:
+            f.write(b'kept\n')
+        ed.start('a.txt')
+        ed.wait_for('kept')
+        ed.keys(CTRL_X, 'd', delay=0.3)  # dired asks for the directory
+        ed.keys('\r', delay=0.5)
+        ed.wait_for('a.txt')
+        ed.keys(pasted('q zzz\rDx'), delay=0.5)
+        text = '\n'.join(ed.text())
+        assert 'zzz' not in text and 'a.txt' in text, text
+        ed.quit()
+
+
+def daemon_paste(binary, repo):
+    """A paste through narval -c, and a window closed in the middle of one:
+    the daemon goes on serving."""
+    name = daemon_name('paste')
+    with Narval(binary, repo) as ed:
+        try:
+            rc, out = ed.run('--daemon=' + name)
+            assert rc == 0, out
+            for f in ('a.c', 'b.c'):
+                open(ed.path(f), 'wb').close()
+            ed.start('-c', '--name=' + name, 'a.c')
+            ed.wait_for('a.c')
+            ed.keys(pasted('f(\r  "x'), CTRL_X, '\x13', delay=0.4)
+            ed.wait_for('File saved')
+            with open(ed.path('a.c'), 'rb') as f:
+                assert f.read() == b'f(\n  "x\n'
+            ed.keys('\x1b[200~never ended', delay=0.3)
+            os.kill(ed.pid, signal.SIGKILL)  # the window goes, mid-paste
+            time.sleep(1)
+            with Narval(binary, repo, home=ed.home) as other:
+                other.start('-c', '--name=' + name, 'b.c')
+                other.wait_for('b.c')
+                other.keys('ok', CTRL_X, '\x13', delay=0.4)
+                other.wait_for('File saved')
+                other.quit()
+            with open(ed.path('b.c'), 'rb') as f:
+                assert f.read() == b'ok\n'
+        finally:
+            rc, out = ed.run('--kill', '--force', '--name=' + name)
+        assert rc == 0, out
+
+
 def clipboard_without_tool(binary, repo):
     """CTRL-y brings a cut back when the clipboard tool fails (over SSH) and
     when it holds nothing new; a working system clipboard still wins. The
@@ -3593,6 +3641,8 @@ TESTS = [
     ('tab-indentation', tab_indentation),
     ('smart-delimiters', smart_delimiters),
     ('bracketed-paste', bracketed_paste),
+    ('bracketed-paste-views', bracketed_paste_views),
+    ('daemon-paste', daemon_paste),
     ('clipboard-without-tool', clipboard_without_tool),
     ('control-characters', control_characters),
     ('word-backward', word_backward),

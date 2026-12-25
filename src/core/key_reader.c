@@ -24,7 +24,7 @@ extern EditorConfig E;
 #define PASTE_WAIT_MS 3000
 
 static int s_paste_started; // ESC [ 200 ~ was just read
-static int s_in_paste;      // more pasted characters follow
+static int s_in_paste;      // inside a paste: its end hasn't been read
 static int s_was_pasted;    // the key returned last was pasted
 static char s_held[8];      // bytes read ahead, to look for the paste's end
 static int s_held_len;
@@ -97,9 +97,11 @@ static void readPastedChar(Utf8Char *key)
     int i;
 
     memset(key, 0, sizeof(*key));
-    s_in_paste = 0;
     if (!pasteByte(&byte))
+    {
+        s_in_paste = 0; // stalled, or the window is gone
         return;
+    }
     key->character[0] = (unsigned char) byte;
     length = key->character[0] < 0xC0 ? 1 : key->character[0] < 0xE0 ? 2 :
              key->character[0] < 0xF0 ? 3 : 4;
@@ -524,7 +526,10 @@ Utf8Char* readUtf8Char(void) {
             if (s_paste_started)
             {
                 s_paste_started = 0;
-                if (!pasteEndFollows()) // an empty paste stays no key
+                s_in_paste = 1;
+                if (pasteEndFollows())
+                    s_in_paste = 0; // an empty paste stays no key
+                else
                     readPastedChar(new_char);
             }
         }

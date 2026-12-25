@@ -58,20 +58,36 @@ on Linux, macOS and Windows.
 ### Windows
 
 Download `narval-<version>-windows-x64.zip` from the
-[Releases](https://git.giorgio-nas.fr/arthur/narval/releases) page, unzip it and run
+[Releases](https://git.giorgio-nas.fr/arthur/narval/releases) page (or the
+[GitHub mirror's](https://github.com/le-cocotier/narval/releases/latest)), unzip it and run
 `install.ps1` in it (right-click → *Run with PowerShell*). `README.txt` in the zip has the
 details.
 
 ### Debian, Ubuntu, Fedora and openSUSE
 
-Every [release](https://git.giorgio-nas.fr/arthur/narval/releases) has a `.deb` and an `.rpm`
-for x86_64 (`amd64`) and ARM (`arm64`/`aarch64`). Download the one for your system, then:
+Every release has a `.deb` and an `.rpm` for x86_64 and for ARM (64-bit, e.g. Raspberry Pi 4/5,
+Apple Silicon VMs, AWS Graviton). Download the file for your system from the
+**[latest release](https://github.com/le-cocotier/narval/releases/latest)**
+(the GitHub mirror of this repository, which holds every Linux package and the source tarball):
+
+| System                     | CPU                          | File                                  |
+|----------------------------|------------------------------|---------------------------------------|
+| Debian, Ubuntu             | x86_64 (`amd64`)             | `narval_<version>_amd64.deb`          |
+| Debian, Ubuntu             | ARM 64-bit (`arm64`)         | `narval_<version>_arm64.deb`          |
+| Fedora, RHEL, openSUSE     | x86_64                       | `narval-<version>-1.x86_64.rpm`       |
+| Fedora, RHEL, openSUSE     | ARM 64-bit (`aarch64`)       | `narval-<version>-1.aarch64.rpm`      |
+
+(`uname -m` prints `x86_64` or `aarch64`.) Then install it:
 
 ```sh
-sudo apt install ./narval_<version>_amd64.deb          # Debian, Ubuntu
-sudo dnf install ./narval-<version>-1.x86_64.rpm       # Fedora, RHEL
+sudo apt install ./narval_<version>_amd64.deb          # Debian, Ubuntu (arm64: the _arm64.deb)
+sudo dnf install ./narval-<version>-1.x86_64.rpm       # Fedora, RHEL (aarch64: the .aarch64.rpm)
 sudo zypper install ./narval-<version>-1.x86_64.rpm    # openSUSE
 ```
+
+The Windows zip is on the [Gitea releases](https://git.giorgio-nas.fr/arthur/narval/releases)
+page, and on the GitHub one too. On other systems (macOS, other distributions, 32-bit ARM), build
+from source.
 
 ### From source
 
@@ -468,8 +484,8 @@ Porting narval to another system means writing one more `os_*.c` against `os.h` 
 
 **Publishing a release** (maintainers): push a tag starting with `v`
 (`git tag v4.1.0 && git push origin v4.1.0`). CI attaches the Windows zip, a source tarball and
-the `.deb` and `.rpm` packages to the release (`.gitea/workflows/release-windows.yml`; the scripts
-are in [packaging/](packaging/README.md)). A GitHub mirror builds the same files with the same
+the `.deb` and `.rpm` packages, for x86_64 and ARM (the architecture the runner isn't is
+cross-compiled), to the release (`.gitea/workflows/release-windows.yml`; the scripts are in [packaging/](packaging/README.md)). A GitHub mirror builds the same files with the same
 scripts and attaches them to a GitHub release (`.github/workflows/release.yml`).
 
 To cross-compile `narval.exe` from Linux: `meson setup --cross-file cross/mingw-w64.ini build-windows && meson compile -C build-windows`

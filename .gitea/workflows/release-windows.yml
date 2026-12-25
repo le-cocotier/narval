@@ -110,7 +110,10 @@ jobs:
           curl -sS -o /dev/null -X POST -H "Authorization: token $TOKEN" \
             "$SERVER/api/v1/packages/$OWNER/generic/narval/-/link/$REPO" || true
 
+      # The zip is already on the release; a failure to keep a second copy
+      # here must not turn the job red and keep linux-packages from running.
       - name: Keep the zip as a build artifact too
+        continue-on-error: true
         uses: actions/upload-artifact@v3
         with:
           name: narval-windows-x64
@@ -127,6 +130,10 @@ jobs:
   linux-packages:
     runs-on: giorgio-runner
     needs: windows-package
+    # Even when a late step of the Windows job failed, the release exists
+    # by then (it is created before the zip is attached): attach the Linux
+    # packages to it all the same.
+    if: ${{ !cancelled() }}
 
     steps:
       - name: Checkout code

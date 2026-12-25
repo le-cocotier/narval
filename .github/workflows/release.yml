@@ -7,6 +7,11 @@
 #   narval-<version>.tar.gz          packaging/source-tarball.sh
 #   narval_<version>_amd64.deb       packaging/linux/build-packages.sh
 #   narval-<version>-1.x86_64.rpm    packaging/linux/build-packages.sh
+#   narval_<version>_arm64.deb       packaging/linux/build-packages.sh (cross-compiled)
+#   narval-<version>-1.aarch64.rpm   packaging/linux/build-packages.sh (cross-compiled)
+#
+# The ARM packages are cross-compiled on the x86_64 runner with
+# gcc-aarch64-linux-gnu, as in the Gitea workflow, so no ARM runner is needed.
 #
 # It only builds and releases: the Gitea workflow is the one that publishes
 # to Gitea's package registries, and the Homebrew, winget and AUR recipes
@@ -34,7 +39,7 @@ jobs:
       - name: Install dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y meson ninja-build gcc mingw-w64 pkg-config curl zip rpm
+          sudo apt-get install -y meson ninja-build gcc gcc-aarch64-linux-gnu mingw-w64 pkg-config curl zip rpm
 
       - name: Check the OS boundary
         run: tools/check_os_boundary.sh .
@@ -42,10 +47,11 @@ jobs:
       - name: Build the Windows zip
         run: packaging/windows/build-zip.sh "$GITHUB_REF_NAME" dist
 
-      - name: Build the source tarball, .deb and .rpm
+      - name: Build the source tarball, .deb and .rpm (x86_64 and ARM)
         run: |
           packaging/source-tarball.sh "$GITHUB_REF_NAME" dist
-          packaging/linux/build-packages.sh "$GITHUB_REF_NAME" dist
+          packaging/linux/build-packages.sh "$GITHUB_REF_NAME" dist amd64
+          packaging/linux/build-packages.sh "$GITHUB_REF_NAME" dist arm64
 
       - name: Publish the release
         env:
@@ -58,5 +64,5 @@ jobs:
           else
             gh release create "$GITHUB_REF_NAME" dist/*.zip dist/*.tar.gz dist/*.deb dist/*.rpm \
               --title "Narval $GITHUB_REF_NAME" --verify-tag \
-              --notes "Windows: download the zip, unzip it and run install.ps1 (it installs narval and narval-gui, the window app). Linux: the .deb or .rpm below (the terminal narval; narval-gui builds from source). macOS: build from source (see the README)."
+              --notes "Windows: download the zip, unzip it and run install.ps1 (it installs narval and narval-gui, the window app). Linux: the .deb or .rpm below, x86_64 or ARM (the terminal narval; narval-gui builds from source). macOS: build from source (see the README)."
           fi

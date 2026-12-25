@@ -3263,6 +3263,176 @@ def tab_indentation(binary, repo):
     assert out == b'all:\n\ttrue\n', out
 
 
+def smart_delimiters(binary, repo):
+    """The smart_delimiters package: brackets and quotes close themselves,
+    a closing quote is stepped over, and an apostrophe stays alone."""
+    cases = [
+        # typed, saved
+        ('a(b', 'a(b)'),
+        ('[b', '[b]'),
+        ('{b', '{b}'),
+        ('<b', '<b>'),
+        ("x = 'a' + 1", "x = 'a' + 1"),
+        ('x = "a" + 1', 'x = "a" + 1'),
+        ('""x', '""x'),
+        ('f"', 'f""'),
+        ('f"a"', 'f"a"'),
+        ("it's", "it's"),
+        ("\u00e9t\u00e9's", "\u00e9t\u00e9's"),
+        ('"say \\"hi\\"" x', '"say \\"hi\\"" x'),
+        ('"a\\\\" x', '"a\\\\" x'),
+        ("don't 'quote' me", "don't 'quote' me"),
+    ]
+    for typed, saved in cases:
+        with Narval(binary, repo) as ed:
+            with open(ed.path('a.txt'), 'wb') as f:
+                f.write(b'')
+            ed.start('a.txt')
+            ed.keys(*typed, delay=0.05)
+            ed.wait_for(saved)
+            assert 'is not an operator' not in '\n'.join(ed.text()), ed.text()
+            ed.keys(CTRL_X, '\x13', delay=0.3)
+            ed.wait_for('File saved')
+            with open(ed.path('a.txt'), 'rb') as f:
+                out = f.read().decode().rstrip('\n')
+            ed.quit()
+        assert out == saved, (typed, out)
+
+
+def pasted(text):
+    """`text` as a terminal sends a paste in bracketed paste mode."""
+    return '\x1b[200~' + text + '\x1b[201~'
+
+
+def bracketed_paste(binary, repo):
+    """A paste goes in as it is, with no indentation or closing bracket
+    added, and is undone in one step; typing goes on as before after it."""
+    code = 'int f(void) {\n  if (x) {\n\tg("it\'s", \'[\', "\u00e9");\n  }\n}\n'
+    # A terminal sends CR for a line break; CRLF comes from some clipboards.
+    for name, newline in (('a.c', '\r'), ('b.c', '\r\n'), ('c.c', '\n')):
+        out = edit_and_save(binary, repo, name, b'',
+                            pasted(code[:-1].replace('\n', newline)))
+        assert out == code.encode(), (newline, out)
+    out = edit_and_save(binary, repo, 'd.c', b'', 'a', pasted('(\r  '), 'b(')
+    assert out == b'a(\n  b()\n', out
+    out = edit_and_save(binary, repo, 'e.c', b'kept\n', pasted(code), CTRL_X, 'u')
+    assert out == b'kept\n', out
+    out = edit_and_save(binary, repo, 'f.c', b'', pasted(''), 'x')
+    assert out == b'x\n', out
+
+    with Narval(binary, repo) as ed:
+        for name in ('g.c', 'other.c'):
+            with open(ed.path(name), 'wb') as f:
+                f.write(b'')
+        ed.start('g.c')
+        ed.wait_for('g.c')
+        assert b'\x1b[?2004h' in ed.output
+        # Cut in two on the way (a slow connection), end marker included.
+        for part in ('\x1b[200~if (a) {\r', '  b;\r}', '\x1b[20', '1~'):
+            ed.write(part)
+            ed.pump(0.4)
+        # Recorded in a macro, a paste is still a paste when replayed.
+        ed.keys(CTRL_X, '(', pasted('\r(y'), CTRL_X, ')', CTRL_X, 'x', delay=0.3)
+        ed.keys(CTRL_X, '\x13', delay=0.3)
+        ed.wait_for('File saved')
+        with open(ed.path('g.c'), 'rb') as f:
+            out = f.read()
+        assert out == b'if (a) {\n  b;\n}\n(y\n(y\n', out
+        # A prompt takes it as typed text.
+        ed.keys(CTRL_X, 'f', pasted('other.c'), '\r', delay=0.3)
+        ed.wait_for('other.c')
+        # A terminal pane's program gets the bytes.
+        open_terminal(ed)
+        ed.write(pasted('echo pas""ted-it\r'))
+        ed.wait_for('pasted-it')
+        ed.quit()
+        assert b'\x1b[?2004l' in ed.output
+
+
+def bracketed_paste_views(binary, repo):
+    """A view with keys of its own drops a paste: nothing runs or goes in."""
+    with Narval(binary, repo) as ed:
+        with open(ed.path('a.txt'), 'wb') as f:
+            f.write(b'kept\n')
+        ed.start('a.txt')
+        ed.wait_for('kept')
+        ed.keys(CTRL_X, 'd', delay=0.3)  # dired asks for the directory
+        ed.keys('\r', delay=0.5)
+        ed.wait_for('a.txt')
+        ed.keys(pasted('q zzz\rDx'), delay=0.5)
+        text = '\n'.join(ed.text())
+        assert 'zzz' not in text and 'a.txt' in text, text
+        ed.quit()
+
+
+def daemon_paste(binary, repo):
+    """A paste through narval -c, and a window closed in the middle of one:
+    the daemon goes on serving."""
+    name = daemon_name('paste')
+    with Narval(binary, repo) as ed:
+        try:
+            rc, out = ed.run('--daemon=' + name)
+            assert rc == 0, out
+            for f in ('a.c', 'b.c'):
+                open(ed.path(f), 'wb').close()
+            ed.start('-c', '--name=' + name, 'a.c')
+            ed.wait_for('a.c')
+            ed.keys(pasted('f(\r  "x'), CTRL_X, '\x13', delay=0.4)
+            ed.wait_for('File saved')
+            with open(ed.path('a.c'), 'rb') as f:
+                assert f.read() == b'f(\n  "x\n'
+            ed.keys('\x1b[200~never ended', delay=0.3)
+            os.kill(ed.pid, signal.SIGKILL)  # the window goes, mid-paste
+            time.sleep(1)
+            with Narval(binary, repo, home=ed.home) as other:
+                other.start('-c', '--name=' + name, 'b.c')
+                other.wait_for('b.c')
+                other.keys('ok', CTRL_X, '\x13', delay=0.4)
+                other.wait_for('File saved')
+                other.quit()
+            with open(ed.path('b.c'), 'rb') as f:
+                assert f.read() == b'ok\n'
+        finally:
+            rc, out = ed.run('--kill', '--force', '--name=' + name)
+        assert rc == 0, out
+
+
+def clipboard_without_tool(binary, repo):
+    """CTRL-y brings a cut back when the clipboard tool fails (over SSH) and
+    when it holds nothing new; a working system clipboard still wins. The
+    tools here are stand-ins: the real clipboard isn't touched."""
+    tools = ('pbcopy', 'pbpaste', 'xclip', 'wl-copy', 'wl-paste')
+    broken = dict((name, 'exit 1') for name in tools)
+    # Refuses what is copied to it, but still gives what it held before.
+    stale = dict(broken, pbpaste='printf old', xclip='case "$*" in *-o) printf old;; *) exit 1;; esac')
+    # Takes what is copied, but another program's copy is in it by now.
+    working = dict((name, 'cat >/dev/null') for name in tools)
+    working.update(pbpaste='printf other', xclip='case "$*" in *-o) printf other;; *) cat >/dev/null;; esac')
+    for scripts, expected in ((broken, b'hello\n'), (stale, b'hello\n'),
+                              (working, b'other\n')):
+        with Narval(binary, repo) as ed:
+            bin_dir = ed.path('bin')
+            os.mkdir(bin_dir)
+            for name, script in scripts.items():
+                with open(os.path.join(bin_dir, name), 'w') as f:
+                    f.write('#!/bin/sh\n' + script + '\n')
+                os.chmod(os.path.join(bin_dir, name), 0o755)
+            ed.extra_env = {'PATH': bin_dir + os.pathsep + os.environ['PATH'],
+                            'WAYLAND_DISPLAY': ''}
+            with open(ed.path('a.txt'), 'wb') as f:
+                f.write(b'hello\n')
+            ed.start('a.txt')
+            ed.wait_for('hello')
+            ed.keys('\x0b', delay=0.5)    # CTRL-k
+            ed.keys('\x19', delay=0.5)    # CTRL-y
+            ed.keys(CTRL_X, '\x13', delay=0.3)
+            ed.wait_for('File saved')
+            with open(ed.path('a.txt'), 'rb') as f:
+                out = f.read()
+            ed.quit()
+        assert out == expected, (scripts, out)
+
+
 def control_characters(binary, repo):
     """Control characters in a file are drawn as pictures: they don't reach
     the terminal, which would obey them."""
@@ -3469,6 +3639,11 @@ TESTS = [
     ('save-keeps-bytes', save_keeps_bytes),
     ('tab-columns', tab_columns),
     ('tab-indentation', tab_indentation),
+    ('smart-delimiters', smart_delimiters),
+    ('bracketed-paste', bracketed_paste),
+    ('bracketed-paste-views', bracketed_paste_views),
+    ('daemon-paste', daemon_paste),
+    ('clipboard-without-tool', clipboard_without_tool),
     ('control-characters', control_characters),
     ('word-backward', word_backward),
     ('lisp-errors-reported', lisp_errors_reported),

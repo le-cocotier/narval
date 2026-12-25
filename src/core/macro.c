@@ -21,16 +21,21 @@ extern EditorConfig E;
 // A macro longer than this is almost certainly a recording left running.
 #define MACRO_MAX_KEYS 100000
 
-static Utf8Char *s_keys = NULL; // the last complete macro
+typedef struct {
+  Utf8Char key;
+  char pasted; // replayed as a paste again
+} MacroKey;
+
+static MacroKey *s_keys = NULL; // the last complete macro
 static int s_count = 0;
 
-static Utf8Char *s_recording = NULL; // the one being recorded
+static MacroKey *s_recording = NULL; // the one being recorded
 static int s_rec_count = 0;
 static int s_rec_cap = 0;
 static int s_is_recording = 0;
 static int s_sequence_start = 0; // s_rec_count when the current key sequence began
 
-static const Utf8Char *s_replay = NULL; // keys being replayed, and how far
+static const MacroKey *s_replay = NULL; // keys being replayed, and how far
 static int s_replay_len = 0;
 static int s_replay_pos = 0;
 static int s_replaying = 0;
@@ -81,8 +86,8 @@ void macroNoteKeySequenceStart(void) {
     s_sequence_start = s_rec_count;
 }
 
-void macroRecordKey(const Utf8Char *key) {
-  Utf8Char *grown;
+void macroRecordKey(const Utf8Char *key, const int pasted) {
+  MacroKey *grown;
   int cap;
   if (!s_is_recording || !key || key->character[0] == 0)
     return;
@@ -93,22 +98,30 @@ void macroRecordKey(const Utf8Char *key) {
   }
   if (s_rec_count >= s_rec_cap) {
     cap = s_rec_cap ? s_rec_cap * 2 : 64;
-    grown = grealloc(s_recording, (size_t)cap * sizeof(Utf8Char));
+    grown = grealloc(s_recording, (size_t)cap * sizeof(MacroKey));
     if (!grown)
       return;
     s_recording = grown;
     s_rec_cap = cap;
   }
-  s_recording[s_rec_count++] = *key;
+  s_recording[s_rec_count].key = *key;
+  s_recording[s_rec_count++].pasted = (char)pasted;
 }
 
-Utf8Char *macroNextReplayedKey(void) {
+int macroNextKeyIsPasted(void) {
+  return s_replaying && s_replay_pos < s_replay_len &&
+         s_replay[s_replay_pos].pasted;
+}
+
+Utf8Char *macroNextReplayedKey(int *pasted) {
   Utf8Char *key;
   if (!s_replaying || s_replay_pos >= s_replay_len)
     return NULL;
   key = gcalloc(1, sizeof(Utf8Char));
-  if (key)
-    *key = s_replay[s_replay_pos++];
+  if (key) {
+    *pasted = s_replay[s_replay_pos].pasted;
+    *key = s_replay[s_replay_pos++].key;
+  }
   return key;
 }
 

@@ -19,6 +19,116 @@
 
 extern EditorConfig E;
 
+// How long a paste may stall before it is taken to be over, should the
+// terminal never say so.
+#define PASTE_WAIT_MS 3000
+
+static int s_paste_started; // ESC [ 200 ~ was just read
+static int s_in_paste;      // inside a paste: its end hasn't been read
+static int s_was_pasted;    // the key returned last was pasted
+static char s_held[8];      // bytes read ahead, to look for the paste's end
+static int s_held_len;
+static int s_held_pos;
+
+/**
+ * @brief Reads one byte of a paste: what was read ahead first.
+ * @return 1, or 0 when nothing came in time.
+ */
+static int pasteByte(char *byte)
+{
+    if (s_held_pos < s_held_len)
+    {
+        *byte = s_held[s_held_pos++];
+        return 1;
+    }
+    return screenReadKeys(byte, 1, PASTE_WAIT_MS) == 1;
+}
+
+/**
+ * @brief Puts `n` bytes back, ahead of any still held.
+ */
+static void unreadPasteBytes(const char *bytes, const int n)
+{
+    const int rest = s_held_len - s_held_pos;
+
+    memmove(s_held + n, s_held + s_held_pos, (size_t) rest);
+    memcpy(s_held, bytes, (size_t) n);
+    s_held_len = n + rest;
+    s_held_pos = 0;
+}
+
+/**
+ * @brief Reads past ESC [ 201 ~ if it comes next.
+ * @return 1 when the paste is over, 0 when more of it follows (nothing is
+ * consumed then).
+ */
+static int pasteEndFollows(void)
+{
+    static const char end[] = "\x1b[201~";
+    char got[6];
+    int n = 0;
+
+    while (n < 6)
+    {
+        if (!pasteByte(&got[n]))
+        {
+            if (n == 0)
+                return 1; // stalled
+            break;
+        }
+        n++;
+        if (got[n - 1] != end[n - 1])
+            break;
+    }
+    if (n == 6 && memcmp(got, end, 6) == 0)
+        return 1;
+    unreadPasteBytes(got, n);
+    return 0;
+}
+
+/**
+ * @brief Reads the next pasted character into `key`, as it is: nothing in
+ * a paste is a key sequence.
+ */
+static void readPastedChar(Utf8Char *key)
+{
+    char byte;
+    int length;
+    int i;
+
+    memset(key, 0, sizeof(*key));
+    if (!pasteByte(&byte))
+    {
+        s_in_paste = 0; // stalled, or the window is gone
+        return;
+    }
+    key->character[0] = (unsigned char) byte;
+    length = key->character[0] < 0xC0 ? 1 : key->character[0] < 0xE0 ? 2 :
+             key->character[0] < 0xF0 ? 3 : 4;
+    for (i = 1; i < length && pasteByte(&byte); i++)
+    {
+        if (((unsigned char) byte & 0xC0) != 0x80)
+        {
+            unreadPasteBytes(&byte, 1); // not UTF-8: leave it its own turn
+            break;
+        }
+        key->character[i] = (unsigned char) byte;
+    }
+    key->length = (char) i;
+    s_in_paste = !pasteEndFollows();
+    s_was_pasted = 1;
+}
+
+int keyReaderWasPasted(void)
+{
+    return s_was_pasted;
+}
+
+int keyReaderPasteContinues(void)
+{
+    return s_in_paste;
+}
+
 /**
  * @brief Reads `n` key bytes, waiting up to 100ms for each — the timing
  * raw mode's VTIME=1 gave read(): enough for the rest of an escape
@@ -331,6 +441,11 @@ static void readEscapeSequence(Utf8Char *key, const char intro)
             keyFromCodepoint(key, params[2], mods);
         else if (final == 'u')
             keyFromCodepoint(key, params[0], mods);
+        else if (final == '~' && params[0] == 200)
+        {
+            s_paste_started = 1;
+            keyMake(key, 0, UNKNOWN_KEY);
+        }
         else if (final == '~' || final == '^' || final == '$' || final == '@')
         {
             // rxvt marks Ctrl with ^, Shift with $, both with @.
@@ -385,6 +500,13 @@ Utf8Char* readUtf8Char(void) {
     Utf8Char* new_char = gcalloc(1, sizeof(Utf8Char));
     char seq0;
     char m1;
+
+    s_was_pasted = 0;
+    if (s_in_paste)
+    {
+        readPastedChar(new_char);
+        return new_char;
+    }
     readKeyBytes(&new_char->character[0], 1);
 
     if (new_char->character[0]) {
@@ -399,7 +521,18 @@ Utf8Char* readUtf8Char(void) {
             return new_char; // lone ESC, nothing followed in time
 
         if (seq0 == '[' || seq0 == 'O')
+        {
             readEscapeSequence(new_char, seq0);
+            if (s_paste_started)
+            {
+                s_paste_started = 0;
+                s_in_paste = 1;
+                if (pasteEndFollows())
+                    s_in_paste = 0; // an empty paste stays no key
+                else
+                    readPastedChar(new_char);
+            }
+        }
         else if (seq0 == '\x1b')
         {
             // ESC ESC [ C  /  ESC ESC O C — a whole sequence behind a

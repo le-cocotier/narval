@@ -34,6 +34,9 @@ void terminalRestore(void);
 void enableRawMode();
 
 Utf8Char* editorReadKey();
+// 1 when that key was pasted, and when more of the same paste follows it.
+int editorKeyWasPasted(void);
+int editorPasteContinues(void);
 
 int getWindowSize(int *rows, int *cols);
 

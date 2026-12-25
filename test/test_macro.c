@@ -23,7 +23,7 @@ static void type(const char *s) {
   Utf8Char k = key(s);
   E.prefix_state = 0;
   macroNoteKeySequenceStart();
-  macroRecordKey(&k);
+  macroRecordKey(&k, 0);
 }
 
 // The keys of the stopping command: CTRL-x, then ")" under the prefix.
@@ -32,10 +32,10 @@ static void typeStop(void) {
   Utf8Char paren = key(")");
   E.prefix_state = 0;
   macroNoteKeySequenceStart();
-  macroRecordKey(&ctrl_x);
+  macroRecordKey(&ctrl_x, 0);
   E.prefix_state = 1;
   macroNoteKeySequenceStart(); // inside the sequence: doesn't move the mark
-  macroRecordKey(&paren);
+  macroRecordKey(&paren, 0);
   E.prefix_state = 0;
   macroStopRecording();
 }
@@ -80,9 +80,10 @@ static void testEmptyKeepsPrevious(void) {
 static void testMisuse(void) {
   Utf8Char k = key("q");
   Utf8Char none;
+  int pasted;
 
   // Keys aren't recorded while not recording.
-  macroRecordKey(&k);
+  macroRecordKey(&k, 0);
   macroStopRecording();
   CHECK(statusContains("Not defining a macro"));
 
@@ -94,15 +95,16 @@ static void testMisuse(void) {
   CHECK(statusContains("Can't run a macro while defining one"));
   // NULL and empty keys are ignored.
   memset(&none, 0, sizeof(none));
-  macroRecordKey(NULL);
-  macroRecordKey(&none);
+  macroRecordKey(NULL, 0);
+  macroRecordKey(&none, 0);
   type("x");
   type("y");
   typeStop();
   CHECK(statusContains("Macro defined (2 keys)"));
 
   // Nothing to hand out unless a macro is being replayed.
-  CHECK(macroNextReplayedKey() == NULL);
+  CHECK(macroNextReplayedKey(&pasted) == NULL);
+  CHECK(!macroNextKeyIsPasted());
 }
 
 static void testRunWithoutMacro(void) {

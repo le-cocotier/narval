@@ -50,6 +50,7 @@
 #include "base/galloc.h"
 #include "core/init.h"
 #include "core/input.h"
+#include "core/key_reader.h"
 #include "core/lisp_gc.h"
 #include "os/os.h"
 #include "core/output.h"
@@ -694,7 +695,9 @@ static void serveOtherWindows(DaemonClient *waiting) {
 /**
  * @brief Key bytes for the current window, waiting up to `timeout_ms` for
  * the client to send some. A window that has gone (or no window at all)
- * reads ESC, so a prompt open on it ends instead of waiting forever.
+ * reads ESC, so a prompt open on it ends instead of waiting forever. In the
+ * middle of a paste it reads nothing instead: ESCs would be taken for more
+ * of the paste, without end.
  */
 static long daemonReadKeys(void *buf, const size_t n, const int timeout_ms) {
   DaemonClient *c = s_current;
@@ -731,6 +734,8 @@ static long daemonReadKeys(void *buf, const size_t n, const int timeout_ms) {
     return (long)avail;
   }
   if (!c || c->gone) {
+    if (keyReaderPasteContinues())
+      return 0;
     ((unsigned char *)buf)[0] = ESCAPE;
     return 1;
   }

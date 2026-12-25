@@ -20,6 +20,7 @@ Then add the following line to your init file.
 | `open-parenthesis` | insert open and close parenthensis then put the cursor in between |
 | `open-brackets` | insert open and close brackets then put the cursor in between |
 | `open-curly-brackets` | insert open and close curly brackets then put the cursor in between |
+| `close-parenthesis`, `close-brackets`, `close-curly-brackets`, `close-chevrons` | step over the closing character when it is already under the cursor, so typing `)` after `(` gives `()`, not `())`; otherwise type it |
 | `open-single-quotes` | insert two single quotes then put the cursor in between (see Quotes) |
 | `open-double-quotes` | insert two double quotes then put the cursor in between (see Quotes) |
 
@@ -29,5 +30,5 @@ A quote key types a single quote after an escaping `\`, and steps over the same 
 
 ## Binding
 
-All functions are binded to the corresponding key.
+All functions are binded to the corresponding key. The closing keys (`)`, `]`, `}`, `>`) only change what the key does when the same character is next to the cursor.
 

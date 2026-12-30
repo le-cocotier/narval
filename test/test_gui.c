@@ -130,6 +130,11 @@ static void testOptionKeys(void) {
   // Nothing is bound to ALT-( : its "{" on a French Mac, either key.
   pushKey(SDL_SCANCODE_5, '(', SDL_KMOD_LALT, "{");
   pushKey(SDL_SCANCODE_5, '(', SDL_KMOD_RALT, "{");
+  // Option+Shift: "[" on the key marked ( and 5, "|" on L, either key.
+  pushKey(SDL_SCANCODE_5, '(', SDL_KMOD_LALT | SDL_KMOD_LSHIFT, "[");
+  pushKey(SDL_SCANCODE_5, '(', SDL_KMOD_RALT | SDL_KMOD_RSHIFT, "[");
+  pushKey(SDL_SCANCODE_L, SDLK_L, SDL_KMOD_LALT | SDL_KMOD_LSHIFT, "|");
+  pushKey(SDL_SCANCODE_L, SDLK_L, SDL_KMOD_RALT | SDL_KMOD_RSHIFT, "|");
   // Ctrl+Option is always a key.
   pushKey(SDL_SCANCODE_Q, SDLK_Q, SDL_KMOD_RALT | SDL_KMOD_LCTRL, "@");
   // A key with no text is still ALT-ARROW-LEFT.
@@ -139,6 +144,10 @@ static void testOptionKeys(void) {
   CHECK_NEXT_KEY("ALT-x");
   CHECK_NEXT_KEY("{");
   CHECK_NEXT_KEY("{");
+  CHECK_NEXT_KEY("[");
+  CHECK_NEXT_KEY("[");
+  CHECK_NEXT_KEY("|");
+  CHECK_NEXT_KEY("|");
   CHECK_NEXT_KEY("CTRL-ALT-q");
   CHECK_NEXT_KEY("ALT-ARROW-LEFT");
 

@@ -247,9 +247,10 @@ Windows 11 the title bar takes the theme's background.
 
 Every key narval can name reaches it in the window, with any mix of Ctrl, Alt and Shift, even
 the ones most terminals can't send: `CTRL-1`, `CTRL-.`, `CTRL-SHIFT-a`, `CTRL-ALT-i` (not
-`ALT-TAB`), `ALT-[`, `ALT-ENTER`, `SHIFT-SPACE` (`test/test_gui.c` presses all of them). The left
-Alt (Option) key is Alt/Meta (`ALT-x` is M-x) and the right one types characters (AltGr, Option+e
-on a Mac). Cmd+V (Super+V) pastes the clipboard as it is, as a paste in a
+`ALT-TAB`), `ALT-[`, `ALT-ENTER`, `SHIFT-SPACE` (`test/test_gui.c` presses all of them). On a Mac
+both Option keys are Alt/Meta (`ALT-x` is M-x); one nothing is bound to types its character
+(Option+( is `{` on a French layout, Option+e starts an é). Elsewhere the left Alt is Alt/Meta and
+the right one types characters (AltGr). Cmd+V (Super+V) pastes the clipboard as it is, as a paste in a
 terminal does: nothing is indented or closed on the way, and one undo removes it. And
 Cmd+Q or the close button do what `CTRL-x CTRL-c` does, unsaved-changes warning included. The
 mouse wheel and clicks work as in a terminal with `MOUSE` on (drag to select, double-click a word,

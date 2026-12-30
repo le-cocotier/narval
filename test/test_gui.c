@@ -108,11 +108,64 @@ static void checkNextKey(const int line, const char *name) {
 }
 #define CHECK_NEXT_KEY(name) checkNextKey(__LINE__, name)
 
+// A Mac's two Option keys: both are Meta, and one nothing is bound to
+// types its character.
+static void testOptionKeys(void) {
+  int ready[1];
+  OsStream *keys[1] = {NULL};
+  struct keyBind_t bind = {.key_sequence = "ALT-x"};
+  struct prefix_t prefixes[2] = {{.prefix_name = "no-prefix", .prefix_id = 0},
+                                 {.prefix_name = "*", .prefix_id = 1}};
+
+  // ALT-x is bound; ALT-( is not.
+  E.prefix = prefixes;
+  E.number_of_prefix = 1;
+  E.key_binds = &bind;
+  E.number_of_keybinds = 1;
+  guiSetOptionIsMeta(1);
+
+  // The right Option key too is ALT-x, not the "≈" it types.
+  pushKey(SDL_SCANCODE_X, SDLK_X, SDL_KMOD_RALT, "\xe2\x89\x88");
+  pushKey(SDL_SCANCODE_X, SDLK_X, SDL_KMOD_LALT, "\xe2\x89\x88");
+  // Nothing is bound to ALT-( : its "{" on a French Mac, either key.
+  pushKey(SDL_SCANCODE_5, '(', SDL_KMOD_LALT, "{");
+  pushKey(SDL_SCANCODE_5, '(', SDL_KMOD_RALT, "{");
+  // Option+Shift: "[" on the key marked ( and 5, "|" on L, either key.
+  pushKey(SDL_SCANCODE_5, '(', SDL_KMOD_LALT | SDL_KMOD_LSHIFT, "[");
+  pushKey(SDL_SCANCODE_5, '(', SDL_KMOD_RALT | SDL_KMOD_RSHIFT, "[");
+  pushKey(SDL_SCANCODE_L, SDLK_L, SDL_KMOD_LALT | SDL_KMOD_LSHIFT, "|");
+  pushKey(SDL_SCANCODE_L, SDLK_L, SDL_KMOD_RALT | SDL_KMOD_RSHIFT, "|");
+  // Ctrl+Option is always a key.
+  pushKey(SDL_SCANCODE_Q, SDLK_Q, SDL_KMOD_RALT | SDL_KMOD_LCTRL, "@");
+  // A key with no text is still ALT-ARROW-LEFT.
+  pushKey(SDL_SCANCODE_LEFT, SDLK_LEFT, SDL_KMOD_RALT, NULL);
+  CHECK_INT(screenWait(keys, 1, 50, ready), 1);
+  CHECK_NEXT_KEY("ALT-x");
+  CHECK_NEXT_KEY("ALT-x");
+  CHECK_NEXT_KEY("{");
+  CHECK_NEXT_KEY("{");
+  CHECK_NEXT_KEY("[");
+  CHECK_NEXT_KEY("[");
+  CHECK_NEXT_KEY("|");
+  CHECK_NEXT_KEY("|");
+  CHECK_NEXT_KEY("CTRL-ALT-q");
+  CHECK_NEXT_KEY("ALT-ARROW-LEFT");
+
+  E.prefix = NULL;
+  E.number_of_prefix = 0;
+  E.key_binds = NULL;
+  E.number_of_keybinds = 0;
+  guiSetOptionIsMeta(0);
+}
+
 static void testEvents(void) {
   Uint64 start;
   SDL_Event close_ev;
   int ready[1];
   OsStream *keys[1] = {NULL};
+
+  // Where only the left Alt is Meta (not a Mac's Option keys).
+  guiSetOptionIsMeta(0);
 
   // The "≈" Option+x types on a Mac isn't typed: it is ALT-x.
   pushKey(SDL_SCANCODE_X, SDLK_X, SDL_KMOD_LALT, "\xe2\x89\x88");
@@ -456,6 +509,7 @@ int main(const int argc, char **argv) {
     return 1;
   }
   testEvents();
+  testOptionKeys();
   testEveryKey();
   testDrawing();
   testCellGlyphs();

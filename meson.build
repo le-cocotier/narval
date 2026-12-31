@@ -1,5 +1,5 @@
 project('narval', 'c',
-  version : '4.3.2',
+  version : '4.3.3',
   default_options : [
     'c_std=c99'
   ]

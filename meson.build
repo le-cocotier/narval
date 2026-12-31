@@ -284,7 +284,9 @@ if gui_found
   if is_windows
     gui_os_deps += cc.find_library('dwmapi')
   elif host_machine.system() == 'darwin'
-    gui_os_deps += cc.find_library('objc')
+    # A link flag, not find_library(): the runtime only comes as a dylib, and
+    # -Dprefer_static (packaging/macos/build-packages.sh) would ask for a .a.
+    gui_os_deps += declare_dependency(link_args : '-lobjc')
   endif
   gui_os_lib = static_library('narval-os-window',
     'src/os/os_window.c',

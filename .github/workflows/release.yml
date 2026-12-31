@@ -1,14 +1,19 @@
 # GitHub release, for the mirror of this repository on GitHub.
 #
-# Pushing a tag that starts with "v" builds the same files as the Gitea
-# release (.gitea/workflows/release-windows.yml), with the same scripts,
-# and attaches them to a GitHub release for that tag:
+# Pushing a tag that starts with "v" builds the files of the Gitea release
+# (.gitea/workflows/release-windows.yml), with the same scripts, plus the
+# macOS ones, and attaches them to a GitHub release for that tag:
 #   narval-<tag>-windows-x64.zip     packaging/windows/build-zip.sh
 #   narval-<version>.tar.gz          packaging/source-tarball.sh
 #   narval_<version>_amd64.deb       packaging/linux/build-packages.sh
 #   narval-<version>-1.x86_64.rpm    packaging/linux/build-packages.sh
 #   narval_<version>_arm64.deb       packaging/linux/build-packages.sh (cross-compiled)
 #   narval-<version>-1.aarch64.rpm   packaging/linux/build-packages.sh (cross-compiled)
+#   Narval-<version>-macos-universal.dmg     packaging/macos/build-packages.sh
+#   narval-<version>-macos-universal.tar.gz  packaging/macos/build-packages.sh
+#
+# The macOS files need a Mac: they are built by a second job and added to the
+# release, so a failure there leaves the Windows and Linux files published.
 #
 # The ARM packages are cross-compiled on the x86_64 runner with
 # gcc-aarch64-linux-gnu, as in the Gitea workflow, so no ARM runner is needed.
@@ -64,5 +69,31 @@ jobs:
           else
             gh release create "$GITHUB_REF_NAME" dist/*.zip dist/*.tar.gz dist/*.deb dist/*.rpm \
               --title "Narval $GITHUB_REF_NAME" --verify-tag \
-              --notes "Windows: download the zip, unzip it and run install.ps1 (it installs narval and narval-gui, the window app). Linux: the .deb or .rpm below, x86_64 or ARM (the terminal narval; narval-gui builds from source). macOS: build from source (see the README)."
+              --notes "Windows: download the zip, unzip it and run install.ps1 (it installs narval and narval-gui, the window app). Linux: the .deb or .rpm below, x86_64 or ARM (the terminal narval; narval-gui builds from source). macOS 11 or later (Apple Silicon and Intel): Narval-...-macos-universal.dmg holds the window app, narval-...-macos-universal.tar.gz the terminal narval. They are not notarized by Apple: after the first, blocked, launch of the app, allow it in System Settings > Privacy & Security > Open Anyway."
           fi
+
+  macos:
+    needs: release
+    # Pinned, so a new default image doesn't change what a release is built
+    # with. The files run on macOS 11 and later whatever the runner is.
+    runs-on: macos-15
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Install dependencies
+        # Only what the runner image lacks: it ships some of these already,
+        # and brew install can refuse a formula it got from elsewhere.
+        run: |
+          for tool in meson ninja cmake pkg-config; do
+            command -v "$tool" >/dev/null || brew install "$tool"
+          done
+
+      - name: Build the .dmg and the terminal tarball
+        run: packaging/macos/build-packages.sh "$GITHUB_REF_NAME" dist
+
+      - name: Add them to the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release upload "$GITHUB_REF_NAME" dist/*.dmg dist/*.tar.gz --clobber

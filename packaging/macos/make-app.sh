@@ -4,9 +4,13 @@
 #
 # Usage: packaging/macos/make-app.sh BUILD/narval-gui DEST/Narval.app [VERSION]
 #
-# The app holds the binary, the icon and Info.plist. It uses the SDL3 and
-# SDL3_ttf libraries the binary was linked with (Homebrew's), and ~/.narval
-# for its config, packages and fonts, like the terminal narval.
+# The app holds the binary, the icon and Info.plist. It uses the libraries
+# the binary was linked with (install.sh: Homebrew's SDL3 and SDL3_ttf), and
+# ~/.narval for its config, packages and fonts, like the terminal narval.
+#
+# APP_DATA=<a meson install's share/narval> makes an app to hand to someone
+# else (packaging/macos/build-packages.sh): the default config, packages and
+# assets go in its Resources, so it needs no narval installed beside it.
 set -eu
 
 bin="$1"
@@ -24,11 +28,18 @@ rm -rf "$tmp"
 mkdir -p "$tmp/Contents/MacOS" "$tmp/Contents/Resources"
 cp "$bin" "$tmp/Contents/MacOS/narval-gui"
 cp "$root/assets/icons/narval.icns" "$tmp/Contents/Resources/narval.icns"
+if [ -n "${APP_DATA:-}" ]; then
+    cp -R "$APP_DATA/config" "$APP_DATA/packages" "$APP_DATA/assets" "$tmp/Contents/Resources/"
+fi
 sed "s/@VERSION@/$version/g" "$here/Info.plist" > "$tmp/Contents/Info.plist"
 printf 'APPL????' > "$tmp/Contents/PkgInfo"
 # Signed for this machine only (ad hoc): Apple Silicon runs nothing
 # unsigned, and copying the binary dropped the linker's signature.
-if command -v codesign >/dev/null 2>&1; then
+if [ -n "${APP_DATA:-}" ]; then
+    # A release: a bad signature must stop the build.
+    codesign --force --deep --sign - "$tmp"
+    codesign --verify --deep --strict "$tmp"
+elif command -v codesign >/dev/null 2>&1; then
     codesign --force --deep --sign - "$tmp" >/dev/null 2>&1 || true
 fi
 rm -rf "$app"
@@ -36,5 +47,6 @@ mv "$tmp" "$app"
 # Tell Launch Services (Spotlight, Open With) about it now rather than on
 # its next scan.
 lsregister=/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister
-[ -x "$lsregister" ] && "$lsregister" -f "$app" >/dev/null 2>&1 || true
+# Not for a release being packaged: it isn't installed here.
+[ -z "${APP_DATA:-}" ] && [ -x "$lsregister" ] && "$lsregister" -f "$app" >/dev/null 2>&1 || true
 echo "$app"

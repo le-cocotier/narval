@@ -1,5 +1,8 @@
-# Release packages: the Windows zip (windows-package) and the Linux
-# packages and source tarball (linux-packages, at the end).
+# Release packages: the Windows zip (windows-package), the Linux packages and
+# source tarball (linux-packages) and the macOS app and terminal tarball
+# (macos-packages, at the end). All three run on the Mac runner
+# "giorgio-mac" (packaging/README.md): the macOS files natively, the others
+# in a Linux container (packaging/container/run.sh).
 #
 #
 # Pushing a tag that starts with "v" (git tag v3.3 && git push origin v3.3)
@@ -25,33 +28,36 @@
 
 name: Release packages
 
+# Pushing a ci/ branch is a dry run: the same three jobs build everything, as
+# version 0.0.0.dryrun, and publish no release and no package.
 on:
   push:
     tags:
       - 'v*'
+    branches:
+      - 'ci/**'
+
+env:
+  RELEASE_TAG: ${{ startsWith(github.ref, 'refs/tags/') && github.ref_name || 'v0.0.0.dryrun' }}
 
 jobs:
   windows-package:
-    runs-on: giorgio-runner
+    runs-on: giorgio-mac
 
     steps:
       - name: Checkout code
         uses: actions/checkout@v4
-
-      - name: Install dependencies
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y meson ninja-build mingw-w64 pkg-config zip curl jq
 
       - name: Check the OS boundary
         run: tools/check_os_boundary.sh .
 
       - name: Build the zip
         run: |
-          packaging/windows/build-zip.sh "${{ github.ref_name }}" dist
-          echo "PKG=narval-${{ github.ref_name }}-windows-x64" >> "$GITHUB_ENV"
+          packaging/container/run.sh packaging/windows/build-zip.sh "$RELEASE_TAG" dist
+          echo "PKG=narval-$RELEASE_TAG-windows-x64" >> "$GITHUB_ENV"
 
       - name: Publish the release
+        if: startsWith(github.ref, 'refs/tags/')
         shell: bash
         env:
           TOKEN: ${{ secrets.RELEASE_TOKEN || secrets.GITEA_TOKEN }}
@@ -85,6 +91,7 @@ jobs:
             | jq -er '"Published: " + .browser_download_url'
 
       - name: Publish to Gitea Packages
+        if: startsWith(github.ref, 'refs/tags/')
         shell: bash
         env:
           TOKEN: ${{ secrets.PACKAGE_TOKEN || secrets.GITEA_TOKEN }}
@@ -110,25 +117,16 @@ jobs:
           curl -sS -o /dev/null -X POST -H "Authorization: token $TOKEN" \
             "$SERVER/api/v1/packages/$OWNER/generic/narval/-/link/$REPO" || true
 
-      # The zip is already on the release; a failure to keep a second copy
-      # here must not turn the job red and keep linux-packages from running.
-      - name: Keep the zip as a build artifact too
-        continue-on-error: true
-        uses: actions/upload-artifact@v3
-        with:
-          name: narval-windows-x64
-          path: dist/*.zip
-
   # Linux packages and the source tarball, attached to the same release
   # once the Windows job has created it:
   #   narval-<version>.tar.gz          the source tarball
   #   narval_<version>_{amd64,arm64}.deb
   #   narval-<version>-1.{x86_64,aarch64}.rpm
-  # Both architectures, whatever the runner is: the other one is
-  # cross-compiled.
+  # Both architectures, whatever the Mac is: the container cross-compiles the
+  # other one.
   # Attaching uses the same token as above (RELEASE_TOKEN, else GITEA_TOKEN).
   linux-packages:
-    runs-on: giorgio-runner
+    runs-on: giorgio-mac
     needs: windows-package
     # Even when a late step of the Windows job failed, the release exists
     # by then (it is created before the zip is attached): attach the Linux
@@ -139,26 +137,17 @@ jobs:
       - name: Checkout code
         uses: actions/checkout@v4
 
-      - name: Install dependencies
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y meson ninja-build gcc rpm curl jq
-          # The cross-compiler for the architecture the runner isn't.
-          case "$(dpkg --print-architecture)" in
-            arm64) sudo apt-get install -y gcc-x86-64-linux-gnu ;;
-            *)     sudo apt-get install -y gcc-aarch64-linux-gnu ;;
-          esac
-
       - name: Build the source tarball, .deb and .rpm
         run: |
-          VERSION="${GITHUB_REF_NAME#v}"
+          VERSION="${RELEASE_TAG#v}"
           mkdir -p dist
           packaging/source-tarball.sh "$VERSION" dist
-          packaging/linux/build-packages.sh "$VERSION" dist amd64
-          packaging/linux/build-packages.sh "$VERSION" dist arm64
+          packaging/container/run.sh packaging/linux/build-packages.sh "$VERSION" dist amd64
+          packaging/container/run.sh packaging/linux/build-packages.sh "$VERSION" dist arm64
           echo "VERSION=$VERSION" >> "$GITHUB_ENV"
 
       - name: Attach them to the release
+        if: startsWith(github.ref, 'refs/tags/')
         shell: bash
         env:
           TOKEN: ${{ secrets.RELEASE_TOKEN || secrets.GITEA_TOKEN }}
@@ -169,6 +158,48 @@ jobs:
           api() { curl -sS --fail-with-body -H "Authorization: token $TOKEN" "$@"; }
           ID=$(api "$API/releases/tags/$TAG" | jq -er '.id')
           for FILE in dist/*.tar.gz dist/*.deb dist/*.rpm; do
+            NAME=$(basename "$FILE")
+            for OLD in $(api "$API/releases/$ID/assets" | jq -r --arg n "$NAME" '.[] | select(.name == $n) | .id'); do
+              api -X DELETE "$API/releases/$ID/assets/$OLD"
+            done
+            api -X POST -F "attachment=@$FILE" "$API/releases/$ID/assets?name=$NAME" \
+              | jq -er '"Published: " + .browser_download_url'
+          done
+
+  # The macOS files, attached to the same release:
+  #   Narval-<version>-macos-universal.dmg
+  #   narval-<version>-macos-universal.tar.gz
+  macos-packages:
+    runs-on: giorgio-mac
+    needs: linux-packages
+    if: ${{ !cancelled() }}
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      # The runner is someone's Mac: install only what it lacks.
+      - name: Install dependencies
+        run: |
+          for tool in meson ninja cmake pkg-config jq; do
+            command -v "$tool" >/dev/null || brew install "$tool"
+          done
+
+      - name: Build the .dmg and the terminal tarball
+        run: packaging/macos/build-packages.sh "$RELEASE_TAG" dist
+
+      - name: Attach them to the release
+        if: startsWith(github.ref, 'refs/tags/')
+        shell: bash
+        env:
+          TOKEN: ${{ secrets.RELEASE_TOKEN || secrets.GITEA_TOKEN }}
+          API: ${{ github.server_url }}/api/v1/repos/${{ github.repository }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          api() { curl -sS --fail-with-body -H "Authorization: token $TOKEN" "$@"; }
+          ID=$(api "$API/releases/tags/$TAG" | jq -er '.id')
+          for FILE in dist/*.dmg dist/*.tar.gz; do
             NAME=$(basename "$FILE")
             for OLD in $(api "$API/releases/$ID/assets" | jq -r --arg n "$NAME" '.[] | select(.name == $n) | .id'); do
               api -X DELETE "$API/releases/$ID/assets/$OLD"

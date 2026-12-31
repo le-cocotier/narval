@@ -47,8 +47,9 @@ const char *utilNarvalDir(void);
 // Where an installed narval's own files are (config/, packages/, assets/
 // as shipped): $NARVAL_DATA_DIR when set, else <prefix>/share/narval next
 // to the real executable's bin/ (Homebrew, .deb, .rpm, AUR), else the
-// executable's own folder (the Windows zip, winget). NULL when none of
-// them holds a config/init.lisp, as in a build directory.
+// executable's own folder (the Windows zip, winget), else ../Resources
+// (Narval.app). NULL when none of them holds a config/init.lisp, as in a
+// build directory.
 const char *utilDataDir(void);
 
 #endif

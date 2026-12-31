@@ -253,7 +253,7 @@ both Option keys are Alt/Meta (`ALT-x` is M-x); one nothing is bound to types it
 the right one types characters (AltGr).
 
 Command on a Mac (the Windows key, Super on Linux) is a modifier of its own, `SUPER-` in
-`init.lisp` (`CMD-` and `WIN-` mean the same): `(map-key "CMD-s" editor-save "no-prefix")`.
+`init.lisp`: `(map-key "SUPER-s" editor-save "no-prefix")`. No `SUPER-` key is bound by default.
 Unbound, Cmd+V pastes the clipboard as it is, as a paste in a terminal does (nothing is indented or
 closed on the way, and one undo removes it); Cmd+Q, Cmd+W (Mac) and the close button do what
 `CTRL-x CTRL-c` does, unsaved-changes warning included; the other combinations do nothing. The

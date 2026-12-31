@@ -61,9 +61,9 @@
 ;; and ALT-b as ALT-ARROW-RIGHT/LEFT. describe-key (CTRL-x h k) shows
 ;; what a key is called.
 ;;
-;; SUPER- is Command on a Mac, the Windows key, Super on Linux; CMD-,
-;; COMMAND-, WIN- and WINDOWS- mean the same: (map-key "CMD-s" editor-save
-;; "no-prefix"). In narval-gui, unbound, Cmd+V pastes, Cmd+Q and Cmd+W
+;; SUPER- is Command on a Mac, the Windows key, Super on Linux:
+;; (map-key "SUPER-s" editor-save "no-prefix"). No SUPER- key is bound
+;; by default. In narval-gui, unbound, Cmd+V pastes, Cmd+Q and Cmd+W
 ;; (Mac) quit, and the others do nothing. The system keeps some for itself
 ;; (Cmd+Tab, Cmd+Space, most Win+ shortcuts), and Cmd+H, Cmd+Option+H,
 ;; Cmd+M and Ctrl+Cmd+F still hide, minimize or go full screen, so don't

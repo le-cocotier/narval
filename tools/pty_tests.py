@@ -927,11 +927,11 @@ def modified_keys(binary, repo):
 
 def super_keys(binary, repo):
     """Cmd / the Windows key, from a terminal that sends it (kitty's CSI u),
-    binds as SUPER-, CMD- or WIN-; unbound, it types nothing."""
+    binds as SUPER-; unbound, it types nothing."""
     with Narval(binary, repo) as ed:
         with open(ed.path('.narval/packages/personal-config/init.lisp'), 'a') as f:
-            f.write('\n(map-key "CMD-s" \'(editor-insert-char "A") "no-prefix")'
-                    '\n(map-key "WIN-ARROW-LEFT" \'(editor-insert-char "B") "no-prefix")'
+            f.write('\n(map-key "SUPER-s" \'(editor-insert-char "A") "no-prefix")'
+                    '\n(map-key "SUPER-ARROW-LEFT" \'(editor-insert-char "B") "no-prefix")'
                     '\n(map-key "SUPER-SHIFT-p" \'(editor-insert-char "C") "no-prefix")\n')
         with open(ed.path('k.txt'), 'w') as f:
             f.write('\n')

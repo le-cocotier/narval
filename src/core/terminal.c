@@ -353,8 +353,7 @@ static int modifierPrefix(const char *name, int *len)
         {"ALT-", KEY_MOD_ALT}, {"OPTION-", KEY_MOD_ALT}, {"OPT-", KEY_MOD_ALT},
         {"META-", KEY_MOD_ALT}, {"M-", KEY_MOD_ALT},
         {"SHIFT-", KEY_MOD_SHIFT}, {"S-", KEY_MOD_SHIFT},
-        {"SUPER-", KEY_MOD_SUPER}, {"CMD-", KEY_MOD_SUPER}, {"COMMAND-", KEY_MOD_SUPER},
-        {"WIN-", KEY_MOD_SUPER}, {"WINDOWS-", KEY_MOD_SUPER},
+        {"SUPER-", KEY_MOD_SUPER},
     };
     size_t i;
     size_t n;

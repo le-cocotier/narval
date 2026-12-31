@@ -262,15 +262,9 @@ static void testSuperKeys(void) {
         checkKey(__LINE__, bytes, (size_t)n, name);
     }
   }
-  // Names: Cmd-, Command-, Win-, Windows- and Super- are all Super.
-  keyCanonicalName("CMD-s", name, sizeof(name));
+  // Named SUPER-, in any order with the others.
+  keyCanonicalName("SUPER-s", name, sizeof(name));
   CHECK_STR(name, "SUPER-s");
-  keyCanonicalName("COMMAND-s", name, sizeof(name));
-  CHECK_STR(name, "SUPER-s");
-  keyCanonicalName("WIN-s", name, sizeof(name));
-  CHECK_STR(name, "SUPER-s");
-  keyCanonicalName("WINDOWS-ARROW-LEFT", name, sizeof(name));
-  CHECK_STR(name, "SUPER-ARROW-LEFT");
   keyCanonicalName("SUPER-CTRL-ALT-SHIFT-F5", name, sizeof(name));
   CHECK_STR(name, "CTRL-ALT-SHIFT-SUPER-F5");
   keyCanonicalName("SUPER-S", name, sizeof(name));

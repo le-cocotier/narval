@@ -192,6 +192,21 @@ int lspParseSymbols(const char *message_json, LspSymbol **out)
     return count;
 }
 
+// The symbols' columns, in the server's units, as character indexes: of
+// `buf`'s rows, or of each symbol's own file.
+static void lsp_symbol_columns(const LspClient *lsp, const struct buffer_t *buf,
+                               LspSymbol *symbols, const int count)
+{
+    int i;
+    for (i = 0; i < count; i++)
+    {
+        if (symbols[i].path)
+            symbols[i].col = lspFileColumn(lsp, symbols[i].path, symbols[i].line, symbols[i].col);
+        else if (buf)
+            symbols[i].col = lspBufferColumn(lsp, buf, symbols[i].line, symbols[i].col);
+    }
+}
+
 void lspFreeSymbols(LspSymbol *symbols, const int count)
 {
     int i;
@@ -230,13 +245,13 @@ static void lsp_on_workspace_symbol_response(LspClient *lsp, const char *result_
     char text[512];
     int n;
     int i;
-    (void) lsp;
     n = lspParseSymbols(result_json, &symbols);
     if (n <= 0)
     {
         editorSetStatusMessage(n < 0 ? "Symbol search failed" : "No symbols found");
         return;
     }
+    lsp_symbol_columns(lsp, NULL, symbols, n);
 
     locs = gcalloc((size_t) n, sizeof(SearchLocation));
     texts = gcalloc((size_t) n, sizeof(char *));
@@ -319,6 +334,7 @@ int lspRequestDocumentSymbols(LspClient *lsp, struct buffer_t *buf, LspSymbol **
     count = g_doc_symbols_count;
     g_doc_symbols = NULL;
     g_doc_symbols_count = -1;
+    lsp_symbol_columns(lsp, buf, *out, count);
 
     gfree(msg);
     cJSON_Delete(req);
@@ -444,6 +460,7 @@ static void lsp_on_decor_symbols_response(LspClient *lsp, const char *result_jso
     n = lspParseSymbols(result_json, &symbols);
     if (n < 0)
         return; // keep what we had
+    lsp_symbol_columns(lsp, buf, symbols, n);
     lspFreeSymbols(buf->lsp_symbols, buf->lsp_symbols_count);
     buf->lsp_symbols = symbols;
     buf->lsp_symbols_count = n;
@@ -543,11 +560,14 @@ static void lsp_on_inlay_hint_response(LspClient *lsp, const char *result_json)
     struct buffer_t *buf = lsp_decor_take(lsp, result_json, &first, &last);
     LspInlayHint *hints;
     int n;
+    int i;
     if (!buf)
         return;
     n = lspParseInlayHints(result_json, &hints);
     if (n < 0)
         return;
+    for (i = 0; i < n; i++)
+        hints[i].col = lspBufferColumn(lsp, buf, hints[i].line, hints[i].col);
     lspFreeInlayHints(buf->lsp_hints, buf->lsp_hints_count);
     buf->lsp_hints = hints;
     buf->lsp_hints_count = n;
@@ -780,7 +800,8 @@ static cJSON *lsp_request_sync(LspClient *lsp, const char *method, cJSON *params
     return result;
 }
 
-static cJSON *lsp_position_params(const char *uri, const int line, const int col)
+static cJSON *lsp_position_params(const LspClient *lsp, const struct buffer_t *buf,
+                                  const char *uri, const int line, const int col)
 {
     cJSON *params = cJSON_CreateObject();
     cJSON *textDoc = cJSON_CreateObject();
@@ -788,7 +809,7 @@ static cJSON *lsp_position_params(const char *uri, const int line, const int col
     cJSON_AddStringToObject(textDoc, "uri", uri);
     cJSON_AddItemToObject(params, "textDocument", textDoc);
     cJSON_AddNumberToObject(position, "line", line);
-    cJSON_AddNumberToObject(position, "character", col);
+    cJSON_AddNumberToObject(position, "character", lspServerColumn(lsp, buf, line, col));
     cJSON_AddItemToObject(params, "position", position);
     return params;
 }
@@ -806,7 +827,7 @@ static char *lsp_hover_text_sync(LspClient *lsp, struct buffer_t *buf, const int
     char *out;
     if (!lspBufferUri(buf, uri, sizeof(uri)))
         return NULL;
-    result = lsp_request_sync(lsp, "textDocument/hover", lsp_position_params(uri, line, col), 1500);
+    result = lsp_request_sync(lsp, "textDocument/hover", lsp_position_params(lsp, buf, uri, line, col), 1500);
     text = result ? lsp_hover_contents_text(cJSON_GetObjectItem(result, "contents")) : NULL;
     out = (text && text[0]) ? utilStrdup(text) : NULL;
     cJSON_Delete(result);
@@ -1136,7 +1157,7 @@ static void lsp_collect_callers(LspClient *lsp, const cJSON *item, const int dep
         snprintf(label, sizeof(label), "%*s<- %s  %s:%d%s", depth * 3 + 1, "",
                  name->valuestring, lsp_basename(path), line + 1,
                  recursive ? "  (recursive)" : "");
-        lsp_call_push(tree, label, path, line, col);
+        lsp_call_push(tree, label, path, line, lspFileColumn(lsp, path, line, col));
         if (!recursive && depth + 1 < max_depth)
         {
             ancestors[depth + 1] = name->valuestring;
@@ -1166,7 +1187,7 @@ int lspIncomingCallTree(LspClient *lsp, struct buffer_t *buf, const int max_dept
     lsp_sync_if_dirty(lsp, buf);
 
     items = lsp_request_sync(lsp, "textDocument/prepareCallHierarchy",
-                             lsp_position_params(uri, buf->y, buf->x), 3000);
+                             lsp_position_params(lsp, buf, uri, buf->y, buf->x), 3000);
     item = cJSON_GetArrayItem(items, 0);
     name = cJSON_GetObjectItem(item, "name");
     item_uri = cJSON_GetObjectItem(item, "uri");
@@ -1180,7 +1201,7 @@ int lspIncomingCallTree(LspClient *lsp, struct buffer_t *buf, const int max_dept
 
     // The function itself first, then who calls it.
     snprintf(label, sizeof(label), "%s  %s:%d", name->valuestring, lsp_basename(path), line + 1);
-    lsp_call_push(&tree, label, path, line, col);
+    lsp_call_push(&tree, label, path, line, lspFileColumn(lsp, path, line, col));
     ancestors[0] = name->valuestring;
     lsp_collect_callers(lsp, item, 0,
                         max_depth < 1 ? 1 : (max_depth > LSP_CALL_MAX_DEPTH ? LSP_CALL_MAX_DEPTH : max_depth),

@@ -119,13 +119,10 @@ static void lsp_on_completion_response(LspClient *lsp, const char *result_json)
  * the active pane to it, and moves the cursor to (line, character) —
  * shared by go-to-definition and, indirectly, by anything else that needs
  * to land the user somewhere the server pointed at.
- * @note LSP positions are UTF-16-code-unit based per spec; like the rest
- * of this codebase's LSP integration (see lspRequestDefinition's own
- * "character" already being sent as a plain index), they're treated as
- * plain character indices here too — correct for ASCII, an approximation
- * for the rest.
+ * @param character The column in `lsp`'s units
  */
-static void lspJumpToUri(const char *uri, const int line, const int character)
+static void lspJumpToUri(const LspClient *lsp, const char *uri, const int line,
+                         const int character)
 {
     int buffer_id;
     Utf8Char *path;
@@ -156,7 +153,7 @@ static void lspJumpToUri(const char *uri, const int line, const int character)
     if (!buf) return;
 
     buf->y = (line < 0) ? 0 : (line >= buf->numrows ? (buf->numrows > 0 ? buf->numrows - 1 : 0) : line);
-    buf->x = (character < 0) ? 0 : character;
+    buf->x = (character < 0) ? 0 : lspBufferColumn(lsp, buf, buf->y, character);
     if (buf->numrows > 0 && buf->x > buf->row[buf->y].size)
         buf->x = buf->row[buf->y].size;
 }
@@ -172,7 +169,6 @@ static void lsp_on_definition_response(LspClient *lsp, const char *result_json)
     cJSON *start;
     cJSON *line_item;
     cJSON *char_item;
-    (void) lsp;
     root = lspMessageParse(result_json);
     if (!root) return;
 
@@ -198,7 +194,7 @@ static void lsp_on_definition_response(LspClient *lsp, const char *result_json)
 
         if (uri_item && cJSON_IsString(uri_item) && line_item && char_item)
         {
-            lspJumpToUri(uri_item->valuestring, line_item->valueint, char_item->valueint);
+            lspJumpToUri(lsp, uri_item->valuestring, line_item->valueint, char_item->valueint);
             jumped = 1;
         }
     }
@@ -209,51 +205,6 @@ static void lsp_on_definition_response(LspClient *lsp, const char *result_json)
 }
 
 // ─── References and the diagnostics list ───────────────────────────────────
-
-/**
- * @brief Text of 0-based line `line` of `path`, galloc'd, or NULL. Taken
- * from an open buffer of that file when there is one (it may hold unsaved
- * changes the positions refer to), else read from disk.
- */
-static char *lsp_line_text(const char *uri, const char *path, const int line)
-{
-    const int buffer_id = lsp_find_buffer_id_by_uri(uri);
-    struct buffer_t *buf = buffer_id >= 0 ? bufferFindById(buffer_id) : NULL;
-    FILE *f;
-    char chunk[512];
-    char *out = NULL;
-    size_t len = 0;
-    size_t n;
-    char *grown;
-    int current = 0;
-
-    if (buf)
-        return (line >= 0 && line < buf->numrows)
-                   ? (char *) utf8ToString(buf->row[line].characters)
-                   : NULL;
-
-    f = fopen(path, "rb");
-    if (!f)
-        return NULL;
-    while (current <= line && fgets(chunk, sizeof(chunk), f))
-    {
-        if (current == line)
-        {
-            n = strcspn(chunk, "\r\n");
-            grown = grealloc(out, len + n + 1);
-            if (!grown)
-                break;
-            out = grown;
-            memcpy(out + len, chunk, n);
-            len += n;
-            out[len] = '\0';
-        }
-        if (strchr(chunk, '\n'))
-            current++;
-    }
-    fclose(f);
-    return out;
-}
 
 static void lsp_on_references_response(LspClient *lsp, const char *result_json)
 {
@@ -271,7 +222,6 @@ static void lsp_on_references_response(LspClient *lsp, const char *result_json)
     int n;
     int count = 0;
     int i;
-    (void) lsp;
     root = lspMessageParse(result_json);
     if (!root) return;
 
@@ -306,10 +256,12 @@ static void lsp_on_references_response(LspClient *lsp, const char *result_json)
         if (!uri_item || !cJSON_IsString(uri_item) || !line_item ||
             !lspUriToPath(uri_item->valuestring, paths[count], sizeof(paths[count])))
             continue;
-        texts[count] = lsp_line_text(uri_item->valuestring, paths[count], line_item->valueint);
+        texts[count] = lspLineText(uri_item->valuestring, paths[count], line_item->valueint);
         locs[count].abs_path = paths[count];
         locs[count].line = line_item->valueint + 1;
         locs[count].col = char_item ? char_item->valueint : 0;
+        if (texts[count])
+            locs[count].col = lspTextColumn(lsp, texts[count], locs[count].col);
         locs[count].text = texts[count];
         count++;
     }
@@ -575,31 +527,65 @@ static int flatTextEditCmpDescending(const void *a, const void *b)
 }
 
 /**
- * @brief Applies one file's worth of LSP TextEdit[] to the (opened if
- * necessary) buffer for `uri`. Edits are applied from the end of the
+ * @brief The text `edit` puts in `buf`, galloc'd, its range brought inside
+ * the buffer.
+ * @details "The line after the last one, column 0" is how a server says "to
+ * the end of the file, its final newline included" (a formatter replacing
+ * the whole document does). The buffer has no such line: the range ends at
+ * the end of the last one instead, and the text loses its final newline —
+ * clamping the line alone kept the last line and inserted the text before it.
+ */
+static char *lspEditText(const struct buffer_t *buf, FlatTextEdit *edit, const char *text)
+{
+    const int last = buf->numrows - 1;
+    const int appends = edit->start_line > last;
+    size_t len = strlen(text);
+    char *out;
+
+    if (last < 0 || edit->end_line <= last)
+        return utilStrdup(text);
+    edit->end_line = last;
+    edit->end_col = buf->row[last].size;
+    if (len > 0 && text[len - 1] == '\n')
+        len--;
+    if (appends)
+    {
+        // Added after the last line: on a line of its own.
+        edit->start_line = last;
+        edit->start_col = edit->end_col;
+    }
+    out = galloc(len + 2);
+    if (!out)
+        return NULL;
+    if (appends && len > 0)
+        snprintf(out, len + 2, "\n%.*s", (int) len, text);
+    else
+        snprintf(out, len + 2, "%.*s", (int) len, text);
+    return out;
+}
+
+/**
+ * @brief Applies a TextEdit[] to `buf`. Edits are applied from the end of the
  * document backward (descending start position) so applying one never
  * shifts the coordinates an earlier-in-the-array edit was written
  * against — LSP TextEdits within one array are always relative to the
- * original, unedited document.
+ * original, unedited document, and so are their columns, which are all
+ * converted from `lsp`'s units before the first edit changes a row.
  */
-static void applyTextEditsToUri(const char *uri, const cJSON *edits_array)
+static void lspApplyTextEdits(const LspClient *lsp, struct buffer_t *buf, const cJSON *edits_array)
 {
     int count;
     FlatTextEdit *edits;
     int n;
     int i;
-    cJSON *e;
-    cJSON *range;
-    cJSON *new_text;
-    cJSON *start;
-    cJSON *end;
-    int buffer_id;
-    Utf8Char *path;
-    struct buffer_t *buf;
-    char local[PATH_MAX];
-    if (!lspUriToPath(uri, local, sizeof(local))) return;
+    const cJSON *e;
+    const cJSON *range;
+    const cJSON *new_text;
+    const cJSON *start;
+    const cJSON *end;
+
     count = cJSON_GetArraySize(edits_array);
-    if (count <= 0) return;
+    if (!buf || count <= 0) return;
 
     edits = gcalloc((size_t) count, sizeof(FlatTextEdit));
     if (!edits) return;
@@ -615,10 +601,33 @@ static void applyTextEditsToUri(const char *uri, const cJSON *edits_array)
         if (!lspReadPosition(start, &edits[n].start_line, &edits[n].start_col) ||
             !lspReadPosition(end, &edits[n].end_line, &edits[n].end_col))
             continue;
-        edits[n].new_text = utilStrdup(new_text->valuestring);
-        n++;
+        edits[n].start_col = lspBufferColumn(lsp, buf, edits[n].start_line, edits[n].start_col);
+        edits[n].end_col = lspBufferColumn(lsp, buf, edits[n].end_line, edits[n].end_col);
+        edits[n].new_text = lspEditText(buf, &edits[n], new_text->valuestring);
+        if (edits[n].new_text)
+            n++;
     }
     qsort(edits, (size_t) n, sizeof(FlatTextEdit), flatTextEditCmpDescending);
+
+    for (i = 0; i < n; i++)
+        bufferApplyTextEdit(buf, edits[i].start_line, edits[i].start_col,
+                            edits[i].end_line, edits[i].end_col, edits[i].new_text);
+
+    for (i = 0; i < n; i++) gfree(edits[i].new_text);
+    gfree(edits);
+}
+
+/**
+ * @brief Applies one file's worth of TextEdit[] to the (opened if
+ * necessary) buffer for `uri`.
+ */
+static void applyTextEditsToUri(const LspClient *lsp, const char *uri, const cJSON *edits_array)
+{
+    int buffer_id;
+    Utf8Char *path;
+    char local[PATH_MAX];
+    if (!lspUriToPath(uri, local, sizeof(local))) return;
+    if (cJSON_GetArraySize(edits_array) <= 0) return;
 
     buffer_id = lsp_find_buffer_id_by_uri(uri);
     if (buffer_id < 0)
@@ -627,16 +636,7 @@ static void applyTextEditsToUri(const char *uri, const cJSON *edits_array)
         buffer_id = bufferCreate(path, READ_AND_WRITE, FILE_BUFF);
         gfree(path);
     }
-    buf = bufferFindById(buffer_id);
-    if (buf)
-    {
-        for (i = 0; i < n; i++)
-            bufferApplyTextEdit(buf, edits[i].start_line, edits[i].start_col,
-                                edits[i].end_line, edits[i].end_col, edits[i].new_text);
-    }
-
-    for (i = 0; i < n; i++) gfree(edits[i].new_text);
-    gfree(edits);
+    lspApplyTextEdits(lsp, bufferFindById(buffer_id), edits_array);
 }
 
 /**
@@ -645,7 +645,7 @@ static void applyTextEditsToUri(const char *uri, const cJSON *edits_array)
  * affected buffer, opening files that aren't open yet. Nothing is saved.
  * @return the number of documents touched.
  */
-int applyWorkspaceEdit(const cJSON *edit)
+int applyWorkspaceEdit(const LspClient *lsp, const cJSON *edit)
 {
     int files_touched;
     cJSON *changes;
@@ -666,7 +666,7 @@ int applyWorkspaceEdit(const cJSON *edit)
         // enumeration API needed.
         for (edits_array = changes->child; edits_array; edits_array = edits_array->next)
         {
-            applyTextEditsToUri(edits_array->string, edits_array);
+            applyTextEditsToUri(lsp, edits_array->string, edits_array);
             files_touched++;
         }
     }
@@ -682,7 +682,7 @@ int applyWorkspaceEdit(const cJSON *edit)
             edits_array = cJSON_GetObjectItem(entry, "edits");
             if (uri_item && cJSON_IsString(uri_item) && edits_array)
             {
-                applyTextEditsToUri(uri_item->valuestring, edits_array);
+                applyTextEditsToUri(lsp, uri_item->valuestring, edits_array);
                 files_touched++;
             }
         }
@@ -695,7 +695,6 @@ static void lsp_on_rename_response(LspClient *lsp, const char *result_json)
     cJSON *root;
     cJSON *result;
     int files_touched;
-    (void) lsp;
     root = lspMessageParse(result_json);
     if (!root) return;
 
@@ -707,7 +706,7 @@ static void lsp_on_rename_response(LspClient *lsp, const char *result_json)
         return;
     }
 
-    files_touched = applyWorkspaceEdit(result);
+    files_touched = applyWorkspaceEdit(lsp, result);
     if (files_touched > 0)
         editorSetStatusMessage("Renamed — %d file%s touched (review and save)",
                                files_touched, files_touched == 1 ? "" : "s");
@@ -802,7 +801,7 @@ void lspApplyCodeAction(LspClient *lsp, const int index)
         // A CodeAction: its edit first, then its command, if any (spec order).
         edit = cJSON_GetObjectItem(action, "edit");
         if (edit)
-            applyWorkspaceEdit(edit);
+            applyWorkspaceEdit(lsp, edit);
         if (command && cJSON_IsObject(command))
             lsp_execute_command(lsp, command);
     }
@@ -857,49 +856,12 @@ static void lsp_on_formatting_response(LspClient *lsp, const char *result_json)
 {
     cJSON *root;
     cJSON *result;
-    int count;
-    FlatTextEdit *edits;
-    int n;
-    int i;
-    cJSON *e;
-    cJSON *range;
-    cJSON *new_text;
-    cJSON *start;
-    cJSON *end;
-    (void) lsp;
     root = lspMessageParse(result_json);
     if (!root) return;
 
     result = cJSON_GetObjectItem(root, "result");
-    if (result && cJSON_IsArray(result) && g_format_target_buf)
-    {
-        count = cJSON_GetArraySize(result);
-        edits = count > 0 ? gcalloc((size_t) count, sizeof(FlatTextEdit)) : NULL;
-        n = 0;
-        if (edits)
-        {
-            for (i = 0; i < count; i++)
-            {
-                e = cJSON_GetArrayItem(result, i);
-                range = cJSON_GetObjectItem(e, "range");
-                new_text = cJSON_GetObjectItem(e, "newText");
-                start = range ? cJSON_GetObjectItem(range, "start") : NULL;
-                end = range ? cJSON_GetObjectItem(range, "end") : NULL;
-                if (!start || !end || !new_text || !cJSON_IsString(new_text)) continue;
-                if (!lspReadPosition(start, &edits[n].start_line, &edits[n].start_col) ||
-                    !lspReadPosition(end, &edits[n].end_line, &edits[n].end_col))
-                    continue;
-                edits[n].new_text = utilStrdup(new_text->valuestring);
-                n++;
-            }
-            qsort(edits, (size_t) n, sizeof(FlatTextEdit), flatTextEditCmpDescending);
-            for (i = 0; i < n; i++)
-                bufferApplyTextEdit(g_format_target_buf, edits[i].start_line, edits[i].start_col,
-                                    edits[i].end_line, edits[i].end_col, edits[i].new_text);
-            for (i = 0; i < n; i++) gfree(edits[i].new_text);
-            gfree(edits);
-        }
-    }
+    if (result && cJSON_IsArray(result))
+        lspApplyTextEdits(lsp, g_format_target_buf, result);
     g_format_target_buf = NULL;
     lspMessageFree(root);
 }
@@ -936,14 +898,8 @@ void lspRequestCompletion(LspClient *lsp, const struct buffer_t *buf,
 
     cJSON_AddStringToObject(td, "uri", uri);
 
-    // `col` here is a raw index into row->characters[] — valid directly as
-    // an LSP "character" position IF the server accepted our utf-8
-    // positionEncoding capability. If it didn't (older clangd), this needs
-    // a UTF-8 -> UTF-16 code-unit conversion instead — flagging this as a
-    // thing to verify once you can see completions actually land in the
-    // right place for lines containing multi-byte characters.
     cJSON_AddNumberToObject(position, "line", line);
-    cJSON_AddNumberToObject(position, "character", col);
+    cJSON_AddNumberToObject(position, "character", lspServerColumn(lsp, buf, line, col));
     cJSON_AddItemToObject(params, "position", position);
 
     cJSON_AddItemToObject(params, "textDocument", td);
@@ -991,7 +947,7 @@ void lspRequestDefinition(LspClient *lsp, struct buffer_t *buf,
 
     position = cJSON_CreateObject();
     cJSON_AddNumberToObject(position, "line", line);
-    cJSON_AddNumberToObject(position, "character", col);
+    cJSON_AddNumberToObject(position, "character", lspServerColumn(lsp, buf, line, col));
     cJSON_AddItemToObject(params, "position", position);
 
     cJSON_AddItemToObject(req, "params", params);
@@ -1036,7 +992,7 @@ void lspRequestReferences(LspClient *lsp, struct buffer_t *buf, const int line, 
 
     position = cJSON_CreateObject();
     cJSON_AddNumberToObject(position, "line", line);
-    cJSON_AddNumberToObject(position, "character", col);
+    cJSON_AddNumberToObject(position, "character", lspServerColumn(lsp, buf, line, col));
     cJSON_AddItemToObject(params, "position", position);
 
     // The declaration too: it's usually the first place one wants to see.
@@ -1085,7 +1041,7 @@ void lspRequestHover(LspClient *lsp, struct buffer_t *buf, const int line, const
 
     position = cJSON_CreateObject();
     cJSON_AddNumberToObject(position, "line", line);
-    cJSON_AddNumberToObject(position, "character", col);
+    cJSON_AddNumberToObject(position, "character", lspServerColumn(lsp, buf, line, col));
     cJSON_AddItemToObject(params, "position", position);
 
     cJSON_AddItemToObject(req, "params", params);
@@ -1131,7 +1087,7 @@ void lspRequestSignatureHelp(LspClient *lsp, struct buffer_t *buf, const int lin
 
     position = cJSON_CreateObject();
     cJSON_AddNumberToObject(position, "line", line);
-    cJSON_AddNumberToObject(position, "character", col);
+    cJSON_AddNumberToObject(position, "character", lspServerColumn(lsp, buf, line, col));
     cJSON_AddItemToObject(params, "position", position);
 
     cJSON_AddItemToObject(req, "params", params);
@@ -1191,11 +1147,11 @@ void lspRequestCodeAction(LspClient *lsp, struct buffer_t *buf, const int line, 
     range = cJSON_CreateObject();
     pos = cJSON_CreateObject();
     cJSON_AddNumberToObject(pos, "line", line);
-    cJSON_AddNumberToObject(pos, "character", col);
+    cJSON_AddNumberToObject(pos, "character", lspServerColumn(lsp, buf, line, col));
     cJSON_AddItemToObject(range, "start", pos);
     pos = cJSON_CreateObject();
     cJSON_AddNumberToObject(pos, "line", line);
-    cJSON_AddNumberToObject(pos, "character", col);
+    cJSON_AddNumberToObject(pos, "character", lspServerColumn(lsp, buf, line, col));
     cJSON_AddItemToObject(range, "end", pos);
     cJSON_AddItemToObject(params, "range", range);
 
@@ -1249,18 +1205,30 @@ void lspRequestCodeAction(LspClient *lsp, struct buffer_t *buf, const int line, 
 void lspAcceptCompletion(struct buffer_t *buf, const CompletionItem *item)
 {
     Row *row;
+    const LspClient *lsp;
     int start_col;
     int end_col;
+    int edit_start = -1;
+    int edit_end = -1;
     if (!buf || !item || buf->y < 0 || buf->y >= buf->numrows)
         return;
     row = &buf->row[buf->y];
     end_col = buf->x;
 
-    if (item->has_edit && item->edit_line == buf->y && item->edit_start_col <= buf->x)
+    if (item->has_edit && item->edit_line == buf->y)
     {
-        start_col = item->edit_start_col;
-        if (item->edit_end_col > end_col)
-            end_col = item->edit_end_col;
+        // The range is in the server's columns.
+        lsp = lspClientForBuffer(buf);
+        edit_start = lsp ? lspBufferColumn(lsp, buf, buf->y, item->edit_start_col)
+                         : item->edit_start_col;
+        edit_end = lsp ? lspBufferColumn(lsp, buf, buf->y, item->edit_end_col)
+                       : item->edit_end_col;
+    }
+    if (edit_start >= 0 && edit_start <= buf->x)
+    {
+        start_col = edit_start;
+        if (edit_end > end_col)
+            end_col = edit_end;
     }
     else
     {
@@ -1312,7 +1280,7 @@ void lspRequestRename(LspClient *lsp, struct buffer_t *buf, const int line, cons
 
     position = cJSON_CreateObject();
     cJSON_AddNumberToObject(position, "line", line);
-    cJSON_AddNumberToObject(position, "character", col);
+    cJSON_AddNumberToObject(position, "character", lspServerColumn(lsp, buf, line, col));
     cJSON_AddItemToObject(params, "position", position);
     cJSON_AddStringToObject(params, "newName", new_name);
 

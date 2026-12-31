@@ -56,14 +56,33 @@ int lspBufferUri(const struct buffer_t *buf, char *uri, size_t uri_size);
 // The buffer_id of the open buffer a file:// URI names, or -1.
 int lsp_find_buffer_id_by_uri(const char *uri);
 // Reads an LSP Position ({"line": n, "character": n}): 0 if either field is
-// missing, not a number or negative.
+// missing, not a number or negative. `col` is in the server's units (see
+// below), not a character index.
 int lspReadPosition(const cJSON *pos, int *line, int *col);
+// A server counts columns in UTF-8 bytes (when it agreed to utf-8 positions)
+// or in UTF-16 code units; the editor counts characters. Every column sent to
+// or read from a server goes through one of these, or lsp_highlight.c's
+// lspUnitsToIndex() / lspIndexToUnits(). A line outside the buffer keeps the
+// number as it is.
+// The server's column for character `col` of row `line` of `buf`.
+int lspServerColumn(const LspClient *lsp, const struct buffer_t *buf, int line, int col);
+// The character index for the server's column `units` of row `line` of `buf`.
+int lspBufferColumn(const LspClient *lsp, const struct buffer_t *buf, int line, int units);
+// The same for a line held as UTF-8 text.
+int lspTextColumn(const LspClient *lsp, const char *text, int units);
+// The same for a file the server named, open or not.
+int lspFileColumn(const LspClient *lsp, const char *path, int line, int units);
+// Text of 0-based line `line` of `path`, galloc'd, or NULL. Taken from an open
+// buffer of that file when there is one (it may hold unsaved changes the
+// positions refer to), else read from disk.
+char *lspLineText(const char *uri, const char *path, int line);
 
 // ── lsp_requests.c ───────────────────────────────────────────────────────────
 // Applies a WorkspaceEdit ("changes" and "documentChanges") across every
 // affected buffer, opening the files that are not open yet. Nothing is saved.
-// Returns the number of documents touched.
-int applyWorkspaceEdit(const cJSON *edit);
+// `lsp` is the server the edit came from: its columns are converted. Returns
+// the number of documents touched.
+int applyWorkspaceEdit(const LspClient *lsp, const cJSON *edit);
 // The display text of a hover response's `result.contents` (a string, a
 // MarkupContent, a MarkedString or an array of those: the first is shown).
 const char *lsp_hover_contents_text(cJSON *contents);

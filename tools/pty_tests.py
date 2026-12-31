@@ -2266,6 +2266,58 @@ def check_only_tokens_coloured(ed):
                 'cell %d,%d (%r) is coloured but is part of %r:\n%s' % (y, i, cell.data, m, ed.text())
 
 
+def lsp_positions_session(binary, repo, encoding, env=None):
+    """Rename, go to definition and formatting on lines where a character
+    index, a UTF-8 byte and a UTF-16 code unit are all different numbers."""
+    source = ('été 😀 aa, bb\n'
+              '"éééé😀" fmt_me (aa, bb)\n')
+    with Narval(binary, repo, rows=20, cols=80,
+                env=dict(env or {}, FAKE_LSP_POSITIONS=encoding)) as ed:
+        with open(ed.path('p.zz'), 'w', encoding='utf-8') as f:
+            f.write(source)
+        start_fake_lsp(ed)
+        ed.start('p.zz')
+        answer_fake_lsp_start(ed)
+
+        # The second "bb", renamed: both uses of it, and only those.
+        line = source.split('\n')[1]
+        ed.keys('\x1b[B', *(['\x1b[C'] * line.index('bb')), delay=0.05)
+        ed.keys('\x18', 'p', 'r')
+        ed.wait_for('New name')
+        ed.write('\x7f\x7fccc\r')
+        ed.wait_for('Renamed')
+
+        # From the "aa" of the second line to the first use of it.
+        # (The rename leaves the cursor on the first line.)
+        ed.keys('\x01', '\x1b[B', '\x01', *(['\x1b[C'] * line.index('aa')), delay=0.05)
+        ed.keys('\x18', 'p', 'd')
+        ed.wait_for('Ln 1/2, Col %d' % (source.index('aa') + 1))
+        ed.keys('X')
+
+        ed.keys('\x18', 'p', 'z')
+        ed.wait_for('done')
+        ed.keys('\x18', '\x13')
+        ed.wait_for('File saved')
+        with open(ed.path('p.zz'), encoding='utf-8') as f:
+            saved = f.read()
+        assert saved == ('été 😀 Xaa, ccc\n'
+                         '"éééé😀" done (aa, ccc)\n'), repr(saved)
+        ed.quit()
+
+
+def lsp_positions_utf8(binary, repo):
+    """Columns in UTF-8 bytes (rust-analyzer): edits and jumps land on the
+    character the server meant, not on the one with that index."""
+    lsp_positions_session(binary, repo, 'utf-8')
+
+
+def lsp_positions_utf16(binary, repo):
+    """The same with the protocol's default, UTF-16 code units, where a
+    character outside the BMP counts twice. The formatter replaces the whole
+    document, up to the line after the last: the last line stays single."""
+    lsp_positions_session(binary, repo, 'utf-16', env={'FAKE_LSP_WHOLE_FORMAT': '1'})
+
+
 def lsp_highlight_session(binary, repo, mode, ext, env=None):
     with Narval(binary, repo, rows=14, cols=60) as ed:
         highlight_editor(ed, mode, ext, env)
@@ -3848,6 +3900,8 @@ TESTS = [
     ('session-restore', session_restore),
     ('session-switch', session_switch),
     ('memory-inspector', memory_inspector),
+    ('lsp-positions-utf8', lsp_positions_utf8),
+    ('lsp-positions-utf16', lsp_positions_utf16),
     ('lsp-highlight-utf8', lsp_highlight_utf8),
     ('lsp-highlight-utf16', lsp_highlight_utf16),
     ('lsp-highlight-edit', lsp_highlight_edit),

@@ -8,6 +8,7 @@
 
 #include "lsp/completion.h"
 #include "lsp/lsp_compile.h"
+#include "lsp/lsp_highlight.h"
 #include "lsp/lsp_internal.h"
 #include "buffer/buffer.h"
 #include "base/define.h"
@@ -164,6 +165,96 @@ int lspReadPosition(const cJSON *pos, int *line, int *col)
     *line = l->valueint;
     *col = c->valueint;
     return 1;
+}
+
+int lspServerColumn(const LspClient *lsp, const struct buffer_t *buf, const int line, const int col)
+{
+    if (!buf || line < 0 || line >= buf->numrows)
+        return col;
+    return lspIndexToUnits(&buf->row[line], col, lsp->utf8_positions);
+}
+
+int lspBufferColumn(const LspClient *lsp, const struct buffer_t *buf, const int line, const int units)
+{
+    if (!buf || line < 0 || line >= buf->numrows)
+        return units;
+    return lspUnitsToIndex(&buf->row[line], units, lsp->utf8_positions);
+}
+
+int lspTextColumn(const LspClient *lsp, const char *text, const int units)
+{
+    const size_t len = strlen(text);
+    size_t i = 0;
+    int counted = 0;
+    int index = 0;
+    Utf8Char c;
+    while (i < len && counted < units)
+    {
+        utf8CreateChar((const unsigned char *) text + i, &c);
+        counted += lsp->utf8_positions ? c.length : (c.length >= 4 ? 2 : 1);
+        i += (size_t) c.length;
+        index++;
+    }
+    return index;
+}
+
+/**
+ * @brief Text of 0-based line `line` of `path`, galloc'd, or NULL. Taken
+ * from an open buffer of that file when there is one (it may hold unsaved
+ * changes the positions refer to), else read from disk.
+ */
+char *lspLineText(const char *uri, const char *path, const int line)
+{
+    const int buffer_id = lsp_find_buffer_id_by_uri(uri);
+    struct buffer_t *buf = buffer_id >= 0 ? bufferFindById(buffer_id) : NULL;
+    FILE *f;
+    char chunk[512];
+    char *out = NULL;
+    size_t len = 0;
+    size_t n;
+    char *grown;
+    int current = 0;
+
+    if (buf)
+        return (line >= 0 && line < buf->numrows)
+                   ? (char *) utf8ToString(buf->row[line].characters)
+                   : NULL;
+
+    f = fopen(path, "rb");
+    if (!f)
+        return NULL;
+    while (current <= line && fgets(chunk, sizeof(chunk), f))
+    {
+        if (current == line)
+        {
+            n = strcspn(chunk, "\r\n");
+            grown = grealloc(out, len + n + 1);
+            if (!grown)
+                break;
+            out = grown;
+            memcpy(out + len, chunk, n);
+            len += n;
+            out[len] = '\0';
+        }
+        if (strchr(chunk, '\n'))
+            current++;
+    }
+    fclose(f);
+    return out;
+}
+
+int lspFileColumn(const LspClient *lsp, const char *path, const int line, const int units)
+{
+    char uri[PATH_MAX + 8];
+    char *text;
+    int col;
+    lspPathToUri(path, uri, sizeof(uri));
+    text = lspLineText(uri, path, line);
+    if (!text)
+        return units;
+    col = lspTextColumn(lsp, text, units);
+    gfree(text);
+    return col;
 }
 
 /**

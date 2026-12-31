@@ -87,6 +87,24 @@ static LspDiagCache *g_diag_cache = NULL;
 
 static int g_diag_cache_count = 0;
 
+// Turns the columns lspParseDiagnostics() read for `buf`, which are in the
+// server's units, into character indexes.
+static void lsp_diagnostic_columns(const LspClient *lsp, const struct buffer_t *buf)
+{
+    Diagnostic *d;
+    int i;
+    for (i = 0; buf && i < E.lsp_diagnostics.count; i++)
+    {
+        d = &E.lsp_diagnostics.entries[i];
+        if (d->buffer_id != buf->buffer_id)
+            continue;
+        d->col_start = lspBufferColumn(lsp, buf, d->line, d->col_start);
+        // A range over several lines has its end column on the last one, which
+        // isn't kept: it is converted with the first line, an approximation.
+        d->col_end = lspBufferColumn(lsp, buf, d->line, d->col_end);
+    }
+}
+
 static void lsp_cache_diagnostics(const char *uri, const char *message)
 {
     int i;
@@ -405,7 +423,7 @@ static void lsp_handle_server_request(LspClient *lsp, const cJSON *id, const cha
     int i;
     if (strcmp(method, "workspace/applyEdit") == 0)
     {
-        applied = params && applyWorkspaceEdit(cJSON_GetObjectItem(params, "edit")) > 0;
+        applied = params && applyWorkspaceEdit(lsp, cJSON_GetObjectItem(params, "edit")) > 0;
         result = cJSON_CreateObject();
         cJSON_AddBoolToObject(result, "applied", applied);
         lsp_send_response(lsp, id, result, NULL);
@@ -515,7 +533,10 @@ void lspHandleMessage(LspClient *lsp, const char *json)
             {
                 buffer_id = lsp_find_buffer_id_by_uri(uri_item->valuestring);
                 if (buffer_id >= 0)
+                {
                     lspParseDiagnostics(json, &E.lsp_diagnostics, buffer_id);
+                    lsp_diagnostic_columns(lsp, bufferFindById(buffer_id));
+                }
                 lsp_cache_diagnostics(uri_item->valuestring, json);
             }
         }

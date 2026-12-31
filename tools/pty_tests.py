@@ -456,8 +456,8 @@ def mouse_split_panes(binary, repo):
 
 
 def close_panes(binary, repo):
-    """CTRL-x 0 closes the pane you're in: the pane it was split from
-    grows back over it and takes focus, the buffer stays open. CTRL-x 1
+    """CTRL-x à closes the pane you're in: the pane it was split from
+    grows back over it and takes focus, the buffer stays open. CTRL-x &
     keeps only the pane you're in, with its own scroll."""
     with Narval(binary, repo, rows=30, cols=100) as ed:
         with open(ed.path('p.txt'), 'w') as f:
@@ -465,27 +465,27 @@ def close_panes(binary, repo):
         ed.start('p.txt')
         ed.wait_for('line 20')
         ed.keys(CTRL_X, '"', delay=0.4)      # left | right, right focused
-        ed.keys(CTRL_X, '%', delay=0.4)      # right split top/bottom
+        ed.keys(CTRL_X, 'é', delay=0.4)      # right split top/bottom
         assert '[3 panes]' in ed.text()[-2], ed.text()[-2]
         assert any('├' in line for line in ed.text()), ed.text()
-        ed.keys(CTRL_X, '0', delay=0.4)      # the bottom-right one goes
+        ed.keys(CTRL_X, 'à', delay=0.4)      # the bottom-right one goes
         lines = ed.text()
         assert '[2 panes]' in lines[-2], lines[-2]
         assert not any('├' in line for line in lines), lines
         assert all('│' in line for line in lines[:-2]), lines  # full height
         ed.keys('Q', delay=0.3)              # focus is in the top-right one
         assert ed.screen.cursor.x > 50, ed.screen.cursor.x
-        ed.keys(CTRL_X, '0', delay=0.4)
+        ed.keys(CTRL_X, 'à', delay=0.4)
         lines = ed.text()
         assert not any('│' in line for line in lines[:-2]), lines
         assert lines[0].endswith('Qline 1'), lines[0]  # p.txt still open
-        ed.keys(CTRL_X, '0', delay=0.4)
+        ed.keys(CTRL_X, 'à', delay=0.4)
         ed.wait_for('Only one pane')
         ed.keys(CTRL_X, '"', delay=0.4)      # right focused again
         ed.keys(*([DOWN] * 60), delay=0.4)   # scrolled down to line 61
         ed.keys(CTRL_X, 'o', delay=0.3)      # left: still at the top
         ed.keys(CTRL_X, 'o', delay=0.3)      # back to the right one
-        ed.keys(CTRL_X, '1', delay=0.4)
+        ed.keys(CTRL_X, '&', delay=0.4)
         lines = ed.text()
         assert not any('│' in line for line in lines[:-2]), lines
         assert 'panes]' not in lines[-2], lines[-2]
@@ -2486,12 +2486,14 @@ def session_restart(ed, *args, **kwargs):
 def session_restore(binary, repo):
     """Quitting and starting again in the project brings back both panes,
     each on its file with its cursor. `narval file` and quitting right away
-    leave the session alone; a deleted file's pane is closed."""
+    leave the session alone; a deleted file's pane is closed. SESSION-RESTORE
+    is off by default: the test turns it on."""
     with Narval(binary, repo, rows=30, cols=120, timeout=120) as ed:
         session_project(ed, 'proj', ['alpha.txt', 'beta.txt'])
         # What is typed below is dropped: no copy to offer to recover.
         with open(ed.path('.narval/packages/personal-config/init.lisp'), 'a') as f:
-            f.write('\n(define AUTOSAVE-INTERVAL 0)\n')
+            f.write('\n(define AUTOSAVE-INTERVAL 0)\n'
+                    '(define SESSION-RESTORE #t)\n')
         ed.start(cwd='proj')
         assert not session_files(ed)
         session_open(ed, 'alpha.txt', 'a 1')
@@ -2535,11 +2537,14 @@ def session_restore(binary, repo):
 
 
 def session_switch(binary, repo):
-    """project-switch reopens the other project's session, and saves the one
-    it leaves; SESSION-RESTORE #f starts on the dashboard as before."""
+    """With SESSION-RESTORE on, project-switch reopens the other project's
+    session, and saves the one it leaves; #f, the default, starts on the
+    dashboard."""
     with Narval(binary, repo, rows=30, cols=120, timeout=120) as ed:
         session_project(ed, 'one', ['alpha.txt'])
         session_project(ed, 'two', ['beta.txt'])
+        with open(ed.path('.narval/packages/personal-config/init.lisp'), 'a') as f:
+            f.write('\n(define SESSION-RESTORE #t)\n')
         ed.start(cwd='one')
         session_open(ed, 'alpha.txt', 'a 1')
         ed.quit()
@@ -4003,7 +4008,7 @@ def start_screen(binary, repo):
             check(ed, lines)
         ed.keys(CTRL_X, '"', delay=0.5)  # side by side: each half gets a smaller one
         assert 'reload them' in '\n'.join(ed.text()), ed.text()
-        ed.keys(CTRL_X, '1', delay=0.5)
+        ed.keys(CTRL_X, '&', delay=0.5)
         for key in ('x', '\x7f', '\r'):
             ed.keys(CTRL_X, 'b', '\x1b', delay=0.2)  # another message there
             ed.keys(key, delay=0.2)

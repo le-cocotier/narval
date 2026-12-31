@@ -3618,7 +3618,10 @@ def lisp_errors_reported(binary, repo):
                     '(map-key "CTRL-o" bad-key "no-prefix")\n'
                     '(define (forever n) (forever (cons n n)))\n'
                     '(define (endless) (forever 1))\n'
-                    '(define (divide) (quotient 1 0))\n')
+                    '(define (divide) (quotient 1 0))\n'
+                    '(define (huge-vector) (make-vector 2000000000))\n'
+                    '(define (huge-string) (make-string 2000000000))\n'
+                    '(define (huge-list) (make-list 2000000000 1))\n')
         with open(ed.path('a.txt'), 'w') as f:
             f.write('text\n')
         ed.start('a.txt')
@@ -3627,12 +3630,181 @@ def lisp_errors_reported(binary, repo):
         ed.wait_for('Error in CTRL-o: missing or wrong argument: expected a string')
         for command, message in (('map-key', 'Error in map-key: missing or wrong argument'),
                                  ('divide', 'Error in divide: division by zero'),
-                                 ('endless', 'Error in endless: used too much memory')):
+                                 ('endless', 'Error in endless: used too much memory'),
+                                 ('huge-vector', 'Error in huge-vector: too long'),
+                                 ('huge-string', 'Error in huge-string: too long'),
+                                 ('huge-list', 'Error in huge-list: too long')):
             ed.keys('\x1bx', delay=0.3)
             ed.keys(command, '\r', delay=0.3)
             ed.wait_for(message, seconds=40)
         ed.keys('still ', delay=0.3)
         ed.wait_for('still text')
+        ed.keys(CTRL_X, '\x13', delay=0.3)
+        ed.wait_for('File saved')
+        ed.quit()
+
+
+def reverse_search_empty_file(binary, repo):
+    """CTRL-r in a buffer with no line at all finds nothing, and that's it."""
+    with Narval(binary, repo) as ed:
+        open(ed.path('empty.txt'), 'w').close()
+        ed.start('empty.txt')
+        ed.keys('\x12', delay=0.3)  # CTRL-r
+        ed.write('abc\r')
+        ed.pump(0.5)
+        ed.keys('still here', delay=0.3)
+        ed.wait_for('still here')
+        ed.keys(CTRL_X, '\x13', delay=0.3)
+        ed.wait_for('File saved')
+        ed.quit()
+
+
+def prompt_length_limit(binary, repo):
+    """A prompt takes no more than its buffer holds, however long the paste;
+    and what is typed after TAB shows a shorter name doesn't bring back the
+    end of the longer one."""
+    with Narval(binary, repo) as ed:
+        for name in ('aaaaaaaa.txt', 'ab'):
+            with open(ed.path(name), 'w') as f:
+                f.write('in ' + name + '\n')
+        with open(ed.path('start.txt'), 'w') as f:
+            f.write('text\n')
+        ed.start('start.txt')
+        ed.keys('\x13', delay=0.3)  # CTRL-s
+        ed.write('z' * 6000)
+        ed.pump(2.0)
+        ed.keys('\x1b', delay=0.5)
+        ed.wait_for('Aborted')
+        # The common "a", then "aaaaaaaa.txt", then "ab"; "Z" after that.
+        ed.keys(CTRL_X, 'f', delay=0.3)
+        ed.keys('a', '\t', '\t', '\t', delay=0.3)
+        ed.keys('Z', delay=0.3)
+        ed.keys('\r', delay=0.6)
+        ed.keys('new', delay=0.3)
+        ed.keys(CTRL_X, '\x13', delay=0.3)
+        ed.wait_for('File saved')
+        assert os.path.exists(ed.path('abZ')), sorted(os.listdir(ed.home))
+        ed.quit()
+
+
+def autosave_copy_path(ed, name):
+    """Where the autosave copy of HOME/`name` goes, for a short path."""
+    full = os.path.realpath(ed.path(name)).replace('/', '!')
+    return os.path.join(ed.path('.narval/autosave'), full)
+
+
+def autosave_recovery_answers(binary, repo):
+    """Only "n" throws unrecovered changes away: after ESC or a typo the
+    copy is put aside, out of the way of the next autosave."""
+    with Narval(binary, repo, cols=200) as ed:
+        os.makedirs(ed.path('.narval/autosave'))
+        answers = (('yes.txt', 'y\r'), ('esc.txt', '\x1b'), ('typo.txt', 'q\r'), ('no.txt', 'n\r'))
+        for name, _ in answers:
+            with open(ed.path(name), 'w') as f:
+                f.write('on disk\n')
+            os.utime(ed.path(name), (1000000000, 1000000000))
+            with open(autosave_copy_path(ed, name), 'w') as f:
+                f.write('unsaved work of %s\n' % name)
+        ed.start(*[name for name, _ in answers])
+        for name, answer in answers:
+            ed.wait_for('%s has unsaved changes' % name)
+            ed.write(answer)
+            ed.pump(1.0)
+        ed.wait_for('unsaved work of yes.txt')
+        kept = {}
+        for entry in os.listdir(ed.path('.narval/autosave')):
+            if entry.startswith('kept-'):
+                with open(os.path.join(ed.path('.narval/autosave'), entry)) as f:
+                    kept[entry.rsplit('-', 1)[1]] = f.read()
+        assert kept == {'esc.txt': 'unsaved work of esc.txt\n',
+                        'typo.txt': 'unsaved work of typo.txt\n'}, kept
+        for name in ('esc.txt', 'typo.txt', 'no.txt'):
+            assert not os.path.exists(autosave_copy_path(ed, name)), name
+        ed.quit()
+
+
+def autosave_long_path(binary, repo):
+    """A file whose path is longer than a file name can be still gets its
+    autosave copy, which is offered when it is opened again."""
+    with Narval(binary, repo, cols=120) as ed:
+        folder = os.path.join('d' * 100, 'e' * 100)
+        os.makedirs(ed.path(folder))
+        name = os.path.join(folder, 'f' * 60 + '.txt')
+        with open(ed.path(name), 'w') as f:
+            f.write('on disk\n')
+        with open(ed.path('.narval/packages/personal-config/init.lisp'), 'a') as f:
+            f.write('\n(define AUTOSAVE-INTERVAL 1)\n')
+        ed.start(name)
+        ed.keys('typed ', delay=0.3)
+        ed.pump(3.0)
+        copies = os.listdir(ed.path('.narval/autosave'))
+        assert len(copies) == 1 and len(copies[0]) <= 251 and copies[0].endswith('.txt'), copies
+        with open(os.path.join(ed.path('.narval/autosave'), copies[0])) as f:
+            assert f.read() == 'typed on disk\n'
+        ed.quit()
+
+
+def autosave_failure_said(binary, repo):
+    """A copy that can't be written is said on screen, not only logged."""
+    with Narval(binary, repo, cols=120) as ed:
+        # A file where the autosave folder should be.
+        with open(ed.path('.narval/autosave'), 'w') as f:
+            f.write('')
+        with open(ed.path('a.txt'), 'w') as f:
+            f.write('text\n')
+        with open(ed.path('.narval/packages/personal-config/init.lisp'), 'a') as f:
+            f.write('\n(define AUTOSAVE-INTERVAL 1)\n')
+        ed.start('a.txt')
+        ed.keys('typed ', delay=0.3)
+        ed.wait_for('Autosave failed')
+        ed.quit()
+
+
+def git_runs_no_repository_program(binary, repo):
+    """Opening a file runs git, which must not run the program the
+    repository's own config names (core.fsmonitor, diff.external)."""
+    if not git_available():
+        raise Skip('git is not installed')
+    with Narval(binary, repo) as ed:
+        os.makedirs(ed.path('proj'))
+        with open(ed.path('proj/a.txt'), 'w') as f:
+            f.write('one\n')
+        git('-C', ed.path('proj'), 'init', '-q')
+        git('-C', ed.path('proj'), 'add', 'a.txt')
+        hook = ed.path('hook.sh')
+        with open(hook, 'w') as f:
+            f.write('#!/bin/sh\ntouch "%s"\n' % ed.path('ran'))
+        os.chmod(hook, 0o755)
+        git('-C', ed.path('proj'), 'config', 'core.fsmonitor', hook)
+        git('-C', ed.path('proj'), 'config', 'diff.external', hook)
+        # The hook does run for a plain git: the test would see it.
+        git('-C', ed.path('proj'), 'status')
+        assert os.path.exists(ed.path('ran'))
+        os.remove(ed.path('ran'))
+        with open(ed.path('proj/a.txt'), 'w') as f:
+            f.write('one\ntwo\n')
+        ed.start('proj/a.txt')
+        ed.wait_for('two')
+        ed.pump(2.0)  # the project's words are listed a little at a time
+        ed.keys(CTRL_X, '\x13', delay=0.5)
+        assert not os.path.exists(ed.path('ran'))
+        ed.quit()
+
+
+def word_motion_at_folded_end(binary, repo):
+    """ALT-Right before a folded block that ends the file stops there."""
+    with Narval(binary, repo) as ed:
+        with open(ed.path('a.txt'), 'w') as f:
+            f.write('def a():\n    x = 1\n    y = 2\n')
+        ed.start('a.txt')
+        ed.wait_for('y = 2')
+        ed.keys(CTRL_X, '\t', delay=0.3)
+        ed.wait_for('2 lines')
+        ed.keys(*['\x1b[1;3C'] * 4, delay=0.5)
+        assert not any('memory' in line or 'Error' in line for line in ed.text()), ed.text()
+        assert 'Ln 1/' in ed.text()[-2] + ed.text()[-1], ed.text()
+        ed.keys('!', delay=0.3)
+        ed.wait_for('def a():!')
         ed.keys(CTRL_X, '\x13', delay=0.3)
         ed.wait_for('File saved')
         ed.quit()
@@ -3900,6 +4072,13 @@ TESTS = [
     ('session-restore', session_restore),
     ('session-switch', session_switch),
     ('memory-inspector', memory_inspector),
+    ('reverse-search-empty-file', reverse_search_empty_file),
+    ('prompt-length-limit', prompt_length_limit),
+    ('autosave-recovery-answers', autosave_recovery_answers),
+    ('autosave-long-path', autosave_long_path),
+    ('autosave-failure-said', autosave_failure_said),
+    ('git-runs-no-repository-program', git_runs_no_repository_program),
+    ('word-motion-at-folded-end', word_motion_at_folded_end),
     ('lsp-positions-utf8', lsp_positions_utf8),
     ('lsp-positions-utf16', lsp_positions_utf16),
     ('lsp-highlight-utf8', lsp_highlight_utf8),

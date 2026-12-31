@@ -300,7 +300,9 @@ A daemon in the background writes what it has to say to `~/.narval/daemon-server
 (`daemon-NAME.log` for a named one). One in the foreground stops on Ctrl-C, but asks
 first when a buffer is unsaved: a second Ctrl-C within a few seconds stops it anyway. Closing
 its terminal, or SIGTERM, stops it at once. Either way the unsaved changes are kept in
-`~/.narval/autosave` and offered back when the file is opened again.
+`~/.narval/autosave` and offered back when the file is opened again. Answering `n`
+there throws the changes away; ESC or anything but `y` keeps them, as a
+`kept-…` file in that folder, and doesn't ask again.
 
 Every window shares the daemon's buffers, Lisp config, language servers and terminal panes,
 and has its own splits (each pane with its own cursor, even on a file another window shows),

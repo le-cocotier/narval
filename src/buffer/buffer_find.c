@@ -137,7 +137,8 @@ void bufferFindReverse(struct buffer_t *buf) {
     return;
   }
 
-  for (i = buf->y; i >= 0; i--) {
+  // An empty buffer has no row at all, not even under the cursor.
+  for (i = buf->y < buf->numrows ? buf->y : buf->numrows - 1; i >= 0; i--) {
     row = &buf->row[i];
     row_str = (char *)utf8ToString(row->characters);
 

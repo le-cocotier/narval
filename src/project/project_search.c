@@ -273,6 +273,8 @@ static void gitGrepArgv(char **argv, const char *pattern, const char *root, cons
   argv[n++] = "git";
   argv[n++] = "-C";
   argv[n++] = (char *)root;
+  argv[n++] = "-c"; // not the repository's core.fsmonitor program
+  argv[n++] = "core.fsmonitor=false";
   argv[n++] = "grep";
   argv[n++] = "-I";
   argv[n++] = "-n";

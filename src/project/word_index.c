@@ -326,8 +326,10 @@ static int skipPath(const char *rel) {
 }
 
 static void startListing(void) {
-  const char *argv[] = {"git",      "-C",       g->root,              "ls-files",
-                        "--cached", "--others", "--exclude-standard", "-z", NULL};
+  // Not the repository's core.fsmonitor program: this starts by itself.
+  const char *argv[] = {"git",      "-C",       g->root,    "-c",
+                        "core.fsmonitor=false", "ls-files", "--cached",
+                        "--others", "--exclude-standard",   "-z", NULL};
   OsSpawn spawn;
   memset(&spawn, 0, sizeof(spawn));
   spawn.argv = argv;

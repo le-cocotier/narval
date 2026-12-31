@@ -27,6 +27,9 @@
  * every file open, so it must never be the reason a file takes a visible
  * moment to appear. No output cap: git's output here is a branch name or
  * one file's diff. Arguments as argv, so paths need no quoting.
+ *
+ * It runs by itself on opening a file, so the repository must not get to
+ * choose a program for it to start: core.fsmonitor in .git/config names one.
  */
 static char *gitRun(const char *dir, ...) {
   const long GIT_COMMAND_TIMEOUT_MS = 1000;
@@ -38,6 +41,8 @@ static char *gitRun(const char *dir, ...) {
   argv[n++] = "git";
   argv[n++] = "-C";
   argv[n++] = (char *)dir;
+  argv[n++] = "-c";
+  argv[n++] = "core.fsmonitor=false";
   va_start(ap, dir);
   while (n < 15 && (arg = va_arg(ap, const char *)) != NULL)
     argv[n++] = (char *)arg;
@@ -123,8 +128,8 @@ void bufferRefreshGitInfo(struct buffer_t *buf) {
     buf->git_lines_count = buf->git_lines ? buf->numrows : 0;
   }
 
-  diff = gitRun(dir_str, "diff", "--no-color", "-U0", "--", file_str,
-                (char *)NULL);
+  diff = gitRun(dir_str, "diff", "--no-color", "--no-ext-diff",
+                "--no-textconv", "-U0", "--", file_str, (char *)NULL);
   if (diff && buf->git_lines) {
     line = strtok(diff, "\n");
     while (line) {

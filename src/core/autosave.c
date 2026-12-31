@@ -26,6 +26,8 @@ extern EditorConfig E;
 
 // The tick runs every ~50ms; buffers are only looked at once a second.
 static time_t s_last_scan = 0;
+// Whether the last copy failed, to say so once and not every interval.
+static int s_failing = 0;
 
 /**
  * @brief Whether `buf` is something autosave should copy at all.
@@ -35,8 +37,34 @@ static int autosaveApplies(const struct buffer_t *buf) {
          buf->fullname != NULL;
 }
 
+// A file name holds 255 bytes on the usual file systems, and the copy is
+// written as "<name>.tmp" first.
+#define AUTOSAVE_NAME_MAX 251
+// What the end of a long path keeps of itself in the copy's name.
+#define AUTOSAVE_TAIL 150
+
+/** @brief FNV-1a of `s`, to tell apart long paths that end alike. */
+static unsigned long long autosaveHash(const char *s) {
+  unsigned long long h = 1469598103934665603ULL;
+  for (; *s; s++)
+    h = (h ^ (unsigned char)*s) * 1099511628211ULL;
+  return h;
+}
+
+/** @brief The last `max` bytes of `s` or a little less: whole characters. */
+static const char *autosaveTail(const char *s, size_t max) {
+  const size_t len = strlen(s);
+  if (len > max)
+    s += len - max;
+  while ((*s & 0xC0) == 0x80)
+    s++;
+  return s;
+}
+
 /**
  * @brief ~/.narval/autosave/<fullname with / \ : replaced by !>.
+ * @details A path too long for one file name keeps its end, after a hash of
+ * the whole of it.
  * @return galloc'd path, or NULL.
  */
 static char *autosavePath(const struct buffer_t *buf) {
@@ -58,7 +86,11 @@ static char *autosavePath(const struct buffer_t *buf) {
   for (p = full; *p; p++)
     if (*p == '/' || *p == '\\' || *p == ':')
       *p = '!';
-  path = utilFormat("%s/.narval/autosave/%s", home, full);
+  if (strlen(full) <= AUTOSAVE_NAME_MAX)
+    path = utilFormat("%s/.narval/autosave/%s", home, full);
+  else
+    path = utilFormat("%s/.narval/autosave/%016llx-%s", home,
+                      autosaveHash(full), autosaveTail(full, AUTOSAVE_TAIL));
   gfree(full);
   gfree(home);
   return path;
@@ -108,7 +140,12 @@ void autosaveWrite(struct buffer_t *buf) {
   if (!ok) {
     remove(tmp);
     logWarn("[autosave] couldn't write %s", path);
+    // Silence would leave the user counting on a copy that isn't there.
+    if (!s_failing)
+      editorSetStatusMessage("Autosave failed: no copy of your changes (see the log)");
+    s_failing = 1;
   } else {
+    s_failing = 0;
     os_hand_back(path);
     buf->autosaved_dirty = buf->dirty;
   }
@@ -153,6 +190,33 @@ void autosaveTick(void) {
   } while (b->buffer_id != first_id);
 }
 
+/**
+ * @brief Puts a copy the user neither recovered nor discarded aside, where
+ * the next autosave of the file can't overwrite it.
+ */
+static void autosaveKeep(const struct buffer_t *buf, const char *path,
+                         const time_t mtime) {
+  char *home = os_home_dir();
+  char *name = (char *)utf8ToString(buf->filename);
+  char *full = (char *)utf8ToString(buf->fullname);
+  char *kept = NULL;
+
+  if (home && name && full)
+    kept = utilFormat("%s/.narval/autosave/kept-%lld-%08llx-%s", home,
+                      (long long)mtime, autosaveHash(full) & 0xffffffffULL,
+                      autosaveTail(name, 100));
+  if (kept && rename(path, kept) == 0) {
+    logInfo("[autosave] unrecovered changes kept in %s", kept);
+    editorSetStatusMessage("Not recovered - copy kept in %s", kept);
+  } else {
+    editorSetStatusMessage("Not recovered");
+  }
+  gfree(home);
+  gfree(name);
+  gfree(full);
+  gfree(kept);
+}
+
 void autosaveOfferRecovery(struct buffer_t *buf) {
   char *path;
   char *name;
@@ -168,6 +232,7 @@ void autosaveOfferRecovery(struct buffer_t *buf) {
   Utf8Char *answer;
   Utf8Char *upath;
   int yes;
+  int no;
 
   if (!autosaveApplies(buf))
     return;
@@ -209,12 +274,19 @@ void autosaveOfferRecovery(struct buffer_t *buf) {
   answer = editorPrompt(prompt, NULL, 0);
   yes = answer && answer->length == 1 &&
         (answer->character[0] == 'y' || answer->character[0] == 'Y');
+  no = answer && answer->length == 1 &&
+       (answer->character[0] == 'n' || answer->character[0] == 'N');
   gfree(answer);
 
   if (!yes) {
-    remove(path);
+    // Only "n" throws the changes away: ESC or a typo must not.
+    if (no) {
+      remove(path);
+      editorSetStatusMessage("Autosave discarded");
+    } else {
+      autosaveKeep(buf, path, t);
+    }
     gfree(path);
-    editorSetStatusMessage("Autosave discarded");
     return;
   }
 

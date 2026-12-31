@@ -145,8 +145,9 @@ static int addWalkedFile(const char *rel_path, const char *full_path, void *ctx)
  * root, the usual heavy directories skipped.
  */
 static char *listProjectFiles(const char *root) {
-  char *argv[] = {"git", "-C", (char *)root, "ls-files", "--cached", "--others",
-                  "--exclude-standard", "-z", NULL};
+  // Not the repository's core.fsmonitor program: see gitRun().
+  char *argv[] = {"git", "-C", (char *)root, "-c", "core.fsmonitor=false",
+                  "ls-files", "--cached", "--others", "--exclude-standard", "-z", NULL};
   PathList list = {NULL, 0, 0, 0};
   size_t len = 0;
   char *out;

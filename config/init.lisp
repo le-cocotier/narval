@@ -344,8 +344,8 @@
 ;;     breaks) and stop at the end of the next word.
 ;; Both loops step one column at a time. (editor-read-char) is #f at end
 ;; of line and word-char-p is #f for #f, so each loop stops there; the
-;; skip loop only crosses onto the next line while one exists, so this
-;; still terminates at the very end of the buffer.
+;; skip loop goes on only while the cursor moves, so it terminates at the
+;; very end of the buffer, and before a folded block that ends it.
 
 (define (editor--consume-word)
   (if (word-char-p (editor-read-char))
@@ -353,15 +353,15 @@
       #f))
 
 (define (editor--skip-to-word)
-  (let ((ch (editor-read-char)))
-    (if ch
-        (if (word-char-p ch)
+  ;; #f, the end of a line, is not a word character: "right" crosses it
+  (if (word-char-p (editor-read-char))
+      #f
+      (let ((row (cursor-row))
+            (col (cursor-col)))
+        (move-cursor "right")
+        (if (if (= row (cursor-row)) (= col (cursor-col)) #f)
             #f
-            (begin (move-cursor "right") (editor--skip-to-word)))
-        ;; end of line — cross to the next one if there is one
-        (if (< (cursor-row) (- (buffer-line-count) 1))
-            (begin (move-cursor "right") (editor--skip-to-word))
-            #f))))
+            (editor--skip-to-word)))))
 
 (define editor-move-to-end-of-word
   (lambda ()

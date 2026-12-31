@@ -308,11 +308,14 @@ Utf8Char *editorPromptEx(const char *prompt, Utf8Char *placeHolder,
       else
         buf_len = utf8Printf(buf, PATH_MAX, "%u", path);
       gfree(path_str);
-    } else if (utf8IsPrintable(c)) {
-      // Not an arrow, F-key or other key with no text of its own.
+    } else if (utf8IsPrintable(c) && buf_len < PATH_MAX - 1) {
+      // Not an arrow, F-key or other key with no text of its own. A full
+      // buffer takes no more: its last place is the terminator's.
       (buf + buf_len)->length = c->length;
       memcpy((buf + buf_len)->character, c->character, c->length);
       buf_len++;
+      // What follows may be left from a longer path a TAB showed before.
+      END_OF_STRING(buf[buf_len]);
       E.prompt_command_selected = 0;
     }
     // A 0 character is editorReadKey()'s "no key came in time": it

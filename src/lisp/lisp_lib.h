@@ -673,6 +673,12 @@ static Lisp sch_is_list(Lisp args, LispError* e, LispContext ctx)
     return lisp_make_bool(lisp_is_list(lisp_car(args)));
 }
 
+// narval: a length that can't fit in the memory an evaluation may use is an
+// error: handed to the allocator, it ended the program (out of memory).
+#define lib_check_length_(length, each)                                        \
+    lisp_check_(lisp_int(length) <= (long long)(LISP_EVAL_HEAP_MAX / (each)),  \
+                LISP_ERROR_RUNTIME, "too long: more than the memory limit")
+
 static Lisp sch_make_list(Lisp args, LispError* e, LispContext ctx)
 {
     Lisp length = lisp_car(args);
@@ -692,6 +698,7 @@ static Lisp sch_make_list(Lisp args, LispError* e, LispContext ctx)
     {
         x = lisp_car(lisp_cdr(args));
     }
+    lib_check_length_(length, sizeof(Pair));
     return lisp_make_list(x, lisp_int(length), ctx);
 }
 
@@ -1005,6 +1012,7 @@ static Lisp sch_make_string(Lisp args, LispError* e, LispContext ctx)
         return lisp_null();
     }
 
+    lib_check_length_(length, 1);
     Lisp s = lisp_make_string(lisp_int(length), ctx);
     args = lisp_cdr(args);
 
@@ -1456,6 +1464,7 @@ static Lisp sch_make_vector(Lisp args, LispError* e, LispContext ctx)
         return lisp_null();
     }
 
+    lib_check_length_(length, sizeof(LispVal) + 1);
     Lisp v = lisp_make_vector(lisp_int(length), ctx);
     args = lisp_cdr(args);
 

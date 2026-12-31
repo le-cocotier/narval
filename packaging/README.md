@@ -3,9 +3,7 @@
 The scripts that build what each `v*` tag's CI run attaches to the
 [release](https://git.giorgio-nas.fr/arthur/narval/releases). Both
 `.gitea/workflows/release-windows.yml` and `.github/workflows/release.yml`
-call them. The macOS files are only on the
-[GitHub release](https://github.com/le-cocotier/narval/releases): building
-them needs a Mac, and the Gitea runner is a Linux machine.
+call them, so the two releases hold the same files.
 
 | Script                       | Builds                                                  |
 |------------------------------|---------------------------------------------------------|
@@ -40,6 +38,25 @@ macOS blocks a downloaded copy the first time: open it, then allow it in System
 Settings > Privacy & Security > Open Anyway (or
 `xattr -dr com.apple.quarantine /Applications/Narval.app`). Removing that step
 needs a paid Apple Developer account.
+
+### The Mac runner
+
+The Gitea release builds them on a Mac registered as a runner with the label
+`macos`. To make a Mac one, take a registration token from the repository's
+[Settings > Actions > Runners](https://git.giorgio-nas.fr/arthur/narval/settings/actions/runners)
+(*Create new runner*), then:
+
+```sh
+brew install gitea-runner
+mkdir -p "$(brew --prefix)/var/lib/gitea-runner"
+cd "$(brew --prefix)/var/lib/gitea-runner"    # where the service looks for .runner
+gitea-runner register --no-interactive --config "$(brew --prefix)/etc/gitea-runner/config.yaml" \
+  --instance https://git.giorgio-nas.fr --token TOKEN --name mac --labels macos:host
+brew services start gitea-runner
+```
+
+`:host` runs the job on the Mac itself, without Docker, as your user: only
+give it repositories you trust. The Mac has to be on for the job to run.
 
 ## Testing locally
 

@@ -88,8 +88,8 @@ sudo zypper install ./narval-<version>-1.x86_64.rpm    # openSUSE
 The Windows zip is on the [Gitea releases](https://git.giorgio-nas.fr/arthur/narval/releases)
 page, and on the GitHub one too.
 
-On macOS (11 or later, Apple Silicon and Intel), the GitHub release has two files, neither of
-which needs anything installed first:
+On macOS (11 or later, Apple Silicon and Intel), each release has two files, neither of which
+needs anything installed first:
 
 - `Narval-<version>-macos-universal.dmg`: the window app. Open it and drag *Narval* to
   *Applications*.

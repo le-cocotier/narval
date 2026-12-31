@@ -12,9 +12,8 @@
 #   Narval-<version>-macos-universal.dmg     packaging/macos/build-packages.sh
 #   narval-<version>-macos-universal.tar.gz  packaging/macos/build-packages.sh
 #
-# The macOS files need a Mac, which only GitHub has here: they are built by a
-# second job and added to the release, so a failure there leaves the Windows
-# and Linux files published.
+# The macOS files need a Mac: they are built by a second job and added to the
+# release, so a failure there leaves the Windows and Linux files published.
 #
 # The ARM packages are cross-compiled on the x86_64 runner with
 # gcc-aarch64-linux-gnu, as in the Gitea workflow, so no ARM runner is needed.

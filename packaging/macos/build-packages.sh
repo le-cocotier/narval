@@ -14,8 +14,8 @@
 # build/macos-deps (NARVAL_MACOS_DEPS to put them elsewhere).
 #
 # Needs the Xcode command line tools, and meson, ninja, cmake and
-# pkg-config (brew install meson ninja cmake pkg-config). Run by
-# .github/workflows/release.yml on every v* tag.
+# pkg-config (brew install meson ninja cmake pkg-config). Run on every v* tag
+# by .gitea/workflows/release-windows.yml and .github/workflows/release.yml.
 
 set -euo pipefail
 umask 022

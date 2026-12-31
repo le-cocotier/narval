@@ -101,7 +101,7 @@
 ;; same. `narval file` just opens the file, and leaves the saved session
 ;; alone. CTRL-x p S saves the session by hand, CTRL-x p R goes back to the
 ;; saved one. #f turns it off, here or in a project's .narval/init.lisp.
-(define SESSION-RESTORE #t)
+(define SESSION-RESTORE #f)
 
 ;; With a language server (clangd for C), a few things drawn from what it
 ;; knows about the code. Omitting any of these leaves it on.
@@ -517,11 +517,11 @@
 (map-key "b" editor-buffer-picker "user")
 (map-key "k" editor-kill-buffer "user")
 (map-key "\"" editor-split-screen-vertical "user")
-(map-key "%" editor-split-screen-horizontal "user")
+(map-key "é" editor-split-screen-horizontal "user")
 (map-key "o" editor-switch-next-pane "user")
 (map-key "*" editor-unify-panes "user")
-(map-key "0" editor-close-pane "user")        ; close this pane
-(map-key "1" editor-close-other-panes "user") ; keep only this pane
+(map-key "à" editor-close-pane "user")        ; close this pane
+(map-key "&" editor-close-other-panes "user") ; keep only this pane
 (map-key "a" editor-move-cursor-beg-buffer "user")
 (map-key "z" editor-move-cursor-end-buffer "user")
 (map-key "t" editor-open-terminal "user")

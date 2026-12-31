@@ -226,6 +226,55 @@ static void testCanonicalNames(void) {
   CHECK_STR(out, "ENTER");
 }
 
+// Cmd, the Windows key and Super: the SUPER modifier, last in the name.
+static void testSuperKeys(void) {
+  static const unsigned char bases[] = {'a', 'A', 's', '1', '.', '[', ' ', '\r', '\t', '\x1b', BACKSPACE,
+                                        ARROW_UP, ARROW_LEFT, BEG_LINE, END_LINE, PAGE_UP, DEL_KEY,
+                                        FUNCTION_KEY, FUNCTION_KEY + 11};
+  Utf8Char key;
+  Utf8Char out;
+  char bytes[32];
+  char name[48];
+  size_t i;
+  int mods;
+  int n;
+
+  // Kitty's CSI u gives Super 8 (and Meta 32).
+  CHECK_KEY("\x1b[115;9u", "SUPER-s");
+  CHECK_KEY("\x1b[115;10u", "SUPER-S");  // with Shift
+  CHECK_KEY("\x1b[115;11u", "ALT-SUPER-s");
+  CHECK_KEY("\x1b[115;13u", "CTRL-SUPER-s");
+  CHECK_KEY("\x1b[115;33u", "ALT-s");  // 32 is Meta
+  // The other sequences: 16, since 8 is xterm's Meta (an Alt).
+  CHECK_KEY("\x1b[1;17D", "SUPER-ARROW-LEFT");
+  CHECK_KEY("\x1b[1;19D", "ALT-SUPER-ARROW-LEFT");
+  CHECK_KEY("\x1b[15;17~", "SUPER-F5");
+  CHECK_KEY("\x1b[27;17;13~", "SUPER-ENTER");
+  CHECK_KEY("\x1b[1;9D", "ALT-ARROW-LEFT");  // as before
+  // Every key with Super goes out and comes back as it was.
+  for (i = 0; i < sizeof(bases); i++) {
+    for (mods = KEY_MOD_SUPER; mods < 16; mods++) {
+      keyMake(&key, mods, bases[i]);
+      n = keyEscapeSequence(&key, bytes, sizeof(bytes) - 1);
+      snprintf(name, sizeof(name), "%s", keyToString(&key));
+      CHECK(n > 0);
+      if (n > 0)
+        checkKey(__LINE__, bytes, (size_t)n, name);
+    }
+  }
+  // Named SUPER-, in any order with the others.
+  keyCanonicalName("SUPER-s", name, sizeof(name));
+  CHECK_STR(name, "SUPER-s");
+  keyCanonicalName("SUPER-CTRL-ALT-SHIFT-F5", name, sizeof(name));
+  CHECK_STR(name, "CTRL-ALT-SHIFT-SUPER-F5");
+  keyCanonicalName("SUPER-S", name, sizeof(name));
+  CHECK_STR(name, "SUPER-S");
+  // Unbound, Cmd+a is no "a": it does nothing.
+  keyMake(&key, KEY_MOD_SUPER, 'a');
+  CHECK(keyFallback(&key, &out));
+  CHECK_INT(out.character[0], UNKNOWN_KEY);
+}
+
 static void testFallback(void) {
   Utf8Char key;
   Utf8Char out;
@@ -337,6 +386,7 @@ int main(void) {
   testWheel();
   testMouseButtons();
   testCanonicalNames();
+  testSuperKeys();
   testFallback();
   testEscapeSequences();
   testPrefixes();

@@ -250,10 +250,23 @@ the ones most terminals can't send: `CTRL-1`, `CTRL-.`, `CTRL-SHIFT-a`, `CTRL-AL
 `ALT-TAB`), `ALT-[`, `ALT-ENTER`, `SHIFT-SPACE` (`test/test_gui.c` presses all of them). On a Mac
 both Option keys are Alt/Meta (`ALT-x` is M-x); one nothing is bound to types its character
 (Option+( is `{` on a French layout, Option+e starts an é). Elsewhere the left Alt is Alt/Meta and
-the right one types characters (AltGr). Cmd+V (Super+V) pastes the clipboard as it is, as a paste in a
-terminal does: nothing is indented or closed on the way, and one undo removes it. And
-Cmd+Q or the close button do what `CTRL-x CTRL-c` does, unsaved-changes warning included. The
-mouse wheel and clicks work as in a terminal with `MOUSE` on (drag to select, double-click a word,
+the right one types characters (AltGr).
+
+Command on a Mac (the Windows key, Super on Linux) is a modifier of its own, `SUPER-` in
+`init.lisp`: `(map-key "SUPER-s" editor-save "no-prefix")`. No `SUPER-` key is bound by default.
+Unbound, Cmd+V pastes the clipboard as it is, as a paste in a terminal does (nothing is indented or
+closed on the way, and one undo removes it); Cmd+Q, Cmd+W (Mac) and the close button do what
+`CTRL-x CTRL-c` does, unsaved-changes warning included; the other combinations do nothing. The
+system keeps some for itself (Cmd+Tab, Cmd+Space, most Win+ and Super+ shortcuts), and Cmd+H,
+Cmd+Option+H, Cmd+M and Ctrl+Cmd+F still hide, minimize or go full screen, so don't bind those.
+
+In a terminal, Cmd stays with the terminal unless you tell it to send the key, as kitty's
+`CSI u` (`ESC [ <character code> ; 9 u`; Cmd+s is `ESC [ 115;9u`). In Ghostty that is
+`keybind = cmd+s=csi:115;9u`; in iTerm2, a "Send Escape Sequence" key mapping of `[115;9u`;
+any terminal that can map a key to a sequence can do the same. For an arrow or F-key use 17
+instead of 9 (`ESC [ 1;17D` is Cmd+Left).
+
+The mouse wheel and clicks work as in a terminal with `MOUSE` on (drag to select, double-click a word,
 triple-click a line, Shift+click to extend), and the wheel scrolls the way the
 system is set to (macOS's natural scrolling included; `MOUSE-REVERSE-SCROLL` turns it around). `GUI-FONT-SIZE` and `GUI-FONT` in
 `init.lisp` set the font (a path to a .ttf, .otf or .ttc file; `~/` is your home folder; on

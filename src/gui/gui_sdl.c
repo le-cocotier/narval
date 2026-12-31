@@ -280,20 +280,21 @@ static int altTypesText(const unsigned int keycode, const unsigned int shifted, 
     return 1;
 }
 
-int guiKeyBytes(const unsigned int keycode, const unsigned int shifted, int mods, char *out,
-                const size_t size)
+// The key `keycode` with `mods` is, when it is one and not text the key
+// types (SDL's text input does that): a special key, or a character with
+// Ctrl, Alt or Super held. Shift+Space, SHIFT-SPACE, is one too.
+static int keyOfPress(const unsigned int keycode, const unsigned int shifted, int mods, Utf8Char *key)
 {
     unsigned char base = specialKey(keycode);
-    Utf8Char key;
 
     if (!base)
     {
-        // A character key types its character (SDL's text input) unless
-        // Ctrl or Alt is held: then it is a key, Ctrl+x, Alt+x. And
-        // Shift+Space, SHIFT-SPACE (typing a space when it isn't bound).
         if (keycode == ' ' && mods == KEY_MOD_SHIFT)
-            return snprintf(out, size, "\x1b[27;2;32~");
-        if (!(mods & (KEY_MOD_CTRL | KEY_MOD_ALT)) || keycode < ' ' || keycode >= 0x7F)
+        {
+            keyMake(key, mods, ' ');
+            return 1;
+        }
+        if (!(mods & (KEY_MOD_CTRL | KEY_MOD_ALT | KEY_MOD_SUPER)) || keycode < ' ' || keycode >= 0x7F)
             return 0;
         base = (unsigned char) keycode;
         if (base >= 'A' && base <= 'Z')
@@ -307,13 +308,24 @@ int guiKeyBytes(const unsigned int keycode, const unsigned int shifted, int mods
             mods &= ~KEY_MOD_SHIFT;
         }
     }
-    keyMake(&key, mods, base);
+    keyMake(key, mods, base);
+    return 1;
+}
+
+int guiKeyBytes(const unsigned int keycode, const unsigned int shifted, const int mods, char *out,
+                const size_t size)
+{
+    Utf8Char key;
+
+    if (!keyOfPress(keycode, shifted, mods, &key))
+        return 0;
     // A key with modifiers no control byte carries (Alt+[, Ctrl+Alt+i,
     // Shift+Space, Alt+Enter): as xterm's modifyOtherKeys reports it,
     // which says exactly which key it was. ESC + the key, a terminal's
     // way for Alt, reads as something else when the key is "[" or "O"
-    // (the start of an escape sequence), ESC, TAB or ENTER.
-    if (IS_MOD_KEY(&key) && key.character[2] < 0x80)
+    // (the start of an escape sequence), ESC, TAB or ENTER. (Super has no
+    // modifyOtherKeys bit: keyEscapeSequence() gives it kitty's CSI u.)
+    if (IS_MOD_KEY(&key) && key.character[2] < 0x80 && !(key.character[1] & KEY_MOD_SUPER))
         return snprintf(out, size, "\x1b[27;%d;%d~", 1 + key.character[1], key.character[2]);
     return keyEscapeSequence(&key, out, size);
 }
@@ -434,16 +446,6 @@ static void handleKeyDown(const SDL_KeyboardEvent *k)
     int n;
 
     G.drop_text = 0;
-    // Cmd (macOS) / Super: the window's own shortcuts, never the editor's.
-    if (k->mod & SDL_KMOD_GUI)
-    {
-        if (plain == SDLK_V)
-            pasteClipboard();
-        else if (plain == SDLK_Q)
-            requestQuit();
-        G.drop_text = 1;
-        return;
-    }
     if (!plain || specialKey(k->key))
         keycode = k->key;
     if (k->mod & SDL_KMOD_SHIFT)
@@ -461,6 +463,36 @@ static void handleKeyDown(const SDL_KeyboardEvent *k)
             mods |= KEY_MOD_ALT;
         else
             mods &= ~KEY_MOD_CTRL;
+    }
+    // Cmd (macOS) / the Windows key / Super is a modifier like the others:
+    // SUPER-x goes to the editor, which does nothing with what isn't
+    // bound, and it types nothing. Unbound, a few are the window's own:
+    // Cmd+V pastes, Cmd+Q quits, and on a Mac Cmd+W (the menu's Close,
+    // whose shortcut os_window_menu_keys_release() takes away) does too.
+    if (k->mod & SDL_KMOD_GUI)
+    {
+        Utf8Char key;
+        int bound;
+
+        mods |= KEY_MOD_SUPER;
+        bound = keyOfPress(keycode, shifted, mods, &key) && keyIsBound(&key);
+        G.drop_text = 1;
+        if (!bound && plain == SDLK_V)
+            pasteClipboard();
+        else if (!bound && (plain == SDLK_Q ||
+                            (optionIsMeta && plain == SDLK_W && !(mods & (KEY_MOD_SHIFT | KEY_MOD_CTRL)))))
+        {
+            // Held down, the repeats would be the "quit anyway".
+            if (!k->repeat)
+                requestQuit();
+        }
+        else
+        {
+            n = guiKeyBytes(keycode, shifted, mods, bytes, sizeof(bytes));
+            if (n > 0)
+                queueBytes(bytes, (size_t) n);
+        }
+        return;
     }
     if (optionIsMeta && (mods & KEY_MOD_ALT) && altTypesText(keycode, shifted, mods))
         return;
@@ -2023,6 +2055,9 @@ int guiOpen(const char *font_path)
     // Before anything else allocates through SDL. Fails only on NULL hooks.
     SDL_SetMemoryFunctions(sdlMalloc, sdlCalloc, sdlRealloc, sdlFree);
     SDL_SetAppMetadata("narval", NARVAL_VERSION, "dev.narval.editor");
+    // Closing the window would also send SDL_EVENT_QUIT: two requests to
+    // quit, and the second one is the "quit anyway" of unsaved changes.
+    SDL_SetHint(SDL_HINT_QUIT_ON_LAST_WINDOW_CLOSE, "0");
     if (!SDL_Init(SDL_INIT_VIDEO))
     {
         fprintf(stderr, "narval-gui: can't open a window: %s\n", SDL_GetError());
@@ -2046,6 +2081,8 @@ int guiOpen(const char *font_path)
         return -1;
     }
     G.open = 1;
+    if (strcmp(SDL_GetCurrentVideoDriver(), "cocoa") == 0)
+        os_window_menu_keys_release();
     G.titlebar_rgb = -1;
     SDL_SetRenderVSync(G.renderer, 1);
     // Metal's layer keeps three drawables by default, each a whole window

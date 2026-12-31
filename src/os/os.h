@@ -545,5 +545,10 @@ void os_window_titlebar(void *native, unsigned int rgb);
 // keeps for the frames in flight: each is a whole window of pixels. macOS
 // only; elsewhere, or with no layer, nothing.
 void os_window_metal_drawables(void *layer, int count);
+// Takes the shortcuts off the Close, Close All and Quit items of SDL's
+// menu (Cmd+W, Cmd+Option+W, Cmd+Q), which would act on top of the key
+// press narval-gui gets: they are then keys like the others, to bind.
+// macOS only, after the window is made; elsewhere nothing.
+void os_window_menu_keys_release(void);
 
 #endif // NARVAL_OS_H_

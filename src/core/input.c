@@ -1019,7 +1019,9 @@ void editorProcessKeypress() {
         return;
       }
     }
-    ptyForwardKey(buf, c);
+    // Cmd/Win keys are the editor's: a shell has no use for them.
+    if (!(IS_MOD_KEY(c) && (c->character[1] & KEY_MOD_SUPER)))
+      ptyForwardKey(buf, c);
     gfree(c);
     return;
   }

@@ -105,11 +105,11 @@
 ;; 0 turns autosave off. Omitting this means 15.
 (define AUTOSAVE-INTERVAL 15)
 
-;; Started in a project without a file, narval reopens what was open there
-;; last time: files, cursors and splits. project-switch (CTRL-x p p) does the
+;; With #t, narval started in a project without a file reopens what was open
+;; there last time: files, cursors and splits. project-switch (CTRL-x p p) does the
 ;; same. `narval file` just opens the file, and leaves the saved session
 ;; alone. CTRL-x p S saves the session by hand, CTRL-x p R goes back to the
-;; saved one. #f turns it off, here or in a project's .narval/init.lisp.
+;; saved one. Off by default: turn it on here or in a project's .narval/init.lisp.
 (define SESSION-RESTORE #f)
 
 ;; With a language server (clangd for C), a few things drawn from what it

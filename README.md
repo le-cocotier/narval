@@ -498,7 +498,7 @@ Porting narval to another system means writing one more `os_*.c` against `os.h` 
 **Publishing a release** (maintainers): push a tag starting with `v`
 (`git tag v4.1.0 && git push origin v4.1.0`). CI attaches the Windows zip, a source tarball and
 the `.deb` and `.rpm` packages, for x86_64 and ARM (the architecture the runner isn't is
-cross-compiled), to the release, then the macOS `.dmg` and tarball, built on a
+cross-compiled), and the macOS `.dmg` and tarball to the release. It runs on a
 [Mac runner](packaging/README.md#the-mac-runner) (`.gitea/workflows/release-windows.yml`; the
 scripts are in [packaging/](packaging/README.md)). A GitHub mirror builds the same files with the same
 scripts and attaches them to a GitHub release (`.github/workflows/release.yml`).

@@ -1,7 +1,8 @@
 # Release packages: the Windows zip (windows-package), the Linux packages and
 # source tarball (linux-packages) and the macOS app and terminal tarball
-# (macos-packages, at the end). The last one needs a Mac: a runner with the
-# label "macos" (packaging/README.md says how to register one).
+# (macos-packages, at the end). All three run on the Mac runner
+# "giorgio-mac" (packaging/README.md): the macOS files natively, the others
+# in a Linux container (packaging/container/run.sh).
 #
 #
 # Pushing a tag that starts with "v" (git tag v3.3 && git push origin v3.3)
@@ -34,23 +35,18 @@ on:
 
 jobs:
   windows-package:
-    runs-on: giorgio-runner
+    runs-on: giorgio-mac
 
     steps:
       - name: Checkout code
         uses: actions/checkout@v4
-
-      - name: Install dependencies
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y meson ninja-build mingw-w64 pkg-config zip curl jq
 
       - name: Check the OS boundary
         run: tools/check_os_boundary.sh .
 
       - name: Build the zip
         run: |
-          packaging/windows/build-zip.sh "${{ github.ref_name }}" dist
+          packaging/container/run.sh packaging/windows/build-zip.sh "${{ github.ref_name }}" dist
           echo "PKG=narval-${{ github.ref_name }}-windows-x64" >> "$GITHUB_ENV"
 
       - name: Publish the release
@@ -126,11 +122,11 @@ jobs:
   #   narval-<version>.tar.gz          the source tarball
   #   narval_<version>_{amd64,arm64}.deb
   #   narval-<version>-1.{x86_64,aarch64}.rpm
-  # Both architectures, whatever the runner is: the other one is
-  # cross-compiled.
+  # Both architectures, whatever the Mac is: the container cross-compiles the
+  # other one.
   # Attaching uses the same token as above (RELEASE_TOKEN, else GITEA_TOKEN).
   linux-packages:
-    runs-on: giorgio-runner
+    runs-on: giorgio-mac
     needs: windows-package
     # Even when a late step of the Windows job failed, the release exists
     # by then (it is created before the zip is attached): attach the Linux
@@ -141,23 +137,13 @@ jobs:
       - name: Checkout code
         uses: actions/checkout@v4
 
-      - name: Install dependencies
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y meson ninja-build gcc rpm curl jq
-          # The cross-compiler for the architecture the runner isn't.
-          case "$(dpkg --print-architecture)" in
-            arm64) sudo apt-get install -y gcc-x86-64-linux-gnu ;;
-            *)     sudo apt-get install -y gcc-aarch64-linux-gnu ;;
-          esac
-
       - name: Build the source tarball, .deb and .rpm
         run: |
           VERSION="${GITHUB_REF_NAME#v}"
           mkdir -p dist
           packaging/source-tarball.sh "$VERSION" dist
-          packaging/linux/build-packages.sh "$VERSION" dist amd64
-          packaging/linux/build-packages.sh "$VERSION" dist arm64
+          packaging/container/run.sh packaging/linux/build-packages.sh "$VERSION" dist amd64
+          packaging/container/run.sh packaging/linux/build-packages.sh "$VERSION" dist arm64
           echo "VERSION=$VERSION" >> "$GITHUB_ENV"
 
       - name: Attach them to the release
@@ -182,11 +168,8 @@ jobs:
   # The macOS files, attached to the same release:
   #   Narval-<version>-macos-universal.dmg
   #   narval-<version>-macos-universal.tar.gz
-  # Last, so the other files are published even while no Mac is there to run
-  # it: the job waits for one, and Gitea gives up on it after a day by
-  # default (run it again from the Actions page).
   macos-packages:
-    runs-on: macos
+    runs-on: giorgio-mac
     needs: linux-packages
     if: ${{ !cancelled() }}
 

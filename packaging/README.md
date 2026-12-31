@@ -41,22 +41,25 @@ needs a paid Apple Developer account.
 
 ### The Mac runner
 
-The Gitea release builds them on a Mac registered as a runner with the label
-`macos`. To make a Mac one, take a registration token from the repository's
-[Settings > Actions > Runners](https://git.giorgio-nas.fr/arthur/narval/settings/actions/runners)
-(*Create new runner*), then:
+The whole Gitea release runs on the Mac registered as `giorgio-mac` (label
+`giorgio-mac:host`): the Mac has to be on, with the runner running, when a tag
+is pushed. It needs meson, ninja, cmake, pkg-config and jq (Homebrew), and
+OrbStack or Docker for the Windows zip and the Linux packages, which are built
+in the image of `container/Dockerfile`.
+
+To register another Mac, take a token from the repository's
+[Settings > Actions > Runners](https://git.giorgio-nas.fr/arthur/narval/settings/actions/runners),
+then, from a folder of its own (the runner keeps its registration there):
 
 ```sh
 brew install gitea-runner
-mkdir -p "$(brew --prefix)/var/lib/gitea-runner"
-cd "$(brew --prefix)/var/lib/gitea-runner"    # where the service looks for .runner
-gitea-runner register --no-interactive --config "$(brew --prefix)/etc/gitea-runner/config.yaml" \
-  --instance https://git.giorgio-nas.fr --token TOKEN --name mac --labels macos:host
-brew services start gitea-runner
+gitea-runner register --no-interactive --instance https://git.giorgio-nas.fr \
+  --token TOKEN --name giorgio-mac --labels giorgio-mac:host
+gitea-runner daemon
 ```
 
-`:host` runs the job on the Mac itself, without Docker, as your user: only
-give it repositories you trust. The Mac has to be on for the job to run.
+`:host` runs the jobs on the Mac itself, as your user: only give it
+repositories you trust.
 
 ## Testing locally
 

@@ -128,7 +128,6 @@ build_arch arm64 aarch64
 build_arch x86_64 x86_64
 
 # The default config, packages and assets, as meson installs them.
-meson compile -C "$WORK/build-arm64" >/dev/null
 DESTDIR="$WORK/root" meson install -C "$WORK/build-arm64" --no-rebuild >/dev/null
 
 mkdir -p "$WORK/universal"

@@ -215,6 +215,20 @@ static void testSuperKeys(void) {
   CHECK_NEXT_KEY("a");
   CHECK_INT(E.quit_times_buffer, 0);
   CHECK_INT(E.exit_requested, 0);
+  // Held down, its repeats ask nothing more.
+  SDL_Event held;
+  SDL_zero(held);
+  held.type = SDL_EVENT_KEY_DOWN;
+  held.key.scancode = SDL_SCANCODE_W;
+  held.key.key = SDLK_W;
+  held.key.mod = SDL_KMOD_LGUI;
+  held.key.down = true;
+  held.key.repeat = true;
+  SDL_PushEvent(&held);
+  pushKey(SDL_SCANCODE_A, SDLK_A, SDL_KMOD_NONE, "a");
+  CHECK_INT(screenWait(keys, 1, 50, ready), 1);
+  CHECK_NEXT_KEY("a");
+  CHECK_INT(E.exit_requested, 0);
   pushKey(SDL_SCANCODE_Q, SDLK_Q, SDL_KMOD_LGUI, NULL);
   pushKey(SDL_SCANCODE_A, SDLK_A, SDL_KMOD_NONE, "a");
   CHECK_INT(screenWait(keys, 1, 50, ready), 1);

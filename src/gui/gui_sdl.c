@@ -481,7 +481,11 @@ static void handleKeyDown(const SDL_KeyboardEvent *k)
             pasteClipboard();
         else if (!bound && (plain == SDLK_Q ||
                             (optionIsMeta && plain == SDLK_W && !(mods & (KEY_MOD_SHIFT | KEY_MOD_CTRL)))))
-            requestQuit();
+        {
+            // Held down, the repeats would be the "quit anyway".
+            if (!k->repeat)
+                requestQuit();
+        }
         else
         {
             n = guiKeyBytes(keycode, shifted, mods, bytes, sizeof(bytes));

@@ -257,8 +257,8 @@ Command on a Mac (the Windows key, Super on Linux) is a modifier of its own, `SU
 Unbound, Cmd+V pastes the clipboard as it is, as a paste in a terminal does (nothing is indented or
 closed on the way, and one undo removes it); Cmd+Q, Cmd+W (Mac) and the close button do what
 `CTRL-x CTRL-c` does, unsaved-changes warning included; the other combinations do nothing. The
-system keeps some for itself (Cmd+Tab, Cmd+Space, most Win+ and Super+ shortcuts), and Cmd+H and
-Cmd+M still hide and minimize the window, so don't bind those.
+system keeps some for itself (Cmd+Tab, Cmd+Space, most Win+ and Super+ shortcuts), and Cmd+H,
+Cmd+Option+H, Cmd+M and Ctrl+Cmd+F still hide, minimize or go full screen, so don't bind those.
 
 In a terminal, Cmd stays with the terminal unless you tell it to send the key, as kitty's
 `CSI u` (`ESC [ <character code> ; 9 u`; Cmd+s is `ESC [ 115;9u`). In Ghostty that is

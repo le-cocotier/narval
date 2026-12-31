@@ -65,9 +65,9 @@
 ;; COMMAND-, WIN- and WINDOWS- mean the same: (map-key "CMD-s" editor-save
 ;; "no-prefix"). In narval-gui, unbound, Cmd+V pastes, Cmd+Q and Cmd+W
 ;; (Mac) quit, and the others do nothing. The system keeps some for itself
-;; (Cmd+Tab, Cmd+Space, most Win+ shortcuts), and Cmd+H and Cmd+M still
-;; hide and minimize the window, so don't bind those. A terminal keeps Cmd
-;; for itself too: see the README.
+;; (Cmd+Tab, Cmd+Space, most Win+ shortcuts), and Cmd+H, Cmd+Option+H,
+;; Cmd+M and Ctrl+Cmd+F still hide, minimize or go full screen, so don't
+;; bind those. A terminal keeps Cmd for itself too: see the README.
 ;;
 ;; macOS: Option types special characters (Option+f is "ƒ") unless the
 ;; terminal sends it as Meta: Terminal.app > Settings > Profiles >

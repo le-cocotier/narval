@@ -233,6 +233,15 @@ const char *utilDataDir(void) {
     gfree(real);
   } else if (hasDefaultConfig(bin)) {
     snprintf(dir, sizeof(dir), "%s", bin);
+  } else {
+    // Narval.app: the binary is in Contents/MacOS, its data in Resources.
+    gfree(candidate);
+    candidate = utilFormat("%s/../Resources", bin);
+    if (candidate && hasDefaultConfig(candidate)) {
+      real = os_realpath(candidate);
+      snprintf(dir, sizeof(dir), "%s", real ? real : candidate);
+      gfree(real);
+    }
   }
   gfree(candidate);
   os_path_to_slashes(dir);

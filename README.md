@@ -86,8 +86,20 @@ sudo zypper install ./narval-<version>-1.x86_64.rpm    # openSUSE
 ```
 
 The Windows zip is on the [Gitea releases](https://git.giorgio-nas.fr/arthur/narval/releases)
-page, and on the GitHub one too. On other systems (macOS, other distributions, 32-bit ARM), build
-from source.
+page, and on the GitHub one too.
+
+On macOS (11 or later, Apple Silicon and Intel), the GitHub release has two files, neither of
+which needs anything installed first:
+
+- `Narval-<version>-macos-universal.dmg`: the window app. Open it and drag *Narval* to
+  *Applications*.
+- `narval-<version>-macos-universal.tar.gz`: the terminal `narval`. Unpack it anywhere, keeping
+  `bin/` and `share/` together, and link `bin/narval` into your `PATH`.
+
+They aren't notarized by Apple, so macOS blocks a downloaded copy the first time: allow it in
+System Settings > Privacy & Security > *Open Anyway*.
+
+On other systems (other distributions, 32-bit ARM), build from source.
 
 ### From source
 

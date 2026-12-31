@@ -2074,6 +2074,76 @@ def dashboard_on_switch(binary, repo):
         ed.quit()
 
 
+def dashboard_git_after_switch(binary, repo):
+    """On the dashboard of a project reached with project-switch, from a
+    working directory outside it: CTRL-x g, and ENTER on the git section's
+    title and on its rows without a file of their own, open that project's
+    *git* page; a changed file's row still opens the file."""
+    if not git_available():
+        raise Skip('git not found')
+
+    def project(ed):
+        proj = ed.path('proj')
+        os.makedirs(proj)
+        git('-C', proj, 'init', '-q')
+        with open(ed.path('proj/gone.c'), 'w') as f:
+            f.write('int gone;\n')
+        with open(ed.path('proj/kept.c'), 'w') as f:
+            f.write('int kept;\n')
+        git('-C', proj, 'add', '.')
+        git('-C', proj, '-c', 'user.email=t@example.org', '-c', 'user.name=t',
+            'commit', '-qm', 'init')
+        os.remove(ed.path('proj/gone.c'))  # " D", listed first
+        with open(ed.path('proj/kept.c'), 'a') as f:
+            f.write('int changed;\n')
+        for i in range(8):  # past dashboard-git-count: "… 2 more"
+            with open(ed.path('proj/new%d.c' % i), 'w') as f:
+                f.write('int x;\n')
+        with open(ed.path('.narval/projects'), 'w') as f:
+            f.write('+ %s\n' % proj)
+
+    def switch(ed):
+        project(ed)
+        ed.start()
+        ed.keys(CTRL_X, 'p', 'p', delay=0.5)
+        ed.wait_for('proj')
+        ed.keys('\r', delay=0.5)
+        ed.wait_for('▸ Git')
+
+    def row(ed, needle):  # the screen row, which is the buffer's too here
+        return next(i for i, line in enumerate(ed.text()) if needle in line)
+
+    def move_to(ed, needle):
+        ed.keys('\t', delay=0.3)  # "Branch", the row under "▸ Git"
+        step = row(ed, needle) - row(ed, 'Branch    ')
+        ed.keys(*['n' if step > 0 else 'p'] * abs(step), delay=0.1)
+
+    def git_page(ed):
+        ed.wait_for('Repo:')
+        assert any('Repo:' in line and line.endswith('/proj')
+                   for line in ed.text()), ed.text()
+
+    with Narval(binary, repo, rows=40, cols=120) as ed:
+        switch(ed)
+        ed.keys(CTRL_X, 'g', delay=0.5)
+        git_page(ed)
+        ed.quit()
+    for needle in ('▸ Git', 'Branch    ', 'Changes   ', 'D  gone.c', '2 more',
+                   'Open git status'):
+        with Narval(binary, repo, rows=40, cols=120) as ed:
+            switch(ed)
+            move_to(ed, needle)
+            ed.keys('\r', delay=0.5)
+            git_page(ed)
+            ed.quit()
+    with Narval(binary, repo, rows=40, cols=120) as ed:
+        switch(ed)
+        move_to(ed, 'M  kept.c')
+        ed.keys('\r', delay=0.5)
+        ed.wait_for('int changed;')
+        ed.quit()
+
+
 def dashboard_extended(binary, repo):
     """dashboard-commands replaces what's found, a package's section shows
     up with dashboard-add-section and ENTER calls its action; q closes."""
@@ -4073,6 +4143,7 @@ TESTS = [
     ('config-reload', config_reload),
     ('dashboard-on-start', dashboard_on_start),
     ('dashboard-on-switch', dashboard_on_switch),
+    ('dashboard-git-after-switch', dashboard_git_after_switch),
     ('dashboard-extended', dashboard_extended),
     ('session-restore', session_restore),
     ('session-switch', session_switch),

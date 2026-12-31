@@ -1,8 +1,8 @@
 ;; ─── Git ────────────────────────────────────────────────────────────────────
 ;; (add-package "git") — a small magit-style git manager.
 ;;
-;;   CTRL-x g   git status of the current file's repository (or the working
-;;              directory's), in the *git* buffer
+;;   CTRL-x g   git status of the current file's repository (else the current
+;;              project's, else the working directory's), in the *git* buffer
 ;;
 ;; In *git* (sticky "git" prefix):
 ;;
@@ -271,15 +271,20 @@
 (define (git-status-dir dir) (git--open (expand-path dir)))
 
 ;; The current file's repository — or, when that file isn't in one (the
-;; splash screen lives in ~/.narval/assets) or there's no file at all, the
-;; working directory's, the same fallback dired uses.
+;; splash screen lives in ~/.narval/assets) or there's no file at all (the
+;; dashboard, dired), the current project's, then the working directory's,
+;; the same fallback dired uses. The project comes first: after a
+;; project-switch the working directory is still wherever narval started.
+(define (git--in-repo? dir)
+  (and (not (string=? dir "")) (git--ok? (git--toplevel dir))))
+
 (define (git-status)
   (let* ((file (buffer-filename))
-         (file-dir (if (string=? file "") "" (expand-path ".." file))))
-    (git--open (if (and (not (string=? file-dir ""))
-                        (git--ok? (git--toplevel file-dir)))
-                   file-dir
-                   (editor-pwd)))))
+         (file-dir (if (string=? file "") "" (expand-path ".." file)))
+         (root (project-root)))
+    (git--open (cond ((git--in-repo? file-dir) file-dir)
+                     ((git--in-repo? root) root)
+                     (else (editor-pwd))))))
 
 ;; ─── staging ────────────────────────────────────────────────────────────────
 

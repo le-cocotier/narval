@@ -61,7 +61,8 @@ fi
 # .deb's Depends cover the terminal narval only, and SDL3 on the runner
 # would otherwise add the window app (and break rpmbuild on its files).
 meson setup "$WORK/build" "$ROOT" "${CROSS[@]}" --prefix=/usr --buildtype=release -Dgui=disabled >/dev/null
-meson compile -C "$WORK/build"
+# Only what is packaged: the tests and fuzzers would more than double the build.
+meson compile -C "$WORK/build" narval:executable
 DESTDIR="$WORK/root" meson install -C "$WORK/build" --no-rebuild >/dev/null
 "$STRIP" "$WORK/root/usr/bin/narval"
 mkdir -p "$WORK/root/usr/share/doc/narval"

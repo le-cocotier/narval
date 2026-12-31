@@ -13,6 +13,9 @@
  * from including syntax_highlighter.h.
  */
 
+// MAP_ANON, for lisp.h's pages: not plain C99, so some C libraries' headers
+// (Debian 12's) only declare it when asked. Before any #include.
+#define _DEFAULT_SOURCE
 // What the implementation uses from the C library, which lisp.h does not
 // include itself (the editor's own files get these from their other headers).
 #include <stdlib.h>

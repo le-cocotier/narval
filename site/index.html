@@ -207,7 +207,14 @@ footer a { color: var(--muted); }
 sudo dnf install ./narval-&lt;version&gt;-1.x86_64.rpm</pre>
       </div>
       <div>
-        <h3>macOS, and any other system</h3>
+        <h3>macOS 11 or later</h3>
+        <p>From the <a href="https://github.com/le-cocotier/narval/releases/latest">GitHub releases page</a>
+          (or the <a href="https://git.giorgio-nas.fr/arthur/narval/releases">Gitea one</a>),
+          download <code>Narval-&lt;version&gt;-macos-universal.dmg</code> (the window app) or
+          <code>narval-&lt;version&gt;-macos-universal.tar.gz</code> (the terminal <code>narval</code>).
+          They aren't notarized: after the first, blocked, launch, allow it in System Settings,
+          Privacy &amp; Security, <em>Open Anyway</em>.</p>
+        <h3>From source, on macOS or any other system</h3>
 <pre>git clone https://git.giorgio-nas.fr/arthur/narval.git
 cd narval &amp;&amp; ./install.sh</pre>
         <p><code>install.sh</code> builds narval and offers to install meson, ninja and a C

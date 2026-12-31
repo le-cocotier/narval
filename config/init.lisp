@@ -47,8 +47,9 @@
 ;; natural scrolling included). #t turns that around, in narval only.
 (define MOUSE-REVERSE-SCROLL #f)
 
-;; Keys with modifiers. Every Alt/Option and Ctrl combination has a name
-;; for map-key, modifiers in the order CTRL-ALT-SHIFT-:
+;; Keys with modifiers. Every Alt/Option, Ctrl and Command/Windows key
+;; combination has a name for map-key, modifiers in the order
+;; CTRL-ALT-SHIFT-SUPER-:
 ;;   "ALT-x" "ALT-X" (Alt+Shift+x) "ALT-1" "ALT-." "ALT-ENTER" "ALT-SPACE"
 ;;   "ALT-BACKSPACE" "CTRL-ALT-k" "CTRL-1" "CTRL-." "CTRL-SHIFT-a"
 ;;   "CTRL-ENTER" "SHIFT-ENTER" "SHIFT-TAB" "CTRL-\\" "CTRL-]"
@@ -59,6 +60,13 @@
 ;; unbound ALT-a types "a" (so AZERTY's Option+( still gives "{"), ALT-f
 ;; and ALT-b as ALT-ARROW-RIGHT/LEFT. describe-key (CTRL-x h k) shows
 ;; what a key is called.
+;;
+;; SUPER- is Command on a Mac, the Windows key, Super on Linux; CMD-,
+;; COMMAND-, WIN- and WINDOWS- mean the same: (map-key "CMD-s" editor-save
+;; "no-prefix"). In narval-gui, unbound, Cmd+V pastes and Cmd+Q quits, and
+;; the others do nothing. The system and the window keep some for
+;; themselves (Cmd+Tab, Cmd+Space, Cmd+H, Cmd+M, most Win+ shortcuts).
+;; A terminal keeps Cmd for itself too: see the README.
 ;;
 ;; macOS: Option types special characters (Option+f is "ƒ") unless the
 ;; terminal sends it as Meta: Terminal.app > Settings > Profiles >

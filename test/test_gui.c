@@ -52,6 +52,14 @@ static void testKeyBytes(void) {
   CHECK_STR(keyBytes('a', 'A', KEY_MOD_CTRL | KEY_MOD_SHIFT), "\x1b[27;6;97~");
   // Alt+Shift+1 is Alt+! (the shifted character, no Shift).
   CHECK_STR(keyBytes('1', '!', KEY_MOD_ALT | KEY_MOD_SHIFT), "\x1b[27;3;33~");
+  // Cmd / the Windows key: kitty's CSI u, which has a bit for it; the
+  // keys that are no character, 16 in xterm's sequences.
+  CHECK_STR(keyBytes('s', 'S', KEY_MOD_SUPER), "\x1b[115;9u");
+  CHECK_STR(keyBytes('s', 'S', KEY_MOD_SUPER | KEY_MOD_ALT), "\x1b[115;11u");
+  CHECK_STR(keyBytes('1', '!', KEY_MOD_SUPER | KEY_MOD_SHIFT), "\x1b[33;9u");
+  CHECK_STR(keyBytes(SDLK_LEFT, SDLK_LEFT, KEY_MOD_SUPER), "\x1b[1;17D");
+  CHECK_STR(keyBytes(SDLK_RETURN, SDLK_RETURN, KEY_MOD_SUPER), "\x1b[27;17;13~");
+  CHECK_STR(keyBytes(SDLK_F5, SDLK_F5, KEY_MOD_SUPER), "\x1b[15;17~");
 }
 
 static void pushText(const char *text) {
@@ -156,6 +164,57 @@ static void testOptionKeys(void) {
   E.key_binds = NULL;
   E.number_of_keybinds = 0;
   guiSetOptionIsMeta(0);
+}
+
+// Cmd / the Windows key: SUPER-x for what is bound, nothing for the rest
+// (and nothing typed).
+static void testSuperKeys(void) {
+  int ready[1];
+  OsStream *keys[1] = {NULL};
+  struct keyBind_t binds[3] = {{.key_sequence = "SUPER-s"},
+                               {.key_sequence = "SUPER-S"},
+                               {.key_sequence = "SUPER-ARROW-LEFT"}};
+  struct prefix_t prefixes[2] = {{.prefix_name = "no-prefix", .prefix_id = 0},
+                                 {.prefix_name = "*", .prefix_id = 1}};
+
+  E.prefix = prefixes;
+  E.number_of_prefix = 1;
+  E.key_binds = binds;
+  E.number_of_keybinds = 3;
+
+  // Cmd+s, Cmd+Shift+s and Cmd+Left are bound; Cmd+x is not and types
+  // nothing, whatever text the system reports with it. The Windows key
+  // and the right Cmd key are the same modifier.
+  pushKey(SDL_SCANCODE_S, SDLK_S, SDL_KMOD_LGUI, NULL);
+  pushKey(SDL_SCANCODE_X, SDLK_X, SDL_KMOD_LGUI, "x");
+  pushKey(SDL_SCANCODE_S, SDLK_S, SDL_KMOD_RGUI | SDL_KMOD_LSHIFT, NULL);
+  pushKey(SDL_SCANCODE_LEFT, SDLK_LEFT, SDL_KMOD_LGUI, NULL);
+  pushKey(SDL_SCANCODE_Q, SDLK_A, SDL_KMOD_LGUI | SDL_KMOD_LALT, NULL);
+  pushKey(SDL_SCANCODE_S, SDLK_S, SDL_KMOD_LCTRL | SDL_KMOD_LGUI, NULL);
+  // A plain key after them is typed as ever.
+  pushKey(SDL_SCANCODE_A, SDLK_A, SDL_KMOD_NONE, "a");
+  CHECK_INT(screenWait(keys, 1, 50, ready), 1);
+  CHECK_NEXT_KEY("SUPER-s");
+  CHECK_NEXT_KEY("SUPER-S");
+  CHECK_NEXT_KEY("SUPER-ARROW-LEFT");
+  CHECK_NEXT_KEY("a");
+
+  // Unbound, Cmd+V still pastes the clipboard (a paste, not two keys)...
+  SDL_SetClipboardText("hi");
+  pushKey(SDL_SCANCODE_V, SDLK_V, SDL_KMOD_LGUI, NULL);
+  CHECK_INT(screenWait(keys, 1, 50, ready), 1);
+  CHECK_NEXT_KEY("h");
+  CHECK_NEXT_KEY("i");
+  // ...and bound, it is the binding's.
+  binds[0].key_sequence = "SUPER-v";
+  pushKey(SDL_SCANCODE_V, SDLK_V, SDL_KMOD_LGUI, NULL);
+  CHECK_INT(screenWait(keys, 1, 50, ready), 1);
+  CHECK_NEXT_KEY("SUPER-v");
+
+  E.prefix = NULL;
+  E.number_of_prefix = 0;
+  E.key_binds = NULL;
+  E.number_of_keybinds = 0;
 }
 
 static void testEvents(void) {
@@ -510,6 +569,7 @@ int main(const int argc, char **argv) {
   }
   testEvents();
   testOptionKeys();
+  testSuperKeys();
   testEveryKey();
   testDrawing();
   testCellGlyphs();

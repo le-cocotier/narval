@@ -110,14 +110,15 @@
 // KEY_MOD_* bits and character[2] the key without them: a character
 // ('x', 'X', '1', ' ', '\r', '\t', ESC, BACKSPACE) or one of the codes
 // above (ARROW_LEFT, FUNCTION_KEY + n, ...). keyMake() builds it, and
-// keyToString() names it "CTRL-ALT-SHIFT-<key>" ("ALT-x", "CTRL-ARROW-UP",
-// "SHIFT-TAB"), modifiers always in that order. Plain Ctrl+letter stays
+// keyToString() names it "CTRL-ALT-SHIFT-SUPER-<key>" ("ALT-x", "CTRL-ARROW-UP",
+// "SHIFT-TAB", "SUPER-s"), modifiers always in that order. Plain Ctrl+letter stays
 // its control byte ("CTRL-a"), Shift+letter the capital, and Alt+Shift+
 // letter is "ALT-X".
 #define MOD_KEY          0xBE
 #define KEY_MOD_SHIFT    1
 #define KEY_MOD_ALT      2      // Alt, Option, Meta
 #define KEY_MOD_CTRL     4
+#define KEY_MOD_SUPER    8      // Command on a Mac, the Windows key, Super on Linux
 #define IS_MOD_KEY(k)    ((k)->length == 1 && (k)->character[0] == MOD_KEY)
 // Asks the terminal to report keys that otherwise all look the same
 // (Ctrl+1, Ctrl+., Ctrl+Shift+a, ...) with xterm's modifyOtherKeys, level

@@ -925,6 +925,25 @@ def modified_keys(binary, repo):
         assert ed.output.rfind(b'\x1b[>4;0m') > ed.output.rfind(b'\x1b[>4;1m')
 
 
+def super_keys(binary, repo):
+    """Cmd / the Windows key, from a terminal that sends it (kitty's CSI u),
+    binds as SUPER-, CMD- or WIN-; unbound, it types nothing."""
+    with Narval(binary, repo) as ed:
+        with open(ed.path('.narval/packages/personal-config/init.lisp'), 'a') as f:
+            f.write('\n(map-key "CMD-s" \'(editor-insert-char "A") "no-prefix")'
+                    '\n(map-key "WIN-ARROW-LEFT" \'(editor-insert-char "B") "no-prefix")'
+                    '\n(map-key "SUPER-SHIFT-p" \'(editor-insert-char "C") "no-prefix")\n')
+        with open(ed.path('k.txt'), 'w') as f:
+            f.write('\n')
+        ed.start('k.txt')
+        ed.wait_for('k.txt')
+        ed.keys('\x1b[115;9u', '\x1b[1;17D', '\x1b[112;10u', '\x1b[120;9u', 'y', delay=0.3)
+        ed.wait_for('ABCy')
+        for _ in range(4):
+            ed.keys(CTRL_X, 'u', delay=0.1)
+        ed.quit()
+
+
 def terminal_modified_keys(binary, repo):
     """A terminal pane's program gets modified keys as xterm sends them."""
     if not shutil.which('od'):
@@ -935,7 +954,8 @@ def terminal_modified_keys(binary, repo):
         shell(ed, "stty raw -echo; head -c 20 | od -An -c; stty sane")
         ed.pump(0.5)
         # Alt+j, Ctrl+Left, Ctrl+1, Ctrl+Alt+a: 20 bytes, od's 16 a line.
-        ed.keys('\x1bj', '\x1b[1;5D', '\x1b[27;5;49~', '\x1b\x01', delay=0.2)
+        # Cmd+s first: it is not sent to the program.
+        ed.keys('\x1b[115;9u', '\x1bj', '\x1b[1;5D', '\x1b[27;5;49~', '\x1b\x01', delay=0.2)
         ed.wait_for('033   j 033   [   1   ;   5   D 033   [   2   7   ;   5   ;   4')
         ed.wait_for("9   ~ 033 001")
         ed.quit()
@@ -3783,6 +3803,7 @@ TESTS = [
     ('terminal-app-shift-function-keys', terminal_app_shift_function_keys),
     ('modified-keys', modified_keys),
     ('terminal-modified-keys', terminal_modified_keys),
+    ('super-keys', super_keys),
     ('tab-completion-list', tab_completion_list),
     ('project-root-start', project_root_start),
     ('lsp-snippet-completion', lsp_snippet_completion),

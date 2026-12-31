@@ -152,10 +152,11 @@ char* keyToString(const Utf8Char* key)
     }
     else if (IS_MOD_KEY(key))
     {
-        n = snprintf(key_str, sizeof(key_str), "%s%s%s",
+        n = snprintf(key_str, sizeof(key_str), "%s%s%s%s",
                      (mods & KEY_MOD_CTRL) ? "CTRL-" : "",
                      (mods & KEY_MOD_ALT) ? "ALT-" : "",
-                     (mods & KEY_MOD_SHIFT) ? "SHIFT-" : "");
+                     (mods & KEY_MOD_SHIFT) ? "SHIFT-" : "",
+                     (mods & KEY_MOD_SUPER) ? "SUPER-" : "");
         plainKeyName(key->character[2], key_str + n, sizeof(key_str) - n);
     }
     else if (c == ' ')
@@ -259,7 +260,10 @@ int keyFallback(const Utf8Char *key, Utf8Char *out)
 
     if (!IS_MOD_KEY(key))
         return 0;
-    if (mods == KEY_MOD_ALT && (base == 'f' || base == 'b'))
+    if (mods & KEY_MOD_SUPER)
+        // Cmd+a is no "a": unbound, it does nothing.
+        keyMake(out, 0, UNKNOWN_KEY);
+    else if (mods == KEY_MOD_ALT && (base == 'f' || base == 'b'))
         keyMake(out, KEY_MOD_ALT, base == 'f' ? ARROW_RIGHT : ARROW_LEFT);
     else if (base >= 0x80 || base == '\x1b' || base == '\r' || base == '\t' || base == BACKSPACE)
         // Ctrl+Up as Up, Alt+Enter as Enter.
@@ -275,7 +279,9 @@ int keyEscapeSequence(const Utf8Char *key, char *out, const size_t size)
     static const int tilde_fkeys[12] = {11, 12, 13, 14, 15, 17, 18, 19, 20, 21, 23, 24};
     unsigned char base;
     int mods = keySplit(key, &base);
-    const int xterm_mod = 1 + mods; // KEY_MOD_* bits are xterm's
+    // KEY_MOD_* bits are xterm's; Super has none there: kitty's CSI u gives
+    // it 8 (which xterm's Meta already has), the other sequences 16.
+    const int xterm_mod = 1 + (mods & ~KEY_MOD_SUPER) + ((mods & KEY_MOD_SUPER) ? 16 : 0);
     const char *alt = (mods & KEY_MOD_ALT) ? "\x1b" : "";
     char final = 0;
     int tilde = 0;
@@ -319,6 +325,9 @@ int keyEscapeSequence(const Utf8Char *key, char *out, const size_t size)
         return 0; // UNKNOWN_KEY, mouse reports: nothing a program would read
     if (base == '\t' && mods == KEY_MOD_SHIFT)
         return snprintf(out, size, "\x1b[Z");
+    // A character with Super: kitty's CSI u, the one that has a bit for it.
+    if ((mods & KEY_MOD_SUPER) && base >= ' ' && base < 0x7F)
+        return snprintf(out, size, "\x1b[%d;%du", base, 1 + mods);
     // A character: what it is with Ctrl applied, after ESC for Alt. Ctrl
     // on a key without a control byte (Ctrl+1) or Shift on Enter: as
     // modifyOtherKeys reports it.
@@ -344,6 +353,8 @@ static int modifierPrefix(const char *name, int *len)
         {"ALT-", KEY_MOD_ALT}, {"OPTION-", KEY_MOD_ALT}, {"OPT-", KEY_MOD_ALT},
         {"META-", KEY_MOD_ALT}, {"M-", KEY_MOD_ALT},
         {"SHIFT-", KEY_MOD_SHIFT}, {"S-", KEY_MOD_SHIFT},
+        {"SUPER-", KEY_MOD_SUPER}, {"CMD-", KEY_MOD_SUPER}, {"COMMAND-", KEY_MOD_SUPER},
+        {"WIN-", KEY_MOD_SUPER}, {"WINDOWS-", KEY_MOD_SUPER},
     };
     size_t i;
     size_t n;

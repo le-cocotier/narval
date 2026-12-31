@@ -243,8 +243,11 @@ static unsigned char readX10Mouse(void)
 /**
  * @brief xterm's modifier parameter (1 + 1 Shift, 2 Alt, 4 Ctrl, 8 Meta)
  * as KEY_MOD_* bits; Meta counts as Alt. Caps and Num Lock are dropped.
+ * @details Super: 16 in any sequence (kitty's Hyper, which nothing here
+ * uses; narval-gui's way of sending the arrows and F-keys with Cmd), and 8
+ * in kitty's CSI u (`kitty`), where 32 is Meta. Elsewhere 8 stays Meta.
  */
-static int modsFromXterm(const long param)
+static int modsFromXterm(const long param, const int kitty)
 {
     const long bits = param - 1;
     int mods = 0;
@@ -253,8 +256,10 @@ static int modsFromXterm(const long param)
         return 0;
     if (bits & 1)
         mods |= KEY_MOD_SHIFT;
-    if (bits & (2 | 8))
+    if (bits & (kitty ? 2 | 32 : 2 | 8))
         mods |= KEY_MOD_ALT;
+    if (bits & (kitty ? 8 | 16 : 16))
+        mods |= KEY_MOD_SUPER;
     if (bits & 4)
         mods |= KEY_MOD_CTRL;
     return mods;
@@ -410,7 +415,7 @@ static void readEscapeSequence(Utf8Char *key, const char intro)
         mods = 0;
         if (seq1 >= '2' && seq1 <= '9')
         {
-            mods = modsFromXterm(seq1 - '0');
+            mods = modsFromXterm(seq1 - '0', 0);
             if (readKeyBytes(&seq1, 1) != 1)
                 seq1 = 0;
         }
@@ -436,7 +441,7 @@ static void readEscapeSequence(Utf8Char *key, const char intro)
         // \x1b[15~ (F5), \x1b[3;5~ (Ctrl+Delete), \x1b[1;3C (Alt+Right),
         // \x1b[27;5;49~ (Ctrl+1, modifyOtherKeys), \x1b[49;5u (CSI u).
         final = readCsiParams(seq1, params, &count);
-        mods = count > 1 ? modsFromXterm(params[1]) : 0;
+        mods = count > 1 ? modsFromXterm(params[1], final == 'u') : 0;
         if (final == '~' && params[0] == 27 && count > 2)
             keyFromCodepoint(key, params[2], mods);
         else if (final == 'u')

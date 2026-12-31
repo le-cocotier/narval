@@ -223,10 +223,21 @@
          (renamed (string-split path " -> " 2)))
     (if (pair? (cdr renamed)) (car (cdr renamed)) path)))
 
-(define (dashboard--git-status-command)
+;; Opens the *git* page of `root`, the dashboard's project: the dashboard has
+;; no file of its own for git-status to find the repository from.
+(define (dashboard--git-open root)
+  (lambda () (git-status-dir root)))
+
+(define (dashboard--git-status-command root)
   (if (package-loaded? "git")
-      (list (cons "Open git status (CTRL-x g)" (lambda () (git-status))))
+      (list (cons "Open git status (CTRL-x g)" (dashboard--git-open root)))
       '()))
+
+;; A row of the git section that opens the git page, if the package is there.
+(define (dashboard--git-row root text)
+  (if (package-loaded? "git")
+      (cons text (dashboard--git-open root))
+      text))
 
 (define (dashboard--section-git root)
   (if (or (string=? root "") (not (find-program "git")))
@@ -248,21 +259,24 @@
                                 (let ((path (dashboard--status-path line)))
                                   (cons (string-append (dashboard--git-mark (substring line 0 2))
                                                        " " (substring line 0 2) "  " path)
+                                        ;; deleted: nothing to open but the git page
                                         (if (dashboard--starts-with? line " D")
-                                            #f
+                                            (if (package-loaded? "git") (dashboard--git-open root) #f)
                                             (dashboard--join root path)))))
                               shown)))
               (append
-               (list (string-append "Branch    " branch)
-                     (string-append "Changes   "
-                                    (if (= count 0)
-                                        "none, the tree is clean"
-                                        (dashboard--change-summary changes))))
+               (list (dashboard--git-row root (string-append "Branch    " branch))
+                     (dashboard--git-row root
+                                         (string-append "Changes   "
+                                                        (if (= count 0)
+                                                            "none, the tree is clean"
+                                                            (dashboard--change-summary changes)))))
                rows
                (if (> count (length shown))
-                   (list (string-append "… " (number->string (- count (length shown))) " more"))
+                   (list (dashboard--git-row
+                          root (string-append "… " (number->string (- count (length shown))) " more")))
                    '())
-               (dashboard--git-status-command)))))))
+               (dashboard--git-status-command root)))))))
 
 ;; commands -----------------------------------------------------------------
 
@@ -496,7 +510,11 @@
         '()
         (let ((rows ((cdr (cdr entry)) root)))
           (if (pair? rows)
-              (cons (cons (dashboard--header (car (cdr entry))) #f)
+              ;; ENTER on the Git title opens the git page too.
+              (cons (cons (dashboard--header (car (cdr entry)))
+                          (if (and (string=? name "git") (package-loaded? "git"))
+                              (dashboard--git-open root)
+                              #f))
                     (map dashboard--row rows))
               '())))))
 

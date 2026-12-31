@@ -166,8 +166,8 @@ static void testOptionKeys(void) {
   guiSetOptionIsMeta(0);
 }
 
-// Cmd / the Windows key: SUPER-x for what is bound, nothing for the rest
-// (and nothing typed).
+// Cmd / the Windows key: SUPER-x, bound or not (and nothing typed). Unbound,
+// Cmd+V, Cmd+Q and a Mac's Cmd+W are the window's.
 static void testSuperKeys(void) {
   int ready[1];
   OsStream *keys[1] = {NULL};
@@ -182,22 +182,47 @@ static void testSuperKeys(void) {
   E.key_binds = binds;
   E.number_of_keybinds = 3;
 
-  // Cmd+s, Cmd+Shift+s and Cmd+Left are bound; Cmd+x is not and types
-  // nothing, whatever text the system reports with it. The Windows key
-  // and the right Cmd key are the same modifier.
+  // Cmd+s, Cmd+Shift+s and Cmd+Left are bound, the others aren't; none
+  // types, whatever text the system reports with it. The Windows key and
+  // the right Cmd key are the same modifier.
   pushKey(SDL_SCANCODE_S, SDLK_S, SDL_KMOD_LGUI, NULL);
   pushKey(SDL_SCANCODE_X, SDLK_X, SDL_KMOD_LGUI, "x");
   pushKey(SDL_SCANCODE_S, SDLK_S, SDL_KMOD_RGUI | SDL_KMOD_LSHIFT, NULL);
   pushKey(SDL_SCANCODE_LEFT, SDLK_LEFT, SDL_KMOD_LGUI, NULL);
-  pushKey(SDL_SCANCODE_Q, SDLK_A, SDL_KMOD_LGUI | SDL_KMOD_LALT, NULL);
+  pushKey(SDL_SCANCODE_A, SDLK_A, SDL_KMOD_LGUI | SDL_KMOD_LALT, NULL);
   pushKey(SDL_SCANCODE_S, SDLK_S, SDL_KMOD_LCTRL | SDL_KMOD_LGUI, NULL);
   // A plain key after them is typed as ever.
   pushKey(SDL_SCANCODE_A, SDLK_A, SDL_KMOD_NONE, "a");
   CHECK_INT(screenWait(keys, 1, 50, ready), 1);
   CHECK_NEXT_KEY("SUPER-s");
+  CHECK_NEXT_KEY("SUPER-x");  // unbound: the editor gets it, and ignores it
   CHECK_NEXT_KEY("SUPER-S");
   CHECK_NEXT_KEY("SUPER-ARROW-LEFT");
+  CHECK_NEXT_KEY("ALT-SUPER-a");
+  CHECK_NEXT_KEY("CTRL-SUPER-s");
   CHECK_NEXT_KEY("a");
+
+  // Cmd+Q and, on a Mac, Cmd+W ask to quit once: with unsaved changes
+  // that warns. Closing the window sends no SDL_EVENT_QUIT on top.
+  CHECK(!SDL_GetHintBoolean(SDL_HINT_QUIT_ON_LAST_WINDOW_CLOSE, true));
+  guiSetOptionIsMeta(1);
+  E.dirty = 1;
+  E.quit_times_buffer = 1;
+  E.exit_requested = 0;
+  pushKey(SDL_SCANCODE_W, SDLK_W, SDL_KMOD_LGUI, NULL);
+  pushKey(SDL_SCANCODE_A, SDLK_A, SDL_KMOD_NONE, "a");
+  CHECK_INT(screenWait(keys, 1, 50, ready), 1);
+  CHECK_NEXT_KEY("a");
+  CHECK_INT(E.quit_times_buffer, 0);
+  CHECK_INT(E.exit_requested, 0);
+  pushKey(SDL_SCANCODE_Q, SDLK_Q, SDL_KMOD_LGUI, NULL);
+  pushKey(SDL_SCANCODE_A, SDLK_A, SDL_KMOD_NONE, "a");
+  CHECK_INT(screenWait(keys, 1, 50, ready), 1);
+  CHECK_NEXT_KEY("a");
+  CHECK_INT(E.exit_requested, 1);
+  E.dirty = 0;
+  E.exit_requested = 0;
+  guiSetOptionIsMeta(0);
 
   // Unbound, Cmd+V still pastes the clipboard (a paste, not two keys)...
   SDL_SetClipboardText("hi");

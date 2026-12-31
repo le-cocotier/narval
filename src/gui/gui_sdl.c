@@ -465,24 +465,29 @@ static void handleKeyDown(const SDL_KeyboardEvent *k)
             mods &= ~KEY_MOD_CTRL;
     }
     // Cmd (macOS) / the Windows key / Super is a modifier like the others:
-    // SUPER-x is a key to bind. What nothing is bound to is the window's
-    // own shortcut, Cmd+V pastes and Cmd+Q quits, or nothing (never typed).
+    // SUPER-x goes to the editor, which does nothing with what isn't
+    // bound, and it types nothing. Unbound, a few are the window's own:
+    // Cmd+V pastes, Cmd+Q quits, and on a Mac Cmd+W (the menu's Close,
+    // whose shortcut os_window_menu_keys_release() takes away) does too.
     if (k->mod & SDL_KMOD_GUI)
     {
         Utf8Char key;
+        int bound;
 
         mods |= KEY_MOD_SUPER;
+        bound = keyOfPress(keycode, shifted, mods, &key) && keyIsBound(&key);
         G.drop_text = 1;
-        if (keyOfPress(keycode, shifted, mods, &key) && keyIsBound(&key))
+        if (!bound && plain == SDLK_V)
+            pasteClipboard();
+        else if (!bound && (plain == SDLK_Q ||
+                            (optionIsMeta && plain == SDLK_W && !(mods & (KEY_MOD_SHIFT | KEY_MOD_CTRL)))))
+            requestQuit();
+        else
         {
             n = guiKeyBytes(keycode, shifted, mods, bytes, sizeof(bytes));
             if (n > 0)
                 queueBytes(bytes, (size_t) n);
         }
-        else if (plain == SDLK_V)
-            pasteClipboard();
-        else if (plain == SDLK_Q)
-            requestQuit();
         return;
     }
     if (optionIsMeta && (mods & KEY_MOD_ALT) && altTypesText(keycode, shifted, mods))
@@ -2046,6 +2051,9 @@ int guiOpen(const char *font_path)
     // Before anything else allocates through SDL. Fails only on NULL hooks.
     SDL_SetMemoryFunctions(sdlMalloc, sdlCalloc, sdlRealloc, sdlFree);
     SDL_SetAppMetadata("narval", NARVAL_VERSION, "dev.narval.editor");
+    // Closing the window would also send SDL_EVENT_QUIT: two requests to
+    // quit, and the second one is the "quit anyway" of unsaved changes.
+    SDL_SetHint(SDL_HINT_QUIT_ON_LAST_WINDOW_CLOSE, "0");
     if (!SDL_Init(SDL_INIT_VIDEO))
     {
         fprintf(stderr, "narval-gui: can't open a window: %s\n", SDL_GetError());
@@ -2069,6 +2077,8 @@ int guiOpen(const char *font_path)
         return -1;
     }
     G.open = 1;
+    if (strcmp(SDL_GetCurrentVideoDriver(), "cocoa") == 0)
+        os_window_menu_keys_release();
     G.titlebar_rgb = -1;
     SDL_SetRenderVSync(G.renderer, 1);
     // Metal's layer keeps three drawables by default, each a whole window

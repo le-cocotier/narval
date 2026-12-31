@@ -255,17 +255,18 @@ the right one types characters (AltGr).
 Command on a Mac (the Windows key, Super on Linux) is a modifier of its own, `SUPER-` in
 `init.lisp` (`CMD-` and `WIN-` mean the same): `(map-key "CMD-s" editor-save "no-prefix")`.
 Unbound, Cmd+V pastes the clipboard as it is, as a paste in a terminal does (nothing is indented or
-closed on the way, and one undo removes it), Cmd+Q or the close button do what `CTRL-x CTRL-c`
-does, unsaved-changes warning included, and the other combinations do nothing. The system keeps
-some for itself, which never reach narval (Cmd+Tab, Cmd+Space, Cmd+H, Cmd+M, most Win+ and Super+
-shortcuts).
+closed on the way, and one undo removes it); Cmd+Q, Cmd+W (Mac) and the close button do what
+`CTRL-x CTRL-c` does, unsaved-changes warning included; the other combinations do nothing. The
+system keeps some for itself (Cmd+Tab, Cmd+Space, most Win+ and Super+ shortcuts), and Cmd+H and
+Cmd+M still hide and minimize the window, so don't bind those.
 
 In a terminal, Cmd stays with the terminal unless you tell it to send the key, as kitty's
-`CSI u` (`ESC [ <character code> ; 9 u`; Cmd+s is `ESC [ 115;9u`). Terminal.app can't; in Ghostty
-`keybind = cmd+s=csi:115;9u`, in kitty `map cmd+s send_text all \x1b[115;9u`, in iTerm2 a
-"Send Escape Sequence" key mapping of `[115;9u`. For an arrow or F-key use 17 instead of 9
-(`ESC [ 1;17D` is Cmd+Left). The
-mouse wheel and clicks work as in a terminal with `MOUSE` on (drag to select, double-click a word,
+`CSI u` (`ESC [ <character code> ; 9 u`; Cmd+s is `ESC [ 115;9u`). In Ghostty that is
+`keybind = cmd+s=csi:115;9u`; in iTerm2, a "Send Escape Sequence" key mapping of `[115;9u`;
+any terminal that can map a key to a sequence can do the same. For an arrow or F-key use 17
+instead of 9 (`ESC [ 1;17D` is Cmd+Left).
+
+The mouse wheel and clicks work as in a terminal with `MOUSE` on (drag to select, double-click a word,
 triple-click a line, Shift+click to extend), and the wheel scrolls the way the
 system is set to (macOS's natural scrolling included; `MOUSE-REVERSE-SCROLL` turns it around). `GUI-FONT-SIZE` and `GUI-FONT` in
 `init.lisp` set the font (a path to a .ttf, .otf or .ttc file; `~/` is your home folder; on

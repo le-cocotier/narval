@@ -939,6 +939,10 @@ def super_keys(binary, repo):
         ed.wait_for('k.txt')
         ed.keys('\x1b[115;9u', '\x1b[1;17D', '\x1b[112;10u', '\x1b[120;9u', 'y', delay=0.3)
         ed.wait_for('ABCy')
+        # In a prompt too, an unbound one types nothing.
+        ed.keys(CTRL_X, 'f', 'o', '\x1b[120;9u', 'k.txt', '\r', delay=0.3)
+        ed.wait_for('ok.txt')
+        ed.keys(CTRL_X, 'k', delay=0.3)
         for _ in range(4):
             ed.keys(CTRL_X, 'u', delay=0.1)
         ed.quit()

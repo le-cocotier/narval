@@ -63,10 +63,11 @@
 ;;
 ;; SUPER- is Command on a Mac, the Windows key, Super on Linux; CMD-,
 ;; COMMAND-, WIN- and WINDOWS- mean the same: (map-key "CMD-s" editor-save
-;; "no-prefix"). In narval-gui, unbound, Cmd+V pastes and Cmd+Q quits, and
-;; the others do nothing. The system and the window keep some for
-;; themselves (Cmd+Tab, Cmd+Space, Cmd+H, Cmd+M, most Win+ shortcuts).
-;; A terminal keeps Cmd for itself too: see the README.
+;; "no-prefix"). In narval-gui, unbound, Cmd+V pastes, Cmd+Q and Cmd+W
+;; (Mac) quit, and the others do nothing. The system keeps some for itself
+;; (Cmd+Tab, Cmd+Space, most Win+ shortcuts), and Cmd+H and Cmd+M still
+;; hide and minimize the window, so don't bind those. A terminal keeps Cmd
+;; for itself too: see the README.
 ;;
 ;; macOS: Option types special characters (Option+f is "ƒ") unless the
 ;; terminal sends it as Meta: Terminal.app > Settings > Profiles >

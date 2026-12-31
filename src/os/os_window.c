@@ -73,6 +73,41 @@ void os_window_metal_drawables(void *layer, const int count)
     ((void (*)(id, SEL, unsigned long)) objc_msgSend)((id) layer, set, (unsigned long) count);
 }
 
+// Every item of `menu` and its submenus that closes or quits loses its
+// shortcut.
+static void releaseKeys(id menu)
+{
+    const long n = ((long (*)(id, SEL)) objc_msgSend)(menu, sel_registerName("numberOfItems"));
+    long i;
+
+    for (i = 0; i < n; i++)
+    {
+        id item = ((id (*)(id, SEL, long)) objc_msgSend)(menu, sel_registerName("itemAtIndex:"), i);
+        id submenu = msgId(item, "submenu");
+        const SEL action = ((SEL (*)(id, SEL)) objc_msgSend)(item, sel_registerName("action"));
+
+        if (submenu)
+            releaseKeys(submenu);
+        else if (action == sel_registerName("performClose:") || action == sel_registerName("closeAll:") ||
+                 action == sel_registerName("terminate:"))
+            msgSetId(item, "setKeyEquivalent:", classMsgId("NSString", "string"));
+    }
+}
+
+void os_window_menu_keys_release(void)
+{
+    id pool;
+    id menu;
+
+    if (!objc_getClass("NSApplication"))
+        return;
+    pool = msgId(classMsgId("NSAutoreleasePool", "alloc"), "init");
+    menu = msgId(classMsgId("NSApplication", "sharedApplication"), "mainMenu");
+    if (menu)
+        releaseKeys(menu);
+    msgId(pool, "drain");
+}
+
 #elif defined(_WIN32)
 
 #include <windows.h>
@@ -101,6 +136,10 @@ void os_window_metal_drawables(void *layer, const int count)
     (void) count;
 }
 
+void os_window_menu_keys_release(void)
+{
+}
+
 #else
 
 // Linux and the BSDs: the window manager draws the title bar its own way.
@@ -114,6 +153,10 @@ void os_window_metal_drawables(void *layer, const int count)
 {
     (void) layer;
     (void) count;
+}
+
+void os_window_menu_keys_release(void)
+{
 }
 
 #endif

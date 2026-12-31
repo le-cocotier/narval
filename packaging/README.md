@@ -58,6 +58,9 @@ gitea-runner register --no-interactive --instance https://git.giorgio-nas.fr \
 gitea-runner daemon
 ```
 
+Pushing a branch named `ci/...` runs the Gitea release jobs without publishing
+anything, to try a change to them before a tag.
+
 `:host` runs the jobs on the Mac itself, as your user: only give it
 repositories you trust.
 

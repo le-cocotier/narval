@@ -16,10 +16,9 @@
  * in full next time, so an unexpected sequence costs speed, never
  * correctness.
  *
- * Each code point is one cell, like everywhere else in the editor (see
- * the wide-character item in TODO.md). Rows are re-sent from column 0 in
- * the same order the frame drew them, so lines with wide characters look
- * the same as before.
+ * The replay counts each code point as one cell, wide or not. Rows are
+ * re-sent from column 0 in the same order the frame drew them, so lines
+ * with wide characters look the same as before.
  */
 
 #include "term/screen_diff.h"

@@ -231,8 +231,7 @@ def terminal_wide_characters(binary, repo):
 
 
 def terminal_fast_typing(binary, repo):
-    """A line typed into the terminal pane in one burst arrives whole (the
-    keystroke loss in TODO.md doesn't reproduce here)."""
+    """A line typed into the terminal pane in one burst arrives whole."""
     with Narval(binary, repo) as ed:
         ed.start()
         open_terminal(ed)

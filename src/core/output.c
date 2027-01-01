@@ -1045,22 +1045,28 @@ void editorDrawMessageBar(struct abuf *ab) {
   // Same reasoning as the status bar: place it, don't inherit a position.
   char pos[32];
   int pos_len = snprintf(pos, sizeof(pos), "\x1b[%d;1H", E.screenrows + 2);
+  const Utf8Char *c;
   int bytes;
   int cols;
+  int width;
   abAppend(ab, pos, pos_len);
 
   abAppend(ab, ERASE_END_LINE, 3);
   if (msg_len && time(NULL) - E.status_msg_time < 5) {
-    // Clip to the screen width (in characters, not bytes): this is the
-    // terminal's last row, so a longer message — a long path, say — wraps
-    // and scrolls the whole screen up a line until the next full redraw.
+    // Clip to the screen width (in cells, not bytes or characters): this is
+    // the terminal's last row, so a longer message — a long path, say —
+    // wraps and scrolls the whole screen up a line until the next full
+    // redraw. An emoji takes two cells, an accent's combining mark none.
     bytes = 0; cols = 0;
-    while (bytes < msg_len && cols < E.screencols - 1) {
-      bytes++;
-      while (bytes < msg_len && ((unsigned char) status[bytes] & 0xC0) == 0x80)
-        bytes++;
-      cols++;
+    for (c = E.status_msg; *c->character; c++) {
+      width = utf8CharWidth(c);
+      if (cols + width > E.screencols - 1)
+        break;
+      cols += width;
+      bytes += c->length;
     }
+    if (bytes > msg_len)
+      bytes = msg_len;
     abAppend(ab, status, bytes);
   }
   gfree(status);

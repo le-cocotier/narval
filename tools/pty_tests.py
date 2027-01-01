@@ -832,6 +832,28 @@ def debugger_lldb_terminal(binary, repo):
         ed.quit()
 
 
+def prompt_wide_characters(binary, repo):
+    """A prompt whose text has wide characters (emoji, two cells each) is
+    clipped to the width of the screen in cells: it used to run past the
+    last column, wrap, and scroll the screen up at every key."""
+    with Narval(binary, repo, rows=12, cols=60) as ed:
+        with open(ed.path('long.txt'), 'w') as f:
+            f.write(''.join('line %d  some text to scroll through\n' % i
+                            for i in range(1, 31)))
+        ed.start('long.txt')
+        ed.wait_for('line 5')
+        before = ed.text()
+        ed.keys(CTRL_X, 'f', delay=0.5)
+        ed.write('a\U0001F600' * 40)
+        ed.pump(1)
+        lines = ed.text()
+        assert lines[:9] == before[:9], '\n'.join(lines)   # nothing scrolled
+        assert lines[-1].startswith('Open : '), lines[-1]
+        assert sum(1 for line in lines if line.startswith('Open :')) == 1, lines
+        ed.keys('\x1b', delay=0.3)
+        ed.quit()
+
+
 def debugger_python_in_terminal(binary, repo):
     """debugpy with "console": "integratedTerminal": its runInTerminal
     request runs the program in a *debuggee* pane, where it reads what is
@@ -4281,6 +4303,7 @@ TESTS = [
     ('debugger-attach', debugger_attach),
     ('debugger-lldb', debugger_lldb),
     ('debugger-attach-lldb', debugger_attach_lldb),
+    ('prompt-wide-characters', prompt_wide_characters),
     ('debugger-lldb-messages', debugger_lldb_messages),
     ('debugger-lldb-stdin', debugger_lldb_stdin),
     ('debugger-lldb-terminal', debugger_lldb_terminal),

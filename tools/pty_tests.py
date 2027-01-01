@@ -649,6 +649,189 @@ def debugger_lldb(binary, repo):
     debug_session(binary, repo, '(define LSP #f)\n(add-package "c")')
 
 
+def debugger_attach_lldb(binary, repo):
+    """Attaching lldb-dap to a running program: the sourceMap of the c
+    package (/tmp is /private/tmp) reaches the attach request too, so a
+    breakpoint in a file under /tmp is found; stopping detaches."""
+    if sys.platform != 'darwin' or not shutil.which('cc'):
+        raise Skip('macOS only')
+    if subprocess.run(['xcrun', '-f', 'lldb-dap'], capture_output=True).returncode != 0:
+        raise Skip('no lldb-dap (Xcode command line tools)')
+    with Narval(binary, repo, rows=30, cols=120) as ed:
+        with open(ed.path('t.c'), 'w') as f:
+            f.write(ATTACHEE.replace('#include <sys/prctl.h>\n', '')
+                    .replace('  prctl(PR_SET_PTRACER, (unsigned long)-1);\n', ''))
+        subprocess.run(['cc', '-g', '-O0', '-o', ed.path('t'), ed.path('t.c')],
+                       check=True)
+        with open(ed.path('.narval/packages/personal-config/init.lisp'), 'a') as f:
+            f.write('\n(define LSP #f)\n(add-package "c")\n')
+        program = subprocess.Popen([ed.path('t')], stdout=subprocess.PIPE)
+        try:
+            assert program.stdout.readline() == b'ready\n'
+            ed.start('t.c')
+            ed.wait_for('ticks++')
+            ed.keys(*([DOWN] * 5), *DEBUG, 'b')
+            ed.wait_for('Added breakpoint at line 6')
+            ed.keys(*DEBUG, 'a', delay=0.5)
+            ed.wait_for('Attach to')
+            ed.keys(*str(program.pid), delay=0.05)
+            ed.wait_for(ed.path('t'))
+            ed.keys('\r', delay=0.3)
+            ed.wait_for('stopped (breakpoint)', 30)
+            assert re.match(r'\s*6 ▶', ed.text()[5]), ed.text()[5]
+            ed.keys(*DEBUG, 'q', delay=0.5)
+            ed.wait_for('Detached from the program', 20)
+            ed.pump(0.5)
+            assert program.poll() is None, 'the program ended with the session'
+            ed.quit()
+        finally:
+            program.kill()
+            program.wait()
+
+
+def debugger_lldb_messages(binary, repo):
+    """CTRL-x B s during a live session says so at once, without asking for
+    a program; a watch out of scope shows lldb's reason, not its preamble."""
+    if sys.platform != 'darwin' or not shutil.which('cc'):
+        raise Skip('macOS only')
+    if subprocess.run(['xcrun', '-f', 'lldb-dap'], capture_output=True).returncode != 0:
+        raise Skip('no lldb-dap (Xcode command line tools)')
+    with Narval(binary, repo, rows=30, cols=140) as ed:
+        with open(ed.path('t.c'), 'w') as f:
+            f.write(DEBUGGEE)
+        subprocess.run(['cc', '-g', '-O0', '-o', ed.path('t'), ed.path('t.c')],
+                       check=True)
+        with open(ed.path('.narval/packages/personal-config/init.lisp'), 'a') as f:
+            f.write('\n(define LSP #f)\n(add-package "c")\n')
+        ed.start('t.c')
+        ed.wait_for('square')
+        ed.keys(DOWN, DOWN, *DEBUG, 'b')
+        ed.keys(*DEBUG, 'c')
+        ed.wait_for('Debug program:')
+        ed.write(ed.path('t') + '\r')
+        ed.wait_for('Arguments:')
+        ed.write('\r')
+        ed.wait_for('stopped (breakpoint)', 20)
+        ed.keys(*DEBUG, 's', delay=0.5)
+        ed.wait_for('already running')
+        assert not any('Debug program' in line for line in ed.text()), ed.text()
+        ed.keys(*DEBUG, 'a', delay=0.5)
+        assert not any('Attach to' in line for line in ed.text()), ed.text()
+        ed.keys(*DEBUG, 'w', delay=0.3)
+        ed.write('total\r')       # main's, and the program is in square
+        ed.wait_for("total = use of undeclared identifier 'total'")
+        assert not any('pure C' in line for line in ed.text()), ed.text()
+        ed.keys(*DEBUG, 'q', delay=0.5)
+        ed.wait_for('Debug session ended')
+        ed.quit()
+
+
+STDIN_PROGRAM = """#include <stdio.h>
+int main(void) {
+  char name[64] = "";
+  printf("name? ");
+  fflush(stdout);
+  if (scanf("%63s", name) != 1)
+    puts("EOF");
+  printf("hello %s\\n", name);
+  return 0;
+}
+"""
+
+
+def lldb_needs_xcode(binary):
+    if sys.platform != 'darwin' or not shutil.which('cc'):
+        raise Skip('macOS only')
+    if subprocess.run(['xcrun', '-f', 'lldb-dap'], capture_output=True).returncode != 0:
+        raise Skip('no lldb-dap (Xcode command line tools)')
+
+
+def debugger_lldb_stdin(binary, repo):
+    """A program reading stdin, debugged with lldb-dap: in the default
+    console nothing is typed to it, and after a few seconds the editor says
+    so; asking for a terminal pane either works or, where macOS refuses the
+    attach to Xcode's lldb-dap, says why and what to do."""
+    lldb_needs_xcode(binary)
+    with Narval(binary, repo, rows=30, cols=140) as ed:
+        with open(ed.path('t.c'), 'w') as f:
+            f.write(STDIN_PROGRAM)
+        subprocess.run(['cc', '-g', '-O0', '-o', ed.path('t'), ed.path('t.c')],
+                       check=True)
+        with open(ed.path('.narval/packages/personal-config/init.lisp'), 'a') as f:
+            f.write('\n(define LSP #f)\n(add-package "c")\n'
+                    '(define (debug-in-terminal) (debug-start \'(("program" . "%s")'
+                    ' ("console" . "integratedTerminal"))))\n' % ed.path('t'))
+        ed.start('t.c')
+        ed.wait_for('scanf')
+        ed.keys(*DEBUG, 'c')
+        ed.wait_for('Debug program:')
+        ed.write(ed.path('t') + '\r')
+        ed.wait_for('Arguments:')
+        ed.write('\r')
+        ed.wait_for("stdin isn't connected", 20)
+        ed.keys(*DEBUG, 'q', delay=0.5)
+        ed.wait_for('Debug session ended')
+        ed.keys('\x1bx', delay=0.4)
+        ed.keys(*'debug-in-terminal', delay=0.02)
+        ed.keys('\r', delay=0.3)
+        for _ in range(200):
+            lines = ed.text()
+            if any('*debuggee*' in line for line in lines) and \
+               any(line.startswith('name?') for line in lines):
+                break   # it works here: nothing to explain
+            if any("macOS won't let lldb attach" in line for line in lines):
+                ed.keys(*DEBUG, 'o', delay=0.5)
+                ed.wait_for('lldb-dap-copy.sh')
+                break
+            ed.pump(0.1)
+        else:
+            raise AssertionError('neither the terminal nor the explanation:\n'
+                                 + '\n'.join(ed.text()))
+        ed.keys('\x1b', delay=0.3)
+        ed.keys(*DEBUG, 'q', delay=0.5)
+        ed.quit()
+
+
+def debugger_lldb_terminal(binary, repo):
+    """The program in a terminal pane with lldb-dap: tools/lldb-dap-copy.sh
+    makes the copy lldb can attach to, and the program reads what is typed
+    in *debuggee*."""
+    lldb_needs_xcode(binary)
+    with Narval(binary, repo, rows=30, cols=140) as ed:
+        with open(ed.path('t.c'), 'w') as f:
+            f.write(STDIN_PROGRAM)
+        subprocess.run(['cc', '-g', '-O0', '-o', ed.path('t'), ed.path('t.c')],
+                       check=True)
+        copy = subprocess.run([os.path.join(repo, 'tools', 'lldb-dap-copy.sh'),
+                               ed.path('lldb-dap')], capture_output=True, text=True)
+        if copy.returncode != 0:
+            raise Skip('no copy of lldb-dap: ' + copy.stderr.strip())
+        with open(ed.path('.narval/packages/personal-config/init.lisp'), 'a') as f:
+            f.write('\n(define LSP #f)\n(add-package "c")\n'
+                    '(dap-adapter "c2" "%s" c--lldb-launch)\n'
+                    '(define (debug-in-terminal) (debug-start \'(("adapter" . "c2")'
+                    ' ("program" . "%s") ("console" . "integratedTerminal"))))\n'
+                    % (copy.stdout.strip(), ed.path('t')))
+        ed.start('t.c')
+        ed.wait_for('scanf')
+        ed.keys(*([DOWN] * 5), *DEBUG, 'b')
+        ed.keys('\x1bx', delay=0.4)
+        ed.keys(*'debug-in-terminal', delay=0.02)
+        ed.keys('\r', delay=0.3)
+        ed.wait_for('*debuggee*', 30)
+        for _ in range(200):
+            if any(line.startswith('name?') for line in ed.text()):
+                break
+            ed.pump(0.1)
+        ed.write('bob\r')
+        ed.wait_for('stopped (breakpoint)', 20)
+        ed.keys('\x1b', delay=0.3)
+        ed.keys(*DEBUG, 'c')
+        ed.wait_for('hello bob', 20)
+        ed.wait_for('exited with code 0', 20)
+        ed.quit()
+
+
 def debugger_python_in_terminal(binary, repo):
     """debugpy with "console": "integratedTerminal": its runInTerminal
     request runs the program in a *debuggee* pane, where it reads what is
@@ -4097,6 +4280,10 @@ TESTS = [
     ('debugger-gdb', debugger_gdb),
     ('debugger-attach', debugger_attach),
     ('debugger-lldb', debugger_lldb),
+    ('debugger-attach-lldb', debugger_attach_lldb),
+    ('debugger-lldb-messages', debugger_lldb_messages),
+    ('debugger-lldb-stdin', debugger_lldb_stdin),
+    ('debugger-lldb-terminal', debugger_lldb_terminal),
     ('debugger-python-in-terminal', debugger_python_in_terminal),
     ('debugger-over-tcp', debugger_over_tcp),
     ('debugger-logpoints', debugger_logpoints),

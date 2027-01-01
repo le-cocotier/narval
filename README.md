@@ -419,6 +419,21 @@ of its own, `*debuggee*`, which takes the keys (ESC gives them back to the edito
 adapter for it, with `("console" . "integratedTerminal")` for debugpy or `("runInTerminal" . #t)`
 for lldb-dap. gdb has no such option; its program's output arrives in the panel.
 
+Without that, the adapter runs the program with no terminal: its output comes to the panel, but
+nothing is typed to it, so a program that reads stdin just waits (after a few seconds the editor
+says so). On macOS, lldb-dap's terminal mode has lldb attach to lldb-dap itself, which macOS
+refuses for a program Apple signed, and Xcode's lldb-dap is one: the session fails with "Timed
+out trying to get messages from the runInTerminal launcher". `tools/lldb-dap-copy.sh` makes a
+copy signed on your Mac (an ad-hoc signature, using Xcode's LLDB through links; run it again after
+an Xcode update) and prints its path. (Homebrew's llvm `lldb-dap` isn't signed by Apple either and
+should work too; it wasn't tried.) Register it under another extension and ask for it when starting:
+
+```lisp
+(dap-adapter "c2" "/Users/me/.narval/lldb-dap/Developer/usr/bin/lldb-dap" c--lldb-launch)
+(define (debug-in-terminal)
+  (debug-start '(("adapter" . "c2") ("program" . "build/app") ("console" . "integratedTerminal"))))
+```
+
 The hooks `debug-stopped` (path line reason) and `debug-exited` (exit-code) let a config react,
 and `debug-frames`, `debug-breakpoints`, `debug-watches` and `debug-state` read the session from Lisp.
 

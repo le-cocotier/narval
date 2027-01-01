@@ -121,6 +121,9 @@ typedef struct
     cJSON *launch;         // launch (or attach) arguments, until the request is sent
     int attach;            // attached to a running process: stopping detaches
     long long launch_at;   // when launch goes anyway (ms), 0 before initialize
+    int in_terminal;       // the adapter asked for the program to run in *debuggee*
+    long long run_since;   // when the program started running (ms), 0 while stopped
+    int input_hint_shown;  // the "waiting for input?" note went out this session
     int configured;        // breakpoints sent: changes go out as they happen
     // setBreakpoints still unanswered before configurationDone may go:
     // gdb lets the program run without them otherwise. -1 once it's sent.
@@ -1027,6 +1030,46 @@ typedef struct
     char *expression;
 } WatchRequest;
 
+/**
+ * @brief The part of an adapter's evaluate error worth showing in one line.
+ * lldb's come as "Expression evaluation in pure C not supported. Ran
+ * expression as 'ISO C++'. error: <user expression 0>:1:1: use of
+ * undeclared identifier 'total'"; the reader wants the last part. Other
+ * adapters' messages come back unchanged. The result is in a static
+ * buffer, good until the next call.
+ */
+static const char *evaluateErrorText(const char *message) {
+  static char text[512];
+  const char *error = strstr(message, "error: ");
+  const char *p;
+  size_t len;
+  if (!error)
+    return message;
+  error += strlen("error: ");
+  // "<user expression 0>:1:1: " or "<expr>:3:7: " before the message.
+  if (*error == '<') {
+    p = strchr(error, '>');
+    if (p && p[1] == ':') {
+      p += 2;
+      while (*p >= '0' && *p <= '9')
+        p++;
+      if (*p == ':') {
+        p++;
+        while (*p >= '0' && *p <= '9')
+          p++;
+        if (p[0] == ':' && p[1] == ' ')
+          error = p + 2;
+      }
+    }
+  }
+  len = strcspn(error, "\r\n");
+  if (len >= sizeof(text))
+    len = sizeof(text) - 1;
+  memcpy(text, error, len);
+  text[len] = '\0';
+  return text;
+}
+
 static void onWatchEvaluate(cJSON *response, void *ctx) {
   WatchRequest *req = ctx;
   const char *result;
@@ -1036,7 +1079,7 @@ static void onWatchEvaluate(cJSON *response, void *ctx) {
       result = cJSON_GetStringValue(cJSON_GetObjectItemCaseSensitive(
           cJSON_GetObjectItemCaseSensitive(response, "body"), "result"));
     else
-      result = responseMessage(response);
+      result = evaluateErrorText(responseMessage(response));
     gfree(s->watch_values[req->index]);
     s->watch_values[req->index] = utilStrdup(result ? result : "");
     debugUiRefresh();
@@ -1219,13 +1262,28 @@ static void onStackTrace(cJSON *response, void *ctx) {
 static void onLaunch(cJSON *response, void *ctx) {
   (void)ctx;
   if (!responseOk(response)) {
+    const char *message = responseMessage(response);
+    // lldb-dap's runInTerminal has the debugger attach to a launcher, which
+    // is lldb-dap itself: macOS refuses that for a program Apple signed (the
+    // one in Xcode), and says only that the launcher "timed out".
+    const int refused = strstr(message, "runInTerminal launcher") != NULL;
     outputAppend(s->attach ? "Attach failed: " : "Launch failed: ");
-    outputAppend(responseMessage(response));
+    outputAppend(message);
     outputAppend("\n");
+    if (refused)
+      outputAppend("lldb couldn't attach to the launcher that runs the program in a terminal:\n"
+                   "macOS doesn't let a debugger attach to a program signed by Apple, and\n"
+                   "Xcode's lldb-dap is one. Use a copy signed on this Mac, or Homebrew's llvm\n"
+                   "(lldb-dap): see \"The debugger\" in the README (tools/lldb-dap-copy.sh).\n"
+                   "Without a terminal, the program's stdin isn't connected.\n");
     endSession(NULL, 1);
-    editorSetStatusMessage(s->attach ? "Couldn't attach to the program: %s"
-                                     : "Couldn't launch the program: %s",
-                           responseMessage(response));
+    if (refused)
+      editorSetStatusMessage("macOS won't let lldb attach to Xcode's lldb-dap, which runs the program "
+                             "in a terminal: see the README, The debugger (CTRL-x B o)");
+    else
+      editorSetStatusMessage(s->attach ? "Couldn't attach to the program: %s"
+                                       : "Couldn't launch the program: %s",
+                             message);
   }
 }
 
@@ -1284,8 +1342,36 @@ static void tickTcp(void) {
   }
 }
 
+#define INPUT_HINT_MS 5000 // a program running this long may be waiting for input
+
+static const char *const INPUT_HINT =
+    "The program has been running for a while. If it is waiting for input: the adapter runs it "
+    "without a terminal, so its stdin isn't connected here. CTRL-x B p pauses it. To type to "
+    "it, start it in a terminal pane (README, The debugger).\n";
+
+// A program that reads stdin never says so: after a few seconds running,
+// a note, once per session (not for an attach, nor a program in *debuggee*).
+static void hintAboutInput(void) {
+  const long long now = os_monotonic_ms();
+  if (s->state != DAP_RUNNING) {
+    s->run_since = 0;
+    return;
+  }
+  if (!s->run_since)
+    s->run_since = now;
+  if (s->attach || s->in_terminal || s->input_hint_shown || now - s->run_since < INPUT_HINT_MS)
+    return;
+  s->input_hint_shown = 1;
+  outputFlushPartial();
+  outputAppend(INPUT_HINT);
+  editorSetStatusMessage("Running for a while: if the program waits for input, its stdin isn't "
+                         "connected here (CTRL-x B o)");
+  debugUiRefresh();
+}
+
 static void tickSession(void) {
   tickTcp();
+  hintAboutInput();
   if (s->launch && s->launch_at && os_monotonic_ms() >= s->launch_at)
     sendLaunch();
   if (s->ending_at && os_monotonic_ms() >= s->ending_at) {
@@ -1337,8 +1423,8 @@ static void onEvaluate(cJSON *response, void *ctx) {
   }
   // The status bar has one line: lldb's errors come after a warning and
   // are followed by the expression, so the "error:" line if there is one.
-  if (strstr(result, "error:"))
-    result = strstr(result, "error:");
+  if (!responseOk(response))
+    result = evaluateErrorText(result);
   len = strcspn(result, "\r\n");
   // (editorSetStatusMessage's own printf has no "%.*s".)
   snprintf(first, sizeof(first), "%.*s", (int)len, result);
@@ -1429,6 +1515,7 @@ static void runInTerminal(cJSON *request) {
   int i = 0;
   long pid = -1;
 
+  s->in_terminal = 1;
   argv = gcalloc((size_t)n_args + 1, sizeof(*argv));
   env = gcalloc((size_t)n_env + 1, sizeof(*env));
   if (!argv || !env || n_args == 0)
@@ -1764,11 +1851,16 @@ int dapRegisterAdapter(const char *ext, const char *const *argv, const char *lau
   return 0;
 }
 
-// The adapter's own launch defaults, for what `launch` doesn't set.
-static void addLaunchDefaults(cJSON *launch, const DapAdapter *adapter) {
+// The adapter's own launch defaults, for what `launch` doesn't set. An
+// attach takes only "sourceMap" of them (where a path in the debug info
+// and the one narval opened differ, a breakpoint stays unverified); the
+// others, "program", "console"..., belong to starting a program.
+static void addLaunchDefaults(cJSON *launch, const DapAdapter *adapter, const int attach) {
   cJSON *defaults = adapter->launch_defaults ? cJSON_Parse(adapter->launch_defaults) : NULL;
   cJSON *item;
   cJSON_ArrayForEach(item, defaults) {
+    if (attach && (!item->string || strcmp(item->string, "sourceMap")))
+      continue;
     if (item->string && !cJSON_GetObjectItemCaseSensitive(launch, item->string))
       cJSON_AddItemToObject(launch, item->string, cJSON_Duplicate(item, 1));
   }
@@ -1939,8 +2031,7 @@ static int startSession(const char *ext, const char *launch_json, const int atta
   root = projectRootOrCwd();
   if (root && !attach && !cJSON_GetObjectItemCaseSensitive(launch, "cwd"))
     cJSON_AddStringToObject(launch, "cwd", root);
-  if (!attach)
-    addLaunchDefaults(launch, adapter);
+  addLaunchDefaults(launch, adapter, attach);
 
   // stdin/stdout carry the protocol; the adapter's stderr goes where the
   // language servers' does (discarded, or the debug log). One that
@@ -1990,6 +2081,9 @@ static int startSession(const char *ext, const char *launch_json, const int atta
   s->stop_reason[0] = '\0';
   s->launch = launch;
   s->attach = attach;
+  s->in_terminal = 0;
+  s->run_since = 0;
+  s->input_hint_shown = 0;
   s->root = root;
   snprintf(s->last_root, sizeof(s->last_root), "%s", root ? root : "");
   s->owner = s_window_current ? s_window_current() : 0;

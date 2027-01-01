@@ -197,6 +197,10 @@ static void testApplyError(void) {
 
 // Recursion that never ends, in its depth or in what it allocates.
 static void testRunaway(void) {
+  // Ordinary deep recursion still works (walking a long list, say) ...
+  checkEval("(begin (define (count n) (if (= n 0) 0 (+ 1 (count (- n 1))))) (count 1500))", "1500");
+  // ... and the one that never ends is an error, not a crash: the C stack
+  // (8 MB on macOS) ran out before the Lisp stack did.
   checkError("(begin (define (deep n) (+ 1 (deep n))) (deep 1))");
   checkEval("(+ 1 2)", "3");
   lisp_set_eval_heap_max(16 * 1024 * 1024, ctx);

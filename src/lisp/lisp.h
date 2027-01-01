@@ -363,6 +363,21 @@ void lisp_promise_store(Lisp p, Lisp x);
 // narval: how much one evaluation may allocate (nothing is collected while it
 // runs). A loop that never ends stops here with an error, instead of taking
 // the machine's memory.
+#ifndef LISP_C_STACK_BUDGET
+// narval: how much of the C stack (bytes) one evaluation may use, from the
+// outermost lisp_eval() down. eval_r() recurses as a C call for every nested
+// form, and a macOS frame is large enough that the 8 MB main-thread stack
+// ran out well before LISP_STACK_DEPTH did: "(define (deep n) (+ 1 (deep n)))"
+// was a SIGSEGV, not an error. Measured in bytes, so it does not depend on
+// the frame size (a sanitizer build has larger ones). Windows' main thread
+// has 1 MB.
+#ifdef _WIN32
+#define LISP_C_STACK_BUDGET ((size_t)512 * 1024)
+#else
+#define LISP_C_STACK_BUDGET ((size_t)4 * 1024 * 1024)
+#endif
+#endif
+
 #ifndef LISP_EVAL_HEAP_MAX
 #define LISP_EVAL_HEAP_MAX ((size_t)512 * 1024 * 1024)
 #endif
@@ -623,6 +638,7 @@ typedef struct LispTrap {
   jmp_buf *jmp;
   LispContext ctx;
   size_t heap_limit; // the enclosing evaluation's
+  const char *stack_base; // where the outermost evaluation began, on the C stack
   struct LispTrap *prev;
 } LispTrap;
 
@@ -632,6 +648,7 @@ static void trap_enter_(LispTrap *trap, jmp_buf *jmp, LispContext ctx) {
   trap->jmp = jmp;
   trap->ctx = ctx;
   trap->prev = s_trap;
+  trap->stack_base = s_trap ? s_trap->stack_base : (const char *)trap;
   trap->heap_limit = ctx.p->heap_limit;
   ctx.p->heap_limit = ctx.p->heap.size + ctx.p->eval_heap_max;
   s_trap = trap;
@@ -2480,6 +2497,16 @@ static int apply(Lisp operator, Lisp args, Lisp *out_result, Lisp *out_env,
 }
 
 static Lisp eval_r(jmp_buf error_jmp, LispContext ctx) {
+  // narval: the C stack runs out before the Lisp one on some platforms.
+  {
+    const char here = 0;
+    const char *base = s_trap ? s_trap->stack_base : NULL;
+    if (base) {
+      size_t used = base > &here ? (size_t)(base - &here) : (size_t)(&here - base);
+      lisp_check_(used < LISP_C_STACK_BUDGET, LISP_ERROR_RUNTIME,
+                  "recursion too deep");
+    }
+  }
   Lisp *env = lisp_stack_peek(2, ctx);
   Lisp *x = lisp_stack_peek(1, ctx);
 

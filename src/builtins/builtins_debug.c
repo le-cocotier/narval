@@ -472,6 +472,15 @@ static cJSON *splitArgs(const char *text) {
   return list;
 }
 
+// A session of this project is already going: say so before asking for
+// anything, rather than after the program and its arguments were typed.
+static int alreadyRunning(void) {
+  if (dapState() == DAP_OFF)
+    return 0;
+  editorSetStatusMessage("This project's debug session is already running (CTRL-x B q stops it)");
+  return 1;
+}
+
 // Asks for the program and its arguments. NULL when cancelled.
 static cJSON *promptLaunch(void) {
   Utf8Char *placeholder;
@@ -531,6 +540,8 @@ Lisp l_debugStart(Lisp args, LispError *e, LispContext ctx) {
   int ok;
   Lisp it;
   (void)ctx;
+  if (alreadyRunning())
+    return lisp_false();
   if (!lisp_is_pair(args)) {
     launch = promptLaunch();
     if (!launch)
@@ -612,6 +623,8 @@ Lisp l_debugAttach(Lisp args, LispError *e, LispContext ctx) {
   int count;
   int ok;
   int i;
+  if (alreadyRunning())
+    return lisp_false();
   if (lisp_is_pair(args) && lisp_type(lisp_car(args)) == LISP_INT)
     return lisp_make_bool(attachToPid((long)lisp_int(lisp_car(args))));
   if (lisp_is_pair(args)) {
